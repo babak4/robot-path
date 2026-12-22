@@ -1,0 +1,4 @@
+# The real compiler that every sample must agree with. Bump on purpose, then run `npm run verify:rust`.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"

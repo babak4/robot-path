@@ -169,10 +169,10 @@ Sizes are relative: S, M or L. Finish each milestone's **Done when** list before
 
 ### M0. Project setup (S)
 
-- [ ] Create the Vite, TypeScript and Preact project, with linting and formatting
-- [ ] Add Vitest and Playwright, each with one passing test
-- [ ] Pin the Rust toolchain in `rust-toolchain.toml`
-- [ ] Produce a single HTML file from `npm run build`
+- [x] Create the Vite, TypeScript and Preact project, with linting and formatting
+- [x] Add Vitest and Playwright, each with one passing test
+- [x] Pin the Rust toolchain in `rust-toolchain.toml`
+- [x] Produce a single HTML file from `npm run build`
 - [ ] Run types, linting, tests and build in GitHub Actions
 
 **Done when:** a fresh clone passes `npm ci && npm run check`, and the built page opens directly from disk.
