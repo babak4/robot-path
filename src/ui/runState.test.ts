@@ -116,6 +116,25 @@ describe("Next line", () => {
     });
   });
 
+  it("highlights the new line at once on every press, before the robot moves", () => {
+    let state = idle;
+    for (const line of [1, 2, 3, 1, 2]) {
+      const before = showing(state, puzzle.map).robot;
+      state = nextLine(state);
+      const shown = showing(state, puzzle.map);
+      expect(shown.line).toBe(line);
+      // A new go at the program puts the robot back at its start.
+      if (state.shown > 0) expect(shown.robot).toEqual(before);
+      state = playOut(state);
+      expect(showing(state, puzzle.map).line).toBe(line);
+    }
+  });
+
+  it("highlights the next line at once when a Run has just finished a line", () => {
+    const state = nextLine(tick(tick(run(idle))));
+    expect(showing(state, puzzle.map)).toMatchObject({ robot: at(1, 4, "south"), line: 2 });
+  });
+
   it("starts again from the beginning after the last group", () => {
     const done = playOut(run(idle));
     const again = nextLine(done);

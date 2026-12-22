@@ -11,8 +11,14 @@ export type Attempt =
   | { kind: "rejected"; result: Rejected }
   | { kind: "program"; frames: Frame[]; groups: LineGroup[]; outcome: Outcome };
 
-// shown counts the frames on screen so far. target is where playback waits.
-export type PlaybackState = { attempt: Attempt | null; shown: number; target: number };
+// shown counts the frames on screen so far. target is where playback waits. from is how
+// many were on screen at the latest press, so that its line can be marked at once.
+export type PlaybackState = {
+  attempt: Attempt | null;
+  shown: number;
+  target: number;
+  from: number;
+};
 
 export type PlaybackAction =
   | { type: "run"; attempt: Attempt }
@@ -28,7 +34,7 @@ export type Showing = {
   outcome: Outcome | null; // only once playback has ended
 };
 
-export const idle: PlaybackState = { attempt: null, shown: 0, target: 0 };
+export const idle: PlaybackState = { attempt: null, shown: 0, target: 0, from: 0 };
 
 export function attempt(source: string, puzzle: Puzzle): Attempt {
   const result = run(source, puzzle.commands);
@@ -47,10 +53,10 @@ function nextLine(state: PlaybackState, fresh: Attempt): PlaybackState {
   const current = state.attempt;
   if (current?.kind === "program" && state.shown < current.frames.length) {
     const target = endOfLine(current.groups, state.shown);
-    return target === state.target ? state : { ...state, target };
+    return target === state.target ? state : { ...state, target, from: state.shown };
   }
   const target = fresh.kind === "program" ? endOfLine(fresh.groups, 0) : 0;
-  return { attempt: fresh, shown: 0, target };
+  return { attempt: fresh, shown: 0, target, from: 0 };
 }
 
 // Gives back the same state when nothing changes, so the timer is left alone.
@@ -58,7 +64,7 @@ export function playbackReducer(state: PlaybackState, action: PlaybackAction): P
   switch (action.type) {
     case "run": {
       const target = action.attempt.kind === "program" ? action.attempt.frames.length : 0;
-      return { attempt: action.attempt, shown: 0, target };
+      return { attempt: action.attempt, shown: 0, target, from: 0 };
     }
     case "nextLine":
       return nextLine(state, action.attempt);
@@ -69,7 +75,7 @@ export function playbackReducer(state: PlaybackState, action: PlaybackAction): P
   }
 }
 
-export function showing({ attempt, shown }: PlaybackState, map: MapSpec): Showing {
+export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): Showing {
   const nothing: Showing = {
     robot: map.robot,
     line: null,
@@ -84,12 +90,12 @@ export function showing({ attempt, shown }: PlaybackState, map: MapSpec): Showin
       ? { ...nothing, diagnostics: result.diagnostics }
       : { ...nothing, unsupported: result };
   }
-  // Before the first frame, the line about to be played is the current one.
-  const frame = attempt.frames[Math.max(shown, 1) - 1];
+  // Until a press has shown a frame, the line it is about to play is the current one.
+  const line = attempt.frames[Math.max(shown - 1, from)]?.line ?? null;
   return {
     ...nothing,
-    robot: shown > 0 && frame ? frame.robot : map.robot,
-    line: frame?.line ?? null,
+    robot: attempt.frames[shown - 1]?.robot ?? map.robot,
+    line,
     outcome: shown === attempt.frames.length ? attempt.outcome : null,
   };
 }
