@@ -255,6 +255,50 @@ test("keeps the buttons and the link in view with an error showing", async ({ pa
   await expectControlsInView(page);
 });
 
+test("keeps the first error's line and the start of a long list in view", async ({ page }) => {
+  await runCode(page, Array(10).fill("walk(1)").join("\n"));
+  const list = messages(page).getByRole("group", { name: "Errors" });
+  const titles = list.locator(".rust-line");
+  const firstLine = page.locator(".cm-error-line").first();
+  await expect(page.locator(".message-error .rust-line")).toHaveCount(9);
+  await expect(firstLine).toBeInViewport({ ratio: 1 });
+  await expect(titles.first()).toBeInViewport({ ratio: 1 });
+  await expect(list.locator("p").nth(1)).toBeInViewport({ ratio: 1 });
+  await expect(titles.last()).not.toBeInViewport();
+  await expectControlsInView(page);
+
+  // The list scrolls inside its own card, and the keyboard can reach it.
+  // It comes just before the Run button.
+  await page.keyboard.press("Shift+Tab");
+  await expect(list).toBeFocused();
+  await expect(list).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("End");
+  await expect(list.locator("p").last()).toBeInViewport({ ratio: 1 });
+  await expect(firstLine).toBeInViewport({ ratio: 1 });
+  await expectControlsInView(page);
+});
+
+const farAway = [
+  { name: "error", first: "turnleft();", mark: ".cm-error-underline" },
+  { name: "unsupported code", first: "let x = 1;", mark: ".cm-unsupported-underline" },
+];
+
+for (const { name, first, mark } of farAway) {
+  test(`scrolls the editor to the first ${name} when it is out of view`, async ({ page }) => {
+    // Filling the editor leaves it showing the end of a long program.
+    await runCode(page, [first, ...Array(40).fill("walk(1);")].join("\n"));
+    await expect(page.locator(mark)).toBeInViewport({ ratio: 1 });
+
+    // Running it again brings it back.
+    const scroller = page.locator(".cm-scroller");
+    await scroller.evaluate((element) => (element.scrollTop = element.scrollHeight));
+    await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(500);
+    await runButton(page).click();
+    await expect(page.locator(mark)).toBeInViewport({ ratio: 1 });
+    await expectControlsInView(page);
+  });
+}
+
 test("keeps the buttons and the link in view with the solution showing", async ({ page }) => {
   await runCode(page, solution);
   await expect(messages(page)).toContainText("You reached the beacon");

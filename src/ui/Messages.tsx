@@ -19,7 +19,8 @@ function content({ showing, solution, next, onNext }: Props) {
   const { diagnostics, unsupported, outcome } = showing;
   if (diagnostics.length > 0) {
     return (
-      <div class="card message-error">
+      // It scrolls when the list is long, so the keyboard must be able to reach it.
+      <div class="card message-error" role="group" aria-label="Errors" tabIndex={0}>
         {diagnostics.map((diagnostic) => (
           <div key={`${diagnostic.span.start}-${diagnostic.message}`}>
             <p class="rust-line">{rustLine(diagnostic)}</p>

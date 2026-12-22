@@ -143,6 +143,26 @@ button:focus-visible {
   flex: none;
 }
 
+/* A long list of errors takes the room that is left, and scrolls inside its own card,
+   so that the editor stays on screen. */
+.messages:has(.message-error) {
+  flex: 0 1 auto;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+}
+
+.messages .message-error {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.message-error:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: -3px;
+}
+
 /* The region is always there, so that new messages are read out. */
 .messages:empty {
   margin-top: -12px;

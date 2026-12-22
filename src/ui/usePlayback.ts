@@ -16,6 +16,7 @@ export function usePlayback(puzzle: Puzzle) {
 
   return {
     showing: showing(state, puzzle.map),
+    attempt: state.attempt,
     run: (source: string) => dispatch({ type: "run", attempt: attempt(source, puzzle) }),
     nextLine: (source: string) => dispatch({ type: "nextLine", attempt: attempt(source, puzzle) }),
     reset: () => dispatch({ type: "reset" }),

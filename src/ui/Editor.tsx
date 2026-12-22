@@ -96,7 +96,7 @@ const colours = HighlightStyle.define([
 const theme = EditorView.theme({
   "&": { fontSize: "17px" },
   "&.cm-focused": { outline: "3px solid var(--link)", borderRadius: "12px" },
-  ".cm-scroller": { fontFamily: "var(--code-font)", lineHeight: "30px", maxHeight: "240px" },
+  ".cm-scroller": { fontFamily: "var(--code-font)", lineHeight: "30px", maxHeight: "210px" },
   ".cm-content": { padding: "10px 0", minHeight: "120px" },
   ".cm-line": { padding: "0 12px" },
   ".cm-gutters": { background: "none", border: "none", color: "#5f738f" },
@@ -117,11 +117,12 @@ const theme = EditorView.theme({
 type Props = {
   starter: string;
   marks: EditorMarks;
+  attempt: object | null; // changes each time the program is tried
   onChange: (source: string) => void;
   onRun: () => void;
 };
 
-export function Editor({ starter, marks, onChange, onRun }: Props) {
+export function Editor({ starter, marks, attempt, onChange, onRun }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView>(null);
   // The editor is made once, so it reaches the newest callbacks through this.
@@ -173,10 +174,15 @@ export function Editor({ starter, marks, onChange, onRun }: Props) {
     const view = editor.current;
     if (!view) return;
     const effects: StateEffect<unknown>[] = [setMarks.of({ line, errors, unsupported })];
-    // A long program scrolls inside the editor, so follow the line being played.
-    if (line !== null) effects.push(EditorView.scrollIntoView(view.state.doc.line(line).from));
+    // A long program scrolls inside the editor, so follow the line being played, or
+    // else go to the first thing that is wrong. Nothing moves if it is already in view.
+    const wrong = errors[0] ?? unsupported;
+    let target: number | null = null;
+    if (line !== null) target = view.state.doc.line(line).from;
+    else if (wrong) target = underlineRange(view.state.doc.toString(), wrong).from;
+    if (target !== null) effects.push(EditorView.scrollIntoView(target));
     view.dispatch({ effects });
-  }, [line, found]);
+  }, [line, found, attempt]);
 
   return <div class="card editor" ref={host} />;
 }
