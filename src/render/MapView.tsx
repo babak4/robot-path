@@ -60,7 +60,13 @@ function standingOn(map: MapSpec): Standing[] {
   return [...scenery, { at: map.beacon, node: placed("beacon", "beacon", spot, <Beacon />) }];
 }
 
-export function MapView({ map, robot }: { map: MapSpec; robot: Robot }): JSX.Element {
+type Props = {
+  map: MapSpec;
+  robot: Robot;
+  sliding?: boolean; // false when the robot is put back, so that it does not glide there
+};
+
+export function MapView({ map, robot, sliding = false }: Props): JSX.Element {
   const tiles = map.tiles.flatMap((row, y) => row.map((tile, x) => ({ x, y, tile })));
   const standing = standingOn(map);
   // The robot goes last, so it is drawn over anything on its own tile.
@@ -79,7 +85,10 @@ export function MapView({ map, robot }: { map: MapSpec; robot: Robot }): JSX.Ele
       })}
       {/* The robot's wrapper never changes place in the page, so it can slide. */}
       <g>{nodes(order.slice(0, robotPlace))}</g>
-      <g class="robot-mover" style={{ transform: `translate(${spot.x}px, ${spot.y}px)` }}>
+      <g
+        class={sliding ? "robot-mover sliding" : "robot-mover"}
+        style={{ transform: `translate(${spot.x}px, ${spot.y}px)` }}
+      >
         <g data-testid="robot" data-x={robot.x} data-y={robot.y} data-facing={robot.facing}>
           <RobotSprite facing={robot.facing} />
         </g>

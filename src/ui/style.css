@@ -81,12 +81,13 @@ button:focus-visible {
   font-size: 17px;
 }
 
-.robot-mover {
+/* Only while playing. Going back to the start is a jump, not a journey. */
+.robot-mover.sliding {
   transition: transform 250ms linear;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .robot-mover {
+  .robot-mover.sliding {
     transition: none;
   }
 }

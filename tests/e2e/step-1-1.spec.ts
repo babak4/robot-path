@@ -306,9 +306,44 @@ test("keeps the buttons and the link in view with the solution showing", async (
   await expectControlsInView(page);
 });
 
+test("never slides the robot back to its start", async ({ page }) => {
+  // Note where the robot is heading each time a slide begins.
+  await page.evaluate(() => {
+    const slides: string[] = [];
+    document.addEventListener("transitionrun", (event) => {
+      const robot = (event.target as Element).querySelector("[data-testid=robot]");
+      slides.push(`${robot?.getAttribute("data-x")},${robot?.getAttribute("data-y")}`);
+    });
+    Object.assign(window, { slides });
+  });
+  const slides = () => page.evaluate(() => (window as unknown as { slides: string[] }).slides);
+  const success = () => expect(messages(page)).toContainText("You reached the beacon");
+
+  await runCode(page, solution);
+  await success();
+  // Playing slides it, the last move included.
+  expect(await slides()).toEqual(expect.arrayContaining(["1,3", "7,4"]));
+
+  await runButton(page).click(); // A rerun.
+  await success();
+  await nextLineButton(page).click(); // A restart, one line at a time.
+  await expectRobot(page, 1, 4, "south");
+  await runButton(page).click();
+  await success();
+  await editor(page).press("End"); // An edit.
+  await page.keyboard.type(" ");
+  await expectRobot(page, 1, 2, "south");
+  await page.waitForTimeout(400);
+  expect(await slides()).not.toContain("1,2");
+});
+
 test("slides the robot, unless reduced motion is asked for", async ({ page }) => {
   const mover = page.locator("g.robot-mover");
+  await editor(page).fill("walk(1);");
+  await runButton(page).click();
+  await expectRobot(page, 1, 3, "south");
   await expect(mover).toHaveCSS("transition-property", "transform");
+  await expect(mover).toHaveCSS("transition-duration", "0.25s");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(mover).toHaveCSS("transition-duration", "0s");
 });

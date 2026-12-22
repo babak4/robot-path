@@ -17,6 +17,7 @@ export function usePlayback(puzzle: Puzzle) {
   return {
     showing: showing(state, puzzle.map),
     attempt: state.attempt,
+    sliding: state.shown > 0, // nothing shown yet means the robot is at its start
     run: (source: string) => dispatch({ type: "run", attempt: attempt(source, puzzle) }),
     nextLine: (source: string) => dispatch({ type: "nextLine", attempt: attempt(source, puzzle) }),
     reset: () => dispatch({ type: "reset" }),

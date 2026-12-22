@@ -11,7 +11,7 @@ type Props = { step: Step; next: Step | null; onNext: (id: string) => void };
 // Give this a key of the step's id, so that a new step starts fresh.
 export function StepScreen({ step, next, onNext }: Props) {
   const { puzzle } = step;
-  const { showing, attempt, run, nextLine, reset } = usePlayback(puzzle);
+  const { showing, attempt, sliding, run, nextLine, reset } = usePlayback(puzzle);
   const source = useRef(puzzle.starter);
   const runSource = () => run(source.current);
 
@@ -28,7 +28,7 @@ export function StepScreen({ step, next, onNext }: Props) {
       </header>
       <main class="body">
         <section class="map" aria-label="Map">
-          <MapView map={puzzle.map} robot={showing.robot} />
+          <MapView map={puzzle.map} robot={showing.robot} sliding={sliding} />
           <p>{step.goalText}</p>
         </section>
         <section class="code" aria-label="Code">
