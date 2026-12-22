@@ -25,7 +25,8 @@ Open this folder in a terminal, run `claude`, and paste:
 ```text
 Read CLAUDE.md, docs/PRD.md and docs/IMPLEMENTATION_PLAN.md.
 Tell me about anything unclear or contradictory before you write code.
-Then build milestone M0 only, on its own branch, and stop so I can review it.
+Then build the next unfinished milestone in the plan, and only that one,
+on its own branch, and stop so I can review it.
 ```
 
 You will need Node.js, npm and Rust installed.
