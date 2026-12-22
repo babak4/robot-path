@@ -21,6 +21,60 @@ function robotShapes(facing: Facing): string {
 
 const count = (text: string, part: string) => text.split(part).length - 1;
 
+type Point = { x: number; y: number };
+
+function polygons(markup: string): { points: Point[]; fill: string; tag: string }[] {
+  return [...markup.matchAll(/<polygon[^>]*>/g)].map(([tag]) => ({
+    points: (/ points="([^"]+)"/.exec(tag)?.[1] ?? "").split(" ").map((pair) => {
+      const [x = NaN, y = NaN] = pair.split(",").map(Number);
+      return { x, y };
+    }),
+    fill: / fill="([^"]+)"/.exec(tag)?.[1] ?? "",
+    tag,
+  }));
+}
+
+const middle = (points: Point[]): Point => ({
+  x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+  y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+});
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// The arrow's corners are listed from one tail corner round to the other:
+// tail, neck, barb, tip, barb, neck, tail.
+function arrow(facing: Facing) {
+  const found = polygons(robotShapes(facing)).find((p) => p.tag.includes('data-part="arrow"'));
+  const points = found?.points ?? [];
+  const [tailA, , barbA, tip, barbB, , tailB] = points;
+  if (!tailA || !barbA || !tip || !barbB || !tailB) throw new Error("No arrow was drawn.");
+  return {
+    points,
+    tip,
+    tail: middle([tailA, tailB]),
+    tailWidth: distance(tailA, tailB),
+    barbWidth: distance(barbA, barbB),
+    barbMiddle: middle([barbA, barbB]),
+  };
+}
+
+// The flat top of the head: the higher of the two yellow tops.
+function headTop(facing: Facing): Point[] {
+  const tops = polygons(robotShapes(facing)).filter((p) => p.fill === "#ffdf7a");
+  const [head] = tops.sort((a, b) => middle(a.points).y - middle(b.points).y);
+  if (!head) throw new Error("No head was drawn.");
+  return head.points;
+}
+
+// For a shape with no dents: inside means on the same side of every edge.
+function isInside(point: Point, shape: Point[]): boolean {
+  const sides = shape.map((from, i) => {
+    const to = shape[(i + 1) % shape.length] ?? from;
+    return Math.sign((to.x - from.x) * (point.y - from.y) - (to.y - from.y) * (point.x - from.x));
+  });
+  return new Set(sides).size === 1;
+}
+
 describe("describeMap", () => {
   it("counts columns and rows from 1", () => {
     expect(describeMap(map, map.robot)).toBe(
@@ -106,11 +160,50 @@ describe("MapView", () => {
     expect(visible).toEqual(["east", "south"]);
   });
 
-  it("shows a different ground arrow for each of the four facings", () => {
-    const arrows = facings.map(
-      (facing) => /data-part="arrow" points="([^"]+)"/.exec(robotShapes(facing))?.[1],
-    );
-    expect(arrows).not.toContain(undefined);
-    expect(new Set(arrows).size).toBe(4);
+  it.each<[Facing, string, number, number]>([
+    ["east", "down and to the right", 1, 1],
+    ["south", "down and to the left", -1, 1],
+    ["west", "up and to the left", -1, -1],
+    ["north", "up and to the right", 1, -1],
+  ])("points the arrow on the head %s: %s", (facing, _, right, down) => {
+    const { tail, tip } = arrow(facing);
+    expect(Math.sign(tip.x - tail.x)).toBe(right);
+    expect(Math.sign(tip.y - tail.y)).toBe(down);
+    // Along a line of the map, which falls or rises 1 for every 2 across.
+    expect(Math.abs(tip.x - tail.x)).toBeCloseTo(2 * Math.abs(tip.y - tail.y), 1);
+  });
+
+  it.each(facings)("draws the %s arrow with its wide head at the tip, on the head", (facing) => {
+    const { points, tail, tip, barbWidth, tailWidth, barbMiddle } = arrow(facing);
+    expect(barbWidth).toBeGreaterThan(2 * tailWidth);
+    expect(distance(barbMiddle, tip)).toBeLessThan(distance(barbMiddle, tail));
+    const top = headTop(facing);
+    for (const point of points) expect(isInside(point, top)).toBe(true);
+  });
+
+  it("lights the feet from the left, whichever way the robot faces", () => {
+    for (const facing of facings) {
+      const feet = /<g data-part="feet">(.*?)<\/g>/s.exec(robotShapes(facing))?.[1] ?? "";
+      const faces = polygons(feet);
+      expect(faces).toHaveLength(6);
+      for (const foot of [faces.slice(0, 3), faces.slice(3)]) {
+        const [left, right] = foot;
+        if (!left || !right) throw new Error("A foot has no sides.");
+        expect([left.fill, right.fill]).toEqual(["#2a3852", "#1c273c"]);
+        expect(middle(left.points).x).toBeLessThan(middle(right.points).x);
+      }
+    }
+  });
+
+  it("swings the feet round for north and south", () => {
+    const feet = (facing: Facing) =>
+      /<g data-part="feet">(.*?)<\/g>/s.exec(robotShapes(facing))?.[1];
+    expect(feet("north")).toBe(feet("south"));
+    expect(feet("east")).toBe(feet("west"));
+    expect(feet("north")).not.toBe(feet("east"));
+  });
+
+  it("outlines the antenna tip, so it shows against the red of the ship", () => {
+    expect(robotShapes("south")).toMatch(/<circle[^>]*fill="#ee5d4c" stroke="#1c273c"/);
   });
 });

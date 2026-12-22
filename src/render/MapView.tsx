@@ -21,6 +21,11 @@ export function describeMap(map: MapSpec, robot: Robot): string {
   );
 }
 
+// Off the map counts as grass.
+function tileAt(map: MapSpec, { x, y }: Position): Tile {
+  return map.tiles[y]?.[x] ?? "grass";
+}
+
 // Something standing on the ground. at decides what it is drawn in front of.
 type Standing = { at: Position; node: JSX.Element };
 
@@ -51,8 +56,7 @@ function standingOn(map: MapSpec): Standing[] {
     return [];
   };
   const scenery = map.tiles.flatMap((row, y) => row.flatMap((tile, x) => onTile({ x, y }, tile)));
-  const { x, y } = map.beacon;
-  const spot = groundCentre(map.beacon, map.tiles[y]?.[x] ?? "grass");
+  const spot = groundCentre(map.beacon, tileAt(map, map.beacon));
   return [...scenery, { at: map.beacon, node: placed("beacon", "beacon", spot, <Beacon />) }];
 }
 
@@ -63,7 +67,7 @@ export function MapView({ map, robot }: { map: MapSpec; robot: Robot }): JSX.Ele
   const order = drawOrder([...standing.map((thing) => thing.at), robot]);
   const robotPlace = order.indexOf(standing.length);
   const nodes = (indexes: number[]) => indexes.map((index) => standing[index]?.node);
-  const spot = groundCentre(robot, map.tiles[robot.y]?.[robot.x] ?? "grass");
+  const spot = groundCentre(robot, tileAt(map, robot));
 
   return (
     <svg class="map-view" viewBox="0 0 640 560" role="img" aria-label={describeMap(map, robot)}>

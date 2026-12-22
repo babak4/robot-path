@@ -93,7 +93,7 @@ const STARS: [number, number, number][] = [
 ];
 
 // The left, right and top faces, as polygon points.
-function Block({ faces, paint }: { faces: [string, string, string]; paint: Paint }) {
+function Block({ faces, paint }: { faces: Faces; paint: Paint }) {
   const [left, right, top] = faces;
   return (
     <>
@@ -269,13 +269,45 @@ export function Beacon() {
   );
 }
 
-// A small arrow at the edge of the robot's tile, on the side it faces.
-const ARROWS: Record<Facing, string> = {
-  north: "20,-10 18,-2.2 4.4,-9",
-  east: "20,10 4.4,9 18,2.2",
-  south: "-20,10 -18,2.2 -4.4,9",
-  west: "-20,-10 -4.4,-9 -18,-2.2",
+// The flat top of the head: its middle, and the way from there to its east and south edges.
+const HEAD_TOP = {
+  middle: { x: -0.4, y: -65.8 },
+  east: { x: 13.6, y: 6.8 },
+  south: { x: -12.4, y: 6.2 },
 };
+
+// The arrow's corners as [along, across], where 1 reaches the edge of the head:
+// tail, neck, barb, tip, barb, neck, tail.
+const ARROW: [number, number][] = [
+  [-0.9, -0.17],
+  [0.05, -0.17],
+  [0.05, -0.6],
+  [0.92, 0],
+  [0.05, 0.6],
+  [0.05, 0.17],
+  [-0.9, 0.17],
+];
+
+// Each facing as [how far east, how far south] on the map.
+const HEADINGS: Record<Facing, [number, number]> = {
+  north: [0, -1],
+  east: [1, 0],
+  south: [0, 1],
+  west: [-1, 0],
+};
+
+// The arrow lies flat on the head and points the way the robot faces on the map.
+function arrowPoints(facing: Facing): string {
+  const [e, s] = HEADINGS[facing];
+  const { middle, east, south } = HEAD_TOP;
+  return ARROW.map(([along, across]) => {
+    const eastward = along * e - across * s;
+    const southward = along * s + across * e;
+    const x = middle.x + eastward * east.x + southward * south.x;
+    const y = middle.y + eastward * east.y + southward * south.y;
+    return `${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(" ");
+}
 
 // The face of the head that the player can see when the robot looks that way.
 // North and west are turned away, so they have none.
@@ -296,6 +328,31 @@ const VISORS: Partial<Record<Facing, { glass: string; eyes: [number, number][] }
   },
 };
 
+type Faces = [string, string, string];
+
+// The same block seen in a mirror. Its sides swap places, so the light stays on the left.
+function mirrored([left, right, top]: Faces): Faces {
+  const flip = (points: string) =>
+    points
+      .split(" ")
+      .map((point) => {
+        const [x, y] = point.split(",");
+        return `${-Number(x)},${y}`;
+      })
+      .join(" ");
+  return [flip(right), flip(left), flip(top)];
+}
+
+// The robot's feet as it faces east or west.
+const FEET: Faces[] = [
+  [
+    "-8.8,-7.6 15.2,4.4 15.2,-7.6 -8.8,-19.6",
+    "23.2,0.4 15.2,4.4 15.2,-7.6 23.2,-11.6",
+    "-0.8,-23.6 23.2,-11.6 15.2,-7.6 -8.8,-19.6",
+  ],
+  ["-24,0 0,12 0,0 -24,-12", "8,8 0,12 0,0 8,-4", "-16,-16 8,-4 0,0 -24,-12"],
+];
+
 // Ferro. Drawn from the middle of the tile it stands on.
 export function RobotSprite({ facing }: { facing: Facing }) {
   const visor = VISORS[facing];
@@ -304,19 +361,10 @@ export function RobotSprite({ facing }: { facing: Facing }) {
   return (
     <>
       <ellipse rx="26" ry="13" fill={SHADOW} fill-opacity="0.35" />
-      <g transform={feetTurned ? "scale(-1 1)" : "scale(1 1)"}>
-        <Block
-          faces={[
-            "-8.8,-7.6 15.2,4.4 15.2,-7.6 -8.8,-19.6",
-            "23.2,0.4 15.2,4.4 15.2,-7.6 23.2,-11.6",
-            "-0.8,-23.6 23.2,-11.6 15.2,-7.6 -8.8,-19.6",
-          ]}
-          paint={NAVY}
-        />
-        <Block
-          faces={["-24,0 0,12 0,0 -24,-12", "8,8 0,12 0,0 8,-4", "-16,-16 8,-4 0,0 -24,-12"]}
-          paint={NAVY}
-        />
+      <g data-part="feet">
+        {FEET.map((foot) => (
+          <Block faces={feetTurned ? mirrored(foot) : foot} paint={NAVY} />
+        ))}
       </g>
       <Block
         faces={[
@@ -342,16 +390,10 @@ export function RobotSprite({ facing }: { facing: Facing }) {
           ))}
         </g>
       )}
-      <path d="M0 -66v-14" stroke={NAVY_DARK} stroke-width="3" />
-      <circle cy="-83" r="5" fill={RED} />
-      {/* Last, so the body never hides it. The white edge keeps it clear of the feet. */}
-      <polygon
-        data-part="arrow"
-        points={ARROWS[facing]}
-        fill={NAVY_DARK}
-        stroke={WHITE}
-        stroke-width="1"
-      />
+      <polygon data-part="arrow" points={arrowPoints(facing)} fill={NAVY_DARK} />
+      {/* The antenna stands at the back corner of the head, clear of the arrow. */}
+      <path d="M-1.3 -75.6v-14" stroke={NAVY_DARK} stroke-width="3" />
+      <circle cx="-1.3" cy="-92.6" r="5" fill={RED} stroke={NAVY_DARK} stroke-width="1.5" />
     </>
   );
 }
