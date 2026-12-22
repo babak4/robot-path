@@ -145,7 +145,7 @@ test("says when Ferro does not know something, without calling it an error", asy
   await runCode(page, "let x = 1;");
   await expect(messages(page)).toContainText("Ferro doesn’t know this yet");
   await expect(messages(page)).toContainText(
-    "This step does not cover the keyword let. It may still be valid Rust.",
+    "This step does not cover the keyword let. Ferro cannot tell whether it is right.",
   );
   await expect(messages(page)).not.toContainText("error");
   const underline = page.locator(".cm-unsupported-underline");
@@ -154,6 +154,29 @@ test("says when Ferro does not know something, without calling it an error", asy
   await expect(page.locator(".cm-error-line")).toHaveCount(0);
   await expectRobot(page, 1, 2, "south");
 });
+
+const slips = [
+  {
+    source: "# go",
+    text: "This step does not cover the character #. In Rust, a comment starts with //.",
+    underlined: "#",
+  },
+  {
+    source: "ferro.walk(2);",
+    text: "This step does not cover a dot after a name. Here, you call a function by its name alone, without a dot.",
+    underlined: "ferro",
+  },
+];
+
+for (const slip of slips) {
+  test(`explains ${slip.source} without calling it an error`, async ({ page }) => {
+    await runCode(page, slip.source);
+    await expect(messages(page).locator("p")).toHaveText(slip.text);
+    await expect(messages(page)).not.toContainText("error");
+    await expect(page.locator(".cm-unsupported-underline")).toHaveText(slip.underlined);
+    await expectRobot(page, 1, 2, "south");
+  });
+}
 
 test("goes back to the start when the code is edited during a run", async ({ page }) => {
   await runCode(page, solution);

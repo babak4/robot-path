@@ -33,7 +33,10 @@ function content({ showing, solution, next, onNext }: Props) {
     return (
       <div class="card message-unsupported">
         <h2>Ferro doesn’t know this yet</h2>
-        <p>This step does not cover {unsupported.what}. It may still be valid Rust.</p>
+        <p>
+          This step does not cover {unsupported.what}.{" "}
+          {unsupported.advice ?? "Ferro cannot tell whether it is right."}
+        </p>
       </div>
     );
   }

@@ -8,6 +8,7 @@ export class Unsupported extends Error {
   constructor(
     readonly span: Span,
     readonly what: string,
+    readonly advice?: string, // what to do instead. Never a claim that rustc would object.
   ) {
     super(what);
   }
@@ -48,8 +49,8 @@ export function lex(source: string): Token[] {
   let line = 1;
 
   const spanTo = (end: number): Span => ({ start: at, end, line });
-  const refuse = (end: number, what: string): never => {
-    throw new Unsupported(spanTo(end), what);
+  const refuse = (end: number, what: string, advice?: string): never => {
+    throw new Unsupported(spanTo(end), what, advice);
   };
   const advance = (end: number) => {
     line += source.slice(at, end).split("\n").length - 1;
@@ -71,7 +72,9 @@ export function lex(source: string): Token[] {
       if (/^\/\/(!|\/(?!\/))/.test(source.slice(at, end))) refuse(end, "a documentation comment");
       skipComment(end);
     } else if (two === "/*") {
-      const end = endOfBlockComment(source, at) ?? refuse(source.length, "a comment with no end");
+      const end =
+        endOfBlockComment(source, at) ??
+        refuse(source.length, "a comment with no end", "Close the comment with */.");
       if (/^\/\*(!|\*(?![*/]))/.test(source.slice(at, end))) refuse(end, "a documentation comment");
       skipComment(end);
     } else {
@@ -86,6 +89,7 @@ export function lex(source: string): Token[] {
       } else if (word === undefined && !PUNCTUATION.includes(char)) {
         if (char === '"') refuse(end, "text in quotes");
         if (char === "'") refuse(end, "a single quote mark");
+        if (char === "#") refuse(end, "the character #", "In Rust, a comment starts with //.");
         refuse(end, "a character that is not used here");
       }
       const kind = word ? "word" : number ? "number" : "punct";
@@ -101,7 +105,8 @@ export function checkBrackets(tokens: Token[]): void {
   const closers: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
   const open: { closer: string; span: Span }[] = [];
   const refuse = (span: Span): never => {
-    throw new Unsupported(span, "brackets that do not pair up");
+    const advice = "Check that every opening bracket has a closing one.";
+    throw new Unsupported(span, "brackets that do not pair up", advice);
   };
   for (const { text, span } of tokens) {
     const closer = closers[text];

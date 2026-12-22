@@ -14,7 +14,7 @@ export type TraceEvent = { tick: number; command: string; args: number[]; span: 
 
 export type RunResult =
   | { kind: "error"; diagnostics: Diagnostic[] }
-  | { kind: "unsupported"; span: Span; what: string }
+  | { kind: "unsupported"; span: Span; what: string; advice?: string }
   | { kind: "trace"; events: TraceEvent[]; stopped: "finished" | "tickLimit" | "panic" };
 
 export type CommandSignature = { name: string; params: { name: string; type: "u32" }[] };

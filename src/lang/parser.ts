@@ -101,13 +101,24 @@ function describeValue(token: Token, next: Token | undefined): string {
   return describe(token);
 }
 
+// Why a name that should start a call does not have its "(" next.
+function notACall(name: Token, next: Token | undefined): Unsupported {
+  if (next?.text === ".") {
+    const advice = "Here, you call a function by its name alone, without a dot.";
+    return new Unsupported(name.span, "a dot after a name", advice);
+  }
+  let what = "a name with no brackets after it";
+  if (next?.text === "!") what = "a macro";
+  else if (next?.kind === "word" && !isKeyword(next.text) && next.span.line === name.span.line) {
+    what = "two names side by side";
+  }
+  return new Unsupported(name.span, what);
+}
+
 // Reads name(values) from tokens[at]. close is the index of its ")".
 function parseCall(tokens: Token[], at: number, name: Token): { call: Call; close: number } {
   const open = tokens[at + 1];
-  if (open?.text !== "(") {
-    const what = open?.text === "!" ? "a macro" : "a name with no brackets after it";
-    throw new Unsupported(name.span, what);
-  }
+  if (open?.text !== "(") throw notACall(name, open);
   const args: Token[] = [];
   let index = at + 2;
   // The brackets pair up, so the ")" is there to be found.
@@ -142,7 +153,10 @@ export function parse(source: string, tokens: Token[], commands: CommandSignatur
       continue;
     }
     if (name.kind !== "word" || isKeyword(name.text)) {
-      throw new Unsupported(name.span, describe(name));
+      // People who know some Rust may write a main. A step needs none.
+      const isMain = name.text === "fn" && tokens[at + 1]?.text === "main";
+      const advice = "You do not need main here. Write the instructions on their own.";
+      throw new Unsupported(name.span, describe(name), isMain ? advice : undefined);
     }
 
     // walk 3; stops rustc here. Calls before it are still checked.

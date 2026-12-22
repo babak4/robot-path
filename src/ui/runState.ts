@@ -1,5 +1,5 @@
 // What the screen is showing of a run. No timers and no page, so it can be tested alone.
-import { run, type Diagnostic, type RunResult, type Span } from "../lang";
+import { run, type Diagnostic, type RunResult } from "../lang";
 import { lineGroups, type LineGroup } from "../render/playback";
 import type { Puzzle } from "../steps";
 import { judge, simulate, type Frame, type MapSpec, type Outcome, type Robot } from "../world";
@@ -24,7 +24,7 @@ export type Showing = {
   robot: Robot;
   line: number | null; // the line being played
   diagnostics: Diagnostic[];
-  unsupported: { span: Span; what: string } | null;
+  unsupported: Omit<Extract<RunResult, { kind: "unsupported" }>, "kind"> | null;
   outcome: Outcome | null; // only once playback has ended
 };
 
@@ -82,7 +82,7 @@ export function showing({ attempt, shown }: PlaybackState, map: MapSpec): Showin
     const { result } = attempt;
     return result.kind === "error"
       ? { ...nothing, diagnostics: result.diagnostics }
-      : { ...nothing, unsupported: { span: result.span, what: result.what } };
+      : { ...nothing, unsupported: result };
   }
   // Before the first frame, the line about to be played is the current one.
   const frame = attempt.frames[Math.max(shown, 1) - 1];

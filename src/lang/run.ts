@@ -28,6 +28,7 @@ export function run(source: string, commands: CommandSignature[]): RunResult {
     return judge(source, commands);
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
-    return { kind: "unsupported", span: error.span, what: error.what };
+    const { span, what, advice } = error;
+    return { kind: "unsupported", span, what, ...(advice ? { advice } : {}) };
   }
 }

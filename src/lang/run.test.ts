@@ -334,4 +334,14 @@ describe("code the interpreter cannot judge", () => {
     expect(run('walk("a");', commands)).toMatchObject({ what: "text in quotes" });
     expect(run("let x = 1;", commands)).toMatchObject({ what: "the keyword let" });
   });
+
+  it("adds advice only when there is some", () => {
+    expect(run("# go", commands)).toEqual({
+      kind: "unsupported",
+      span: span(0, 1, 1),
+      what: "the character #",
+      advice: "In Rust, a comment starts with //.",
+    });
+    expect(run("let x = 1;", commands)).not.toHaveProperty("advice");
+  });
 });

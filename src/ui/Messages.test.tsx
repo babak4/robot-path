@@ -59,7 +59,51 @@ describe("Messages", () => {
   it("says what Ferro does not know yet", () => {
     const text = html({ unsupported: { span: { start: 0, end: 3, line: 1 }, what: "a macro" } });
     expect(text).toContain("Ferro doesn’t know this yet");
-    expect(text).toContain("This step does not cover a macro. It may still be valid Rust.");
+    expect(text).toContain(
+      "This step does not cover a macro. Ferro cannot tell whether it is right.",
+    );
+  });
+
+  const cannotTell = "Ferro cannot tell whether it is right.";
+  const hash = ["the character #", "In Rust, a comment starts with //."] as const;
+  const brackets = [
+    "brackets that do not pair up",
+    "Check that every opening bracket has a closing one.",
+  ] as const;
+  const comment = ["a comment with no end", "Close the comment with */."] as const;
+  const dot = [
+    "a dot after a name",
+    "Here, you call a function by its name alone, without a dot.",
+  ] as const;
+  const main = [
+    "the keyword fn",
+    "You do not need main here. Write the instructions on their own.",
+  ] as const;
+  const twoNames = ["two names side by side", cannotTell] as const;
+  const noBrackets = ["a name with no brackets after it", cannotTell] as const;
+
+  it.each([
+    ["# go to the corner", ...hash],
+    ["walk(2); # go", ...hash],
+    ["walk(3;", ...brackets],
+    ["walk(3));", ...brackets],
+    ["walk(1); /* go to the corner", ...comment],
+    ["ferro.walk(2);", ...dot],
+    ["walk(1)\nferro.turn_left();", ...dot],
+    ["fn main() {\n    walk(2);\n}", ...main],
+    ["fn jump() {}", "the keyword fn", cannotTell],
+    ["def go():", ...twoNames],
+    ["walk turn_left();", ...twoNames],
+    ["walk;", ...noBrackets],
+    ["jump 3;", ...noBrackets],
+    ["walk\nturn_left();", ...noBrackets],
+    ["walk as;", ...noBrackets],
+    ["let x = 1;", "the keyword let", cannotTell],
+  ])("says exactly this about %j", (source, what, then) => {
+    const result = run(source, step.puzzle.commands);
+    if (result.kind !== "unsupported") throw new Error(`expected unsupported, got ${result.kind}`);
+    const paragraph = /<p>(.*?)<\/p>/s.exec(html({ unsupported: result }))?.[1];
+    expect(paragraph).toBe(`This step does not cover ${what}. ${then}`);
   });
 
   it("says how a run missed the goal", () => {
