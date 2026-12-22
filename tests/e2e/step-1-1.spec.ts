@@ -318,13 +318,16 @@ test("keeps the buttons and the link in view with the solution showing", async (
 });
 
 test("never slides the robot back to its start", async ({ page }) => {
-  // Note where the robot is heading each time a slide begins.
-  await page.evaluate(() => {
+  // Note where the robot is heading whenever a move starts a slide. This looks as soon as
+  // the page changes: a transitionrun event can arrive after the next change, and mislead.
+  await page.locator("g.robot-mover").evaluate((mover) => {
     const slides: string[] = [];
-    document.addEventListener("transitionrun", (event) => {
-      const robot = (event.target as Element).querySelector("[data-testid=robot]");
+    new MutationObserver(() => {
+      // Asking for the animations applies the new styles first.
+      if (mover.getAnimations().length === 0) return;
+      const robot = mover.querySelector("[data-testid=robot]");
       slides.push(`${robot?.getAttribute("data-x")},${robot?.getAttribute("data-y")}`);
-    });
+    }).observe(mover, { attributeFilter: ["style"] });
     Object.assign(window, { slides });
   });
   const slides = () => page.evaluate(() => (window as unknown as { slides: string[] }).slides);
@@ -344,7 +347,6 @@ test("never slides the robot back to its start", async ({ page }) => {
   await editor(page).press("End"); // An edit.
   await page.keyboard.type(" ");
   await expectRobot(page, 1, 2, "south");
-  await page.waitForTimeout(400);
   expect(await slides()).not.toContain("1,2");
 });
 
