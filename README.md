@@ -4,7 +4,16 @@ A browser game that teaches Rust to Python programmers. You write Rust to guide 
 
 ![A robot and a drone on angled tiles, with Rust code and an error message beside them](docs/design/style-c.png)
 
-**Status:** planned, not built yet. There is no game code in this repository so far.
+**Status:** milestone M0 (project setup) is built. The page is a placeholder until milestone M1 adds the first step.
+
+## Commands
+
+- `npm run dev`: start the game locally
+- `npm run check`: types, linting, unit tests and build
+- `npm run test:e2e`: build, then run the browser tests (run `npx playwright install chromium` once first)
+- `npm run verify:rust`: compare every sample with `rustc` (needs rustup, which installs the version in `rust-toolchain.toml`)
+
+`npm run build` writes one file, `dist/index.html`, which opens straight from disk.
 
 - [Product requirements](docs/PRD.md)
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md)

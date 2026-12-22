@@ -1,0 +1,67 @@
+/* Colours from docs/design/style-c.html. */
+:root {
+  --page: #dfe9f2;
+  --ink: #1c2f4a;
+  --muted: #43597a;
+  --link: #0b5f7a;
+  --panel: #ffffff;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: Nunito, system-ui, sans-serif;
+}
+
+a {
+  color: var(--link);
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+
+.screen {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 0 20px 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  height: 64px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.subject {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.subject h1 {
+  margin: 0;
+  font-size: 25px;
+}
+
+.status {
+  font-size: 17px;
+  color: var(--muted);
+}
+
+.body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.map,
+.code {
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 20px;
+}
