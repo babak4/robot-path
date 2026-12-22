@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { step11 } from "../steps/step-1-1";
+import { attempt, idle, playbackReducer, showing, type PlaybackState } from "./runState";
+
+const puzzle = step11.puzzle;
+const solution = attempt(puzzle.solution, puzzle);
+
+const run = (state: PlaybackState, source = puzzle.solution) =>
+  playbackReducer(state, { type: "run", attempt: attempt(source, puzzle) });
+const nextLine = (state: PlaybackState, source = puzzle.solution) =>
+  playbackReducer(state, { type: "nextLine", attempt: attempt(source, puzzle) });
+const tick = (state: PlaybackState) => playbackReducer(state, { type: "tick" });
+
+// Ticks until the timer would have nothing left to do.
+function playOut(state: PlaybackState): PlaybackState {
+  let now = state;
+  for (let next = tick(now); next !== now; next = tick(now)) now = next;
+  return now;
+}
+
+const at = (x: number, y: number, facing: string) => ({ x, y, facing });
+
+describe("attempt", () => {
+  it("turns a program into frames, line groups and an outcome", () => {
+    expect(solution).toMatchObject({ kind: "program", outcome: { reached: true } });
+    if (solution.kind !== "program") return;
+    expect(solution.frames).toHaveLength(9);
+    expect(solution.groups.map((group) => group.end)).toEqual([2, 3, 9]);
+  });
+
+  it("keeps errors and unsupported code as they are", () => {
+    expect(attempt("turnleft();", puzzle)).toMatchObject({
+      kind: "rejected",
+      result: { kind: "error" },
+    });
+    expect(attempt("let x = 1;", puzzle)).toMatchObject({
+      kind: "rejected",
+      result: { kind: "unsupported" },
+    });
+  });
+});
+
+describe("Run", () => {
+  it("starts with the robot at its start and nothing to say", () => {
+    expect(showing(idle, puzzle.map)).toEqual({
+      robot: puzzle.map.robot,
+      line: null,
+      diagnostics: [],
+      unsupported: null,
+      outcome: null,
+    });
+    expect(tick(idle)).toBe(idle);
+  });
+
+  it("highlights the first line before the first frame", () => {
+    const shown = showing(run(idle), puzzle.map);
+    expect(shown.robot).toEqual(puzzle.map.robot);
+    expect(shown.line).toBe(1);
+    expect(shown.outcome).toBeNull();
+  });
+
+  it("plays one frame for each tick, then gives the outcome", () => {
+    let state = tick(run(idle));
+    expect(showing(state, puzzle.map).robot).toEqual(at(1, 3, "south"));
+    for (let i = 0; i < 7; i++) state = tick(state);
+    expect(showing(state, puzzle.map).outcome).toBeNull();
+    state = tick(state);
+    expect(showing(state, puzzle.map)).toMatchObject({
+      robot: at(7, 4, "east"),
+      line: 3,
+      outcome: { reached: true },
+    });
+    expect(tick(state)).toBe(state);
+  });
+
+  it("starts from the beginning every time", () => {
+    const again = run(playOut(run(idle)));
+    expect(showing(again, puzzle.map)).toMatchObject({ robot: puzzle.map.robot, outcome: null });
+  });
+
+  it("shows errors at once and moves nothing", () => {
+    const state = run(playOut(run(idle)), "walk();");
+    expect(showing(state, puzzle.map)).toMatchObject({ robot: puzzle.map.robot, line: null });
+    expect(showing(state, puzzle.map).diagnostics.map((d) => d.code)).toEqual(["E0061"]);
+    expect(tick(state)).toBe(state);
+  });
+
+  it("shows unsupported code at once", () => {
+    const state = run(idle, "let x = 1;");
+    expect(showing(state, puzzle.map).unsupported?.what).toBe("the keyword let");
+  });
+
+  it("gives the outcome of an empty program at once", () => {
+    expect(showing(run(idle, ""), puzzle.map)).toMatchObject({
+      line: null,
+      outcome: { reached: false, message: "Ferro did not move. The beacon is 8 tiles away." },
+    });
+  });
+});
+
+describe("Next line", () => {
+  it("plays one line group, then waits", () => {
+    let state = playOut(nextLine(idle));
+    expect(showing(state, puzzle.map)).toMatchObject({
+      robot: at(1, 4, "south"),
+      line: 1,
+      outcome: null,
+    });
+    state = playOut(nextLine(state));
+    expect(showing(state, puzzle.map)).toMatchObject({ robot: at(1, 4, "east"), line: 2 });
+    state = playOut(nextLine(state));
+    expect(showing(state, puzzle.map)).toMatchObject({
+      robot: at(7, 4, "east"),
+      line: 3,
+      outcome: { reached: true },
+    });
+  });
+
+  it("starts again from the beginning after the last group", () => {
+    const done = playOut(run(idle));
+    const again = nextLine(done);
+    expect(showing(again, puzzle.map)).toMatchObject({
+      robot: puzzle.map.robot,
+      line: 1,
+      outcome: null,
+    });
+    expect(showing(playOut(again), puzzle.map).robot).toEqual(at(1, 4, "south"));
+  });
+
+  it("stops a Run at the end of the line being played", () => {
+    const state = playOut(nextLine(tick(run(idle))));
+    expect(showing(state, puzzle.map)).toMatchObject({ robot: at(1, 4, "south"), outcome: null });
+  });
+
+  it("changes nothing when pressed again while the same line plays", () => {
+    const state = tick(nextLine(idle));
+    expect(nextLine(state)).toBe(state);
+  });
+
+  it("lets Run start again from a pause", () => {
+    const state = run(playOut(nextLine(idle)));
+    expect(showing(state, puzzle.map).robot).toEqual(puzzle.map.robot);
+    expect(showing(playOut(state), puzzle.map).outcome).toEqual({ reached: true });
+  });
+
+  it("shows errors at once", () => {
+    const state = nextLine(idle, "turnleft();");
+    expect(showing(state, puzzle.map).diagnostics).toHaveLength(1);
+  });
+});
+
+describe("reset", () => {
+  it("goes back to the start and clears everything", () => {
+    const state = playbackReducer(tick(run(idle)), { type: "reset" });
+    expect(state).toEqual(idle);
+    expect(playbackReducer(idle, { type: "reset" })).toBe(idle);
+  });
+});

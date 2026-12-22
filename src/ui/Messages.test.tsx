@@ -1,0 +1,86 @@
+import { render } from "preact-render-to-string";
+import { describe, expect, it } from "vitest";
+import { run } from "../lang";
+import type { Step } from "../steps";
+import { step11 as step } from "../steps/step-1-1";
+import { Messages } from "./Messages";
+import type { Showing } from "./runState";
+
+const nothing: Showing = {
+  robot: step.puzzle.map.robot,
+  line: null,
+  diagnostics: [],
+  unsupported: null,
+  outcome: null,
+};
+
+const html = (showing: Partial<Showing>, next: Step | null = null) =>
+  render(
+    <Messages
+      showing={{ ...nothing, ...showing }}
+      solution={step.puzzle.solution}
+      next={next}
+      onNext={() => {}}
+    />,
+  );
+
+function errorsFor(source: string) {
+  const result = run(source, step.puzzle.commands);
+  if (result.kind !== "error") throw new Error("expected an error");
+  return result.diagnostics;
+}
+
+describe("Messages", () => {
+  it("is an empty status region before anything happens", () => {
+    expect(html({})).toBe('<div class="messages" role="status"></div>');
+  });
+
+  it("writes an error code as rustc does, keeping the backticks", () => {
+    const text = html({ diagnostics: errorsFor("turnleft();") });
+    expect(text).toContain("error[E0425]: cannot find function `turnleft` in this scope");
+    expect(text).toContain("There is no function called turnleft.");
+  });
+
+  it("leaves out the code for a syntax error and for a lint", () => {
+    expect(html({ diagnostics: errorsFor("walk(1)\nwalk(1);") })).toContain(
+      "error: expected `;`, found `walk`",
+    );
+    expect(html({ diagnostics: errorsFor("walk(4294967296);") })).toContain(
+      "error: literal out of range for `u32`",
+    );
+  });
+
+  it("lists every error", () => {
+    const text = html({ diagnostics: errorsFor("turnleft();\nwalk();") });
+    expect(text).toContain("error[E0425]");
+    expect(text).toContain("error[E0061]");
+  });
+
+  it("says what Ferro does not know yet", () => {
+    const text = html({ unsupported: { span: { start: 0, end: 3, line: 1 }, what: "a macro" } });
+    expect(text).toContain("Ferro doesn’t know this yet");
+    expect(text).toContain("This step does not cover a macro. It may still be valid Rust.");
+  });
+
+  it("says how a run missed the goal", () => {
+    const text = html({ outcome: { reached: false, message: "Ferro did not move." } });
+    expect(text).toContain("Not there yet");
+    expect(text).toContain("Ferro did not move.");
+    expect(text).not.toContain("One way to write it");
+  });
+
+  it("shows the sample solution after success, and says when no step follows", () => {
+    const text = html({ outcome: { reached: true } });
+    expect(text).toContain("You reached the beacon");
+    expect(text).toContain("One way to write it");
+    expect(text).toContain(step.puzzle.solution);
+    expect(text).toContain("That is the last step built so far.");
+    expect(text).not.toContain("Next step");
+  });
+
+  it("offers the next step when there is one", () => {
+    const text = html({ outcome: { reached: true } }, { ...step, id: "1.2" });
+    expect(text).toContain("Next step</button>");
+    expect(text).not.toContain("last step built");
+  });
+});

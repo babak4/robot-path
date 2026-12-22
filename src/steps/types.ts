@@ -16,6 +16,7 @@ export type Step = {
   subject: string; // shown in the header
   docsUrl: string; // shown beside the subject
   briefing: string;
+  goalText: string; // shown under the map
   pythonNote: string;
   mode: "blocks" | "gaps" | "typed" | "terminal";
   hint: string; // the single paid hint

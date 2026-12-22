@@ -16,6 +16,14 @@
     "verify:rust": "node tools/verify-rust/verify.mjs"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-rust": "^6.0.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
+    "@fontsource/fira-code": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@lezer/highlight": "^1.2.5",
     "preact": "^11.3.0"
   },
   "devDependencies": {
