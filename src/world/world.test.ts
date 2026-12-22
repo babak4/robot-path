@@ -134,6 +134,12 @@ describe("simulate", () => {
     const unknown = { tick: 1, command: "jump", args: [], span };
     expect(() => simulate(row("g"), [unknown])).toThrow("jump");
   });
+
+  it("throws on a walk with no number of tiles, and does not stand still", () => {
+    const span = { start: 0, end: 7, line: 1 };
+    const walk = { tick: 1, command: "walk", args: [], span };
+    expect(() => simulate(row("gg"), [walk])).toThrow("walk");
+  });
 });
 
 describe("judge", () => {

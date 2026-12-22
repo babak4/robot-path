@@ -5,7 +5,7 @@ import type { Blocker, Facing, Frame, MapSpec, Position, Robot } from "./types";
 const FACINGS: Facing[] = ["north", "east", "south", "west"];
 const QUARTER_TURNS: Record<string, number> = { turn_right: 1, turn_left: 3 };
 
-const STEP_TOWARDS: Record<Facing, Position> = {
+const MOVE_TOWARDS: Record<Facing, Position> = {
   north: { x: 0, y: -1 },
   east: { x: 1, y: 0 },
   south: { x: 0, y: 1 },
@@ -13,7 +13,7 @@ const STEP_TOWARDS: Record<Facing, Position> = {
 };
 
 function ahead({ x, y, facing }: Robot): Position {
-  const move = STEP_TOWARDS[facing];
+  const move = MOVE_TOWARDS[facing];
   return { x: x + move.x, y: y + move.y };
 }
 
@@ -38,7 +38,9 @@ export function simulate(map: MapSpec, events: TraceEvent[]): Frame[] {
       frames.push({ robot, line: span.line, tick, blockedBy });
 
     if (command === "walk") {
-      const tiles = args[0] ?? 0;
+      const tiles = args[0];
+      // The interpreter checks the arguments, so this is our bug too.
+      if (tiles === undefined) throw new Error("Robot command walk came with no number of tiles.");
       if (tiles === 0) addFrame();
       for (let walked = 0; walked < tiles; walked++) {
         const next = ahead(robot);
