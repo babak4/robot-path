@@ -211,6 +211,17 @@ test("still ends at the beacon when Run is pressed twice quickly", async ({ page
   await expectRobot(page, 7, 4, "east");
 });
 
+test("plays at one speed when Run is pressed again during a run", async ({ page }) => {
+  await editor(page).fill(solution);
+  await runButton(page).click();
+  await page.waitForTimeout(150); // Half way between two moves.
+  const pressed = Date.now();
+  await runButton(page).click();
+  await expect(messages(page)).toContainText("You reached the beacon");
+  // Nine moves, 300 ms apart. A second timer would get there much sooner.
+  expect(Date.now() - pressed).toBeGreaterThanOrEqual(2600);
+});
+
 async function tabTo(page: Page, target: ReturnType<typeof editor>) {
   for (let presses = 0; presses < 10; presses++) {
     await page.keyboard.press("Tab");
