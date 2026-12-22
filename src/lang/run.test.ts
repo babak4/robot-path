@@ -244,6 +244,7 @@ describe("code the interpreter cannot judge", () => {
     ["a type name", "u32();"],
     ["an attribute name", "inline();"],
     ["a compiler attribute name", "rustc_dummy();"],
+    ["an attribute newer Rust added", "eii();"],
     ["another capital name", "Jump();"],
     ["an underscore", "_(1);"],
     ["a doc comment", "/// Walk.\nwalk(1);"],
