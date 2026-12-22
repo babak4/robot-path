@@ -1,11 +1,23 @@
 // Compares every Rust sample with the real rustc pinned in rust-toolchain.toml.
 //
-// Milestone M0 only proves the pinned compiler runs. Milestone M2 adds the step
-// solutions, the step mistakes and lang-corpus/, and compares code and line.
+// Each program in lang-corpus/ is built as src/lang wraps it. The ordered list of
+// error codes and lines must be the same three ways: what rustc says, what the
+// program expects and what our interpreter says.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { runnerImport } from "vite";
+
+// The interpreter is TypeScript, so Vite loads it.
+const { module: lang } = await runnerImport(resolve("src/lang/index.ts"), { configFile: false });
+
+// The commands that the programs in lang-corpus/ may use.
+const commands = [
+  { name: "walk", params: [{ name: "tiles", type: "u32" }] },
+  { name: "turn_left", params: [] },
+  { name: "turn_right", params: [] },
+];
 
 const pinned = /channel\s*=\s*"([^"]+)"/.exec(readFileSync("rust-toolchain.toml", "utf8"))?.[1];
 
@@ -38,7 +50,53 @@ function diagnostics(stderr) {
     .map((line) => JSON.parse(line));
 }
 
-// Returns what went wrong, or nothing if both checks pass.
+// An error without a span only sums up the others, so it is left out.
+function rustcErrors(dir, source) {
+  const { program, lineOffset } = lang.wrapForRustc(source, commands);
+  const result = compile(dir, "sample", program);
+  const errors = diagnostics(result.stderr)
+    .filter((d) => d.level === "error" && d.spans.length > 0)
+    .map((d) => ({
+      code: d.code?.code ?? null,
+      line: d.spans.find((span) => span.is_primary).line_start - lineOffset,
+    }));
+  if (result.status !== 0 && errors.length === 0) {
+    throw new Error(`rustc failed without an error we can read:\n${result.stderr}`);
+  }
+  return errors;
+}
+
+function ourErrors(source) {
+  const result = lang.run(source, commands);
+  if (result.kind === "unsupported") return `unsupported: ${result.what}`;
+  if (result.kind === "trace") return [];
+  return result.diagnostics.map((d) => ({ code: d.code, line: d.span.line }));
+}
+
+function show(errors) {
+  if (typeof errors === "string") return errors;
+  return `[${errors.map((e) => `${e.code ?? "syntax"} on line ${e.line}`).join(", ")}]`;
+}
+
+function corpus() {
+  return readdirSync("lang-corpus")
+    .filter((file) => file.endsWith(".json"))
+    .flatMap((file) => JSON.parse(readFileSync(join("lang-corpus", file), "utf8")));
+}
+
+// Returns one report for each program where the three lists differ.
+function compareCorpus(dir, programs) {
+  return programs.flatMap(({ name, source, expect }) => {
+    const lists = { expect, rustc: rustcErrors(dir, source), run: ourErrors(source) };
+    if (show(lists.rustc) === show(lists.expect) && show(lists.run) === show(lists.expect)) {
+      return [];
+    }
+    const report = Object.entries(lists).map(([key, list]) => `  ${key}: ${show(list)}`);
+    return [[name, ...report].join("\n")];
+  });
+}
+
+// Returns what went wrong, or nothing if every check passes.
 function check(dir) {
   const empty = compile(dir, "empty", "fn main() {}\n");
   if (empty.status !== 0) {
@@ -63,10 +121,18 @@ function check(dir) {
   }
 }
 
+const programs = corpus();
 const dir = mkdtempSync(join(tmpdir(), "verify-rust-"));
 let failure;
 try {
   failure = check(dir);
+  if (!failure) {
+    const disagreements = compareCorpus(dir, programs);
+    if (disagreements.length > 0) {
+      const summary = `${disagreements.length} of ${programs.length} programs disagree.`;
+      failure = [...disagreements, summary].join("\n");
+    }
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
@@ -76,4 +142,4 @@ if (failure) {
   process.exit(1);
 }
 
-console.log(`${version}: compiler works. 0 samples to compare so far.`);
+console.log(`${version}: compared ${programs.length} programs. All agree.`);
