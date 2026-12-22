@@ -1,0 +1,293 @@
+# Robot Path: implementation plan
+
+This plan turns [PRD.md](PRD.md) into a working game in eight milestones. The PRD says what to build. This file says how and in what order. If they disagree, the PRD wins.
+
+The hardest part is the ownership checker, so it is proved early, on step 4.3, before most content is written. The player still receives all 41 steps together. The milestones are internal checkpoints.
+
+**Words used here:** a *level* is a group (0 to 7), a *step* is one puzzle, and a *tick* is one executed instruction inside the interpreter.
+
+## 1. Technical decisions
+
+| Area | Choice | Why |
+| --- | --- | --- |
+| Language | TypeScript, strict mode | Types help most in the interpreter |
+| Build | Vite with `vite-plugin-singlefile` | The PRD asks for one web page with nothing to install |
+| Interface | Preact | Small, and enough for this screen count |
+| Code editor | CodeMirror 6 with `@codemirror/lang-rust` | Keyboard friendly, and supports underlined errors |
+| Map | SVG, drawn from step data | Matches style C, scales cleanly, and is easy to test |
+| Unit tests | Vitest | Shares the Vite setup |
+| Browser tests | Playwright | Plays every step the way a person would |
+| Truth check | The real `rustc`, pinned in `rust-toolchain.toml` | The PRD requires every sample to agree with real Rust |
+
+**Rejected:** running the real Rust compiler in the page (far too large for a single file), and sending code to a server (needs hosting, and stops the game working offline).
+
+The finished page makes no network requests. Fonts are bundled. The documentation and Playground links open only when clicked.
+
+## 2. How the parts fit
+
+```text
+player's code
+  -> lexer -> parser -> name and type checks -> ownership checks
+       |  any problem: a diagnostic (code, line, message, plain words)
+       v
+  interpreter runs the whole program, up to 1,000 ticks
+       v
+  trace: a list of events, each tied to a source line
+       v
+  map plays the trace   ->   goal check   ->   scoring
+```
+
+The program runs in full first and produces a trace. **Run** plays the whole trace, and **Next line** plays it one source line at a time. This keeps the interpreter free of timers and drawing, so both can be tested alone.
+
+### Folders
+
+```text
+src/
+  lang/       lexer, parser, types, ownership, interpreter, diagnostics
+  world/      map state, robot commands, goal checks
+  render/     angled tiles, sprites, trace playback
+  ui/         header, editor, blocks, gaps, terminal, messages
+  progress/   scoring, saving, save codes
+  steps/      one file per step, plus story text
+tools/
+  verify-rust/  checks every sample against rustc
+tests/
+  e2e/        browser tests
+```
+
+`src/lang` and `src/progress` must not import from `ui` or `render`.
+
+## 3. Core data shapes
+
+These are starting points. Refine them in milestone 1, then keep them stable.
+
+```ts
+type Diagnostic = {
+  code: string | null;      // "E0382"; null for syntax errors, which have no code
+  message: string;          // Rust-style wording
+  plain: string;            // plain explanation, using the player's own names
+  span: Span;               // what to underline
+  related: { span: Span; label: string }[];
+};
+
+type RunResult =
+  | { kind: "error"; diagnostics: Diagnostic[] }
+  | { kind: "unsupported"; span: Span; what: string }  // "Ferro doesn't know this yet"
+  | { kind: "trace"; events: TraceEvent[]; stopped: "finished" | "tickLimit" | "panic" };
+
+type Step = {
+  id: string;               // "4.3"
+  subject: string;          // shown in the header
+  docsUrl: string;          // shown beside the subject
+  briefing: string;
+  pythonNote: string;
+  mode: "blocks" | "gaps" | "typed" | "terminal";
+  hint: string;             // the single paid hint
+  puzzle: Puzzle;
+  remix: Puzzle | null;     // changed puzzle for winning a cell back; null if unscored
+};
+
+type Puzzle = {
+  map: MapSpec;
+  commands: CommandSignature[];  // robot functions, as real Rust signatures
+  starter: string;
+  goal: Goal;
+  solution: string;
+  mistakes: { source: string; code: string | null; line: number }[];
+};
+```
+
+Levels 0 and 7 use a terminal, so their puzzles describe accepted commands and replies instead of Rust source. Give them their own variant of `Puzzle`.
+
+## 4. The Rust subset
+
+Build only what the listed level needs. Everything else returns `unsupported`, never a made-up error.
+
+| Level | Language features | Error codes |
+| --- | --- | --- |
+| 1 | Calls, `let`, `mut`, integers, `bool`, arithmetic, comparison, `if` / `else` | E0061, E0308, E0381, E0384, E0425 |
+| 2 | `for` over ranges, `while`, `loop`, `break`, functions, parameters, tail expressions | As level 1 |
+| 3 | `String`, `&str`, shadowing, `as` and parsing, tuples, arrays, indexing, `match` | E0004, E0277 |
+| 4 | Moves, including inside `if` and loops, `clone`, `Copy`, scopes and drop order | E0382 |
+| 5 | `&`, `&mut`, borrow endings, slices, returning references | E0106, E0499, E0502, E0505, E0506, E0515, E0596, E0597 |
+| 6 | Structs, `impl` methods, `Vec`, `Option`, `match` on enums, lifetime parameters | E0063, E0560, E0599 |
+
+### Ownership checker
+
+A line-by-line check is not enough. Step 5.4 depends on a borrow ending at its last use, and moves inside `if` and loops depend on every possible path.
+
+1. Lower each function to a small control-flow graph of assign, move, copy, borrow, use, drop and branch.
+2. **Moves:** run a forward pass that tracks which variables may have been moved. A use of a possibly moved variable is E0382.
+3. **Borrow endings:** run a backward pass that finds where each reference is last needed.
+4. **Clashes:** at each instruction, compare the action with the borrows still in use.
+5. **Across functions:** use the signature only, as Rust does, including the usual lifetime elision rules.
+
+If the checker meets a case it cannot judge with confidence, it returns `unsupported`.
+
+### Agreement with real Rust
+
+`tools/verify-rust` wraps every solution and mistake in a small file that defines stand-ins for the robot commands, then compiles it with `rustc --error-format=json`.
+
+- A solution must compile in both, and produce no unexpected warnings.
+- A mistake must fail in both, with the same **code** and the same **line**.
+- Wording may differ, as the PRD allows.
+- Add a separate `lang-corpus/` of small programs, accepted and rejected, that are not tied to steps. Aim for at least 10 per error code. This catches faults that the step samples miss.
+
+The same stand-ins are used by the "See the real thing" button.
+
+## 5. Scoring rules
+
+Scoring is a pure module with no interface code. It must match the PRD's "Energy cells and progress" section.
+
+| Cells earned | Bonus cells held | Result | Bonus cells after |
+| --- | --- | --- | --- |
+| 12, no hints, no replays | 0 | Pass, perfect | 1 |
+| 12, no hints, no replays | 2 | Pass, perfect | 3 |
+| 9 | 2 | Pass, none spent | 2 |
+| 8 | 0 | Blocked, replay needed | 0 |
+| 8 | 2 | Pass, 1 spent | 1 |
+| 7 | 1 | Blocked, none spent | 1 |
+| 6 | 3 | Pass, 3 spent | 0 |
+| 9, after a replay | 0 | Pass, not perfect | 0 |
+| 8, after a replay | 1 | Pass, 1 spent, not perfect | 0 |
+
+Test these rows, then test every hint count from 0 to 6 against every bonus count from 0 to 5.
+
+### Details the PRD leaves open
+
+These are the plan's defaults. Change them here if you disagree.
+
+- A hint counts as used the moment the player confirms it, and this is saved at once. Reloading does not undo it.
+- A level is settled once, when its sixth step is solved. If it is blocked, it is checked again after each successful replay.
+- A replay earns a cell only for a step where a hint was used, and only while the level is blocked. Other replays are for practice.
+- No hint is offered during a replay that is trying to win back a cell. The documentation link stays.
+- Level 1 opens after level 0, and level 7 opens after level 6 passes.
+
+## 6. Milestones
+
+Sizes are relative: S, M or L. Finish each milestone's **Done when** list before starting the next.
+
+### M0. Project setup (S)
+
+- [ ] Create the Vite, TypeScript and Preact project, with linting and formatting
+- [ ] Add Vitest and Playwright, each with one passing test
+- [ ] Pin the Rust toolchain in `rust-toolchain.toml`
+- [ ] Produce a single HTML file from `npm run build`
+- [ ] Run types, linting, tests and build in GitHub Actions
+
+**Done when:** a fresh clone passes `npm ci && npm run check`, and the built page opens directly from disk.
+
+### M1. One playable step (M)
+
+Build step 1.1 from end to end, in plain form, to prove the pipeline.
+
+- [ ] Lexer, parser and interpreter for calls and integer literals
+- [ ] Diagnostics with underlined source
+- [ ] World state, `walk` and turn commands, and a goal check
+- [ ] Map with the robot, path, ship and beacon in style C
+- [ ] Trace playback for Run and Next line
+- [ ] Screen layout from `docs/design/style-c.png`, including the header and documentation link
+- [ ] Typed input only at this stage
+
+**Done when:** a browser test solves 1.1, a wrong command shows an error on the right line, and the result can be stepped through.
+
+### M2. Prove the ownership checker (L)
+
+This is the main technical risk. Build it before writing more content.
+
+- [ ] `let`, `mut`, functions, `if`, loops and basic types
+- [ ] Control-flow graph and the move pass
+- [ ] Borrow endings and clash checks
+- [ ] `tools/verify-rust`, running in GitHub Actions
+- [ ] First `lang-corpus/` programs for E0382, E0499, E0502 and E0505
+- [ ] Step 4.3 playable, showing the exact error in the PRD
+- [ ] A test version of step 5.4
+
+**Done when:** every corpus program agrees with `rustc` on code and line. If agreement cannot be reached for a feature, stop and ask before narrowing the subset, because that changes what level 5 can teach.
+
+### M3. Scoring, hints and saving (M)
+
+- [ ] Scoring module with the tests in section 5
+- [ ] Paid hint with its price and a confirmation
+- [ ] Cell count in the header, and a level summary screen
+- [ ] Replay with the changed puzzle
+- [ ] Saving in the browser, with a version number and a safe fallback when storage is unavailable
+- [ ] Copy and restore a save code, rejecting damaged codes with a clear message
+
+**Done when:** all scoring tests pass, and a browser test covers pass, perfect, bonus spent, blocked and recovered.
+
+### M4. Input for levels 1 and 2 (M)
+
+- [ ] Blocks that show real Rust and produce source text
+- [ ] Blocks usable by mouse and by keyboard alone
+- [ ] Gap filling inside real code
+- [ ] The same source text path for blocks, gaps and typing
+
+**Done when:** one step in each mode can be completed using only the keyboard.
+
+### M5. Levels 1 to 3 (L)
+
+- [ ] Remaining language features for levels 1 to 3
+- [ ] Steps 1.1 to 3.6, each with briefing, Python note, hint, solution, at least three mistakes and a remix
+- [ ] Sand, scanner and radio
+- [ ] Story text and crew logs for levels 1 to 3
+- [ ] A Playground exercise at the end of each level
+
+**Done when:** all 18 steps and their remixes pass the Rust check and the browser tests.
+
+**Ask the owner to play levels 1 to 3 here.** This is the cheapest point to change difficulty.
+
+### M6. Levels 4 to 6 (L)
+
+- [ ] Remaining language features for levels 4 to 6
+- [ ] Steps 4.1 to 6.6, with the same parts as M5
+- [ ] Drones, claw, tether and ship controls
+- [ ] Visible ownership: show who holds each item, and draw a tether for each borrow
+- [ ] Story text and crew logs, including why the ship was brought down
+- [ ] Step 6.6 from an empty editor, accepting any valid program that reaches the goal
+- [ ] A Playground exercise at the end of each level
+
+**Done when:** all 18 steps and their remixes pass both checks, and three different correct answers to 6.6 are accepted.
+
+### M7. Levels 0 and 7 (M)
+
+- [ ] Practice terminal with history and clear replies to unknown commands
+- [ ] Level 0: tools, code to running program, the difference from Python, daily `cargo` commands
+- [ ] Steps 7.1 to 7.4: `Cargo.toml`, debug and release builds, builds per operating system, ways to share
+- [ ] Checklists for doing both on a real computer, covering macOS, Windows and Linux
+- [ ] Confirm every command and claim against the current Cargo and rustup documentation
+
+**Done when:** each step can be completed, and its checklist has been followed on at least one real computer.
+
+### M8. Finish and release (M)
+
+- [ ] Scenery turns see-through when it hides the robot, path or goal
+- [ ] Sound effects, off by default
+- [ ] Larger text, reduced motion, screen reader labels, and no signal by colour alone
+- [ ] Documentation links point to the exact section, and a script checks they open
+- [ ] "See the real thing" on every Rust step
+- [ ] Full keyboard run through all 41 steps
+- [ ] Tested in Chrome, Safari and Firefox at 1280 × 720 and larger
+
+**Done when:** every box in the PRD's "Delivery and checks" section is ticked, with a test or a note as evidence.
+
+## 7. Tests at a glance
+
+| What is checked | How | When |
+| --- | --- | --- |
+| Language rules | Vitest and `lang-corpus/` | Every change |
+| Agreement with real Rust | `npm run verify:rust` | Every change to `lang` or `steps` |
+| Scoring | Vitest, every combination | Every change |
+| Every solution and remix solves its step | Playwright | Every change |
+| Every mistake shows the right code, line and plain words | Vitest | Every change |
+| Endless loops stop at 1,000 ticks | Vitest and Playwright | Every change |
+| Documentation links open | Script | Before release |
+
+## 8. Risks to watch
+
+| Risk | Early sign | Response |
+| --- | --- | --- |
+| The checker disagrees with Rust | Corpus failures in M2 | Return `unsupported` for that case, or raise it with the owner |
+| Content takes longer than code | M5 slips | 36 scored steps each need a remix, so agree reusable map patterns early |
+| Puzzles can be solved without the lesson | A solution avoids the step's idea | Add a check that the idea is used, with a friendly message |
+| The page grows too large | Build size jumps | Report size in GitHub Actions, and bundle only the fonts used |
