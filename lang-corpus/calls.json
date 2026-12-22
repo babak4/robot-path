@@ -561,6 +561,16 @@
     ]
   },
   {
+    "name": "brackets: missing after a command that takes no value",
+    "source": "turn_left 3;",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
     "name": "brackets: missing, after other errors",
     "source": "jump();\nturn_left(1);\nwalk 3;\nfly();",
     "expect": [

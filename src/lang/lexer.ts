@@ -13,6 +13,7 @@ export class Unsupported extends Error {
   }
 }
 
+export const U32_MAX = 4294967295n;
 const LARGEST_LITERAL = 2n ** 128n - 1n;
 const SPACE = /[\t\n\v\f\r ]/;
 const PUNCTUATION = "(){}[],;=+-*/%&|^!<>.:?";

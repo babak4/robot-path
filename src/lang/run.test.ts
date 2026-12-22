@@ -1,5 +1,13 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { run, rustSignature, TICK_LIMIT, wrapForRustc, type CommandSignature } from "./index";
+import {
+  run,
+  RUST_NAMES_VERSION,
+  rustSignature,
+  TICK_LIMIT,
+  wrapForRustc,
+  type CommandSignature,
+} from "./index";
 
 const commands: CommandSignature[] = [
   { name: "walk", params: [{ name: "tiles", type: "u32" }] },
@@ -140,6 +148,52 @@ describe("a missing bracket", () => {
         related: [],
       },
     ]);
+  });
+
+  it("does not offer a value to a command that takes none", () => {
+    const [diagnostic] = diagnostics("turn_left 3;");
+    expect(diagnostic?.plain).toBe(
+      "turn_left takes nothing in its brackets. Write it like this: turn_left().",
+    );
+  });
+
+  it("does not offer a number that is too big", () => {
+    const [diagnostic] = diagnostics("walk 5000000000;");
+    expect(diagnostic?.plain).toBe(
+      "walk needs brackets around what you give it, like this: walk(3).",
+    );
+  });
+
+  it("names every value of a command that takes more than one", () => {
+    const moveTo: CommandSignature = {
+      name: "move_to",
+      params: [
+        { name: "x", type: "u32" },
+        { name: "y", type: "u32" },
+      ],
+    };
+    const result = run("move_to 3;", [moveTo]);
+    expect(result.kind === "error" && result.diagnostics[0]?.plain).toBe(
+      "move_to needs 2 values in its brackets: x and y.",
+    );
+  });
+});
+
+describe("a keyword on the line after a missing semicolon", () => {
+  // rustc also reports the earlier name or count. We leave it out on purpose: we do
+  // not read past the keyword, and what follows could define that name.
+  it.each([
+    ["an unknown name", "jump();\nwalk(1)\nlet x = 1;"],
+    ["a wrong count", "walk();\nwalk(1)\nlet x = 1;"],
+  ])("reports only the syntax error, not %s before it", (_, source) => {
+    expect(diagnostics(source).map((d) => [d.code, d.span.line])).toEqual([[null, 2]]);
+  });
+});
+
+describe("the list of names Rust already has", () => {
+  it("was made with the pinned compiler", () => {
+    const toolchain = readFileSync("rust-toolchain.toml", "utf8");
+    expect(toolchain).toContain(`channel = "${RUST_NAMES_VERSION}"`);
   });
 });
 

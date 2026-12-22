@@ -1,13 +1,16 @@
-import { digits, Unsupported } from "./lexer";
+import { count, list, wants } from "./commands";
+import { digits, U32_MAX, Unsupported } from "./lexer";
 import type { Call } from "./parser";
 import type { CommandSignature, Diagnostic } from "./types";
 
-const U32_MAX = 4294967295n;
+// The compiler that RUST_NAMES was made with. verify:rust fails when the pinned
+// compiler moves on, because a newly built-in name would get an invented E0425.
+export const RUST_NAMES_VERSION = "1.100.1";
 
 // Names that real Rust already has, so calling one is not "cannot find function".
-// Found by calling every name in rustc 1.100.1's symbol list; redo that when the
-// pinned compiler changes. Names that start
-// with rustc_ are all built-in attributes.
+// To remake the list, call every name in compiler/rustc_span/src/symbol.rs at that
+// version and keep those rustc does not answer with "cannot find function". Names
+// that start with rustc_ are all built-in attributes, so they are left out.
 const RUST_NAMES = new Set(
   (
     "align_of align_of_val alloc_error_handler allow allow_internal_unsafe " +
@@ -63,13 +66,6 @@ function similar(name: string, commands: CommandSignature[]): CommandSignature |
   return closest?.command;
 }
 
-function list(words: string[]): string {
-  const last = words.at(-1) ?? "";
-  return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${last}` : last;
-}
-
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-
 function unknownName(call: Call, commands: CommandSignature[]): Diagnostic {
   const { text, span } = call.name;
   const capital = /^[A-Z]/.test(text);
@@ -98,15 +94,11 @@ function wrongCount(call: Call, command: CommandSignature): Diagnostic {
   const { name, args } = call;
   const wanted = command.params.length;
   const given = args.length;
-  const takes =
-    wanted === 0
-      ? "takes nothing in its brackets"
-      : `needs ${count(wanted, "value")} in its brackets: ${list(command.params.map((p) => p.name))}`;
   const gave = given === 0 ? "none" : count(given, "value");
   return {
     code: "E0061",
     message: `this function takes ${count(wanted, "argument")} but ${count(given, "argument")} ${given === 1 ? "was" : "were"} supplied`,
-    plain: `${name.text} ${takes}. You gave it ${gave}.`,
+    plain: `${name.text} ${wants(command)}. You gave it ${gave}.`,
     span: name.span,
     related: [],
   };

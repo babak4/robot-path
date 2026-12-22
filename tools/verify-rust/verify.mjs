@@ -20,6 +20,16 @@ const commands = [
 ];
 
 const pinned = /channel\s*=\s*"([^"]+)"/.exec(readFileSync("rust-toolchain.toml", "utf8"))?.[1];
+if (pinned !== lang.RUST_NAMES_VERSION) {
+  console.error(
+    [
+      `The list of names Rust already has was made with rustc ${lang.RUST_NAMES_VERSION},`,
+      `but rust-toolchain.toml pins ${pinned}. Remake RUST_NAMES in src/lang/check.ts`,
+      "with the pinned compiler, then update RUST_NAMES_VERSION.",
+    ].join("\n"),
+  );
+  process.exit(1);
+}
 
 let version;
 try {

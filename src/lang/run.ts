@@ -6,7 +6,7 @@ import { TICK_LIMIT, type CommandSignature, type RunResult } from "./types";
 function judge(source: string, commands: CommandSignature[]): RunResult {
   const tokens = lex(source);
   checkBrackets(tokens);
-  const { calls, syntax } = parse(source, tokens, new Set(commands.map(({ name }) => name)));
+  const { calls, syntax } = parse(source, tokens, commands);
 
   // Syntax first, then names and counts, then lints: rustc's order.
   let diagnostics = [...syntax, ...checkCalls(calls, commands)];

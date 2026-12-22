@@ -1,5 +1,6 @@
-import { Unsupported, type Token } from "./lexer";
-import type { Diagnostic, Span } from "./types";
+import { wants } from "./commands";
+import { digits, U32_MAX, Unsupported, type Token } from "./lexer";
+import type { CommandSignature, Diagnostic, Span } from "./types";
 
 // A call of the form name(1, 2). span covers all of it.
 export type Call = { name: Token; args: Token[]; span: Span };
@@ -63,11 +64,20 @@ function missingSemicolon(call: Call, close: Span, next: Token, sameLine: boolea
   };
 }
 
-function missingBrackets(name: Token, value: Token): Diagnostic {
+// The call we suggest must itself compile.
+function bracketHelp(command: CommandSignature, value: Token): string {
+  const { name, params } = command;
+  if (params.length === 0) return `${name} ${wants(command)}. Write it like this: ${name}().`;
+  if (params.length > 1) return `${name} ${wants(command)}.`;
+  const example = BigInt(digits(value.text)) > U32_MAX ? "3" : value.text;
+  return `${name} needs brackets around what you give it, like this: ${name}(${example}).`;
+}
+
+function missingBrackets(command: CommandSignature, value: Token): Diagnostic {
   return {
     code: null,
     message: `expected one of \`!\`, \`.\`, \`::\`, \`;\`, \`?\`, \`{\`, \`}\`, or an operator, found \`${value.text}\``,
-    plain: `${name.text} needs brackets around what you give it, like this: ${name.text}(${value.text}).`,
+    plain: bracketHelp(command, value),
     span: value.span,
     related: [],
   };
@@ -121,7 +131,7 @@ function parseCall(tokens: Token[], at: number, name: Token): { call: Call; clos
   return { call: { name, args, span }, close: index };
 }
 
-export function parse(source: string, tokens: Token[], commandNames: Set<string>): Parsed {
+export function parse(source: string, tokens: Token[], commands: CommandSignature[]): Parsed {
   const calls: Call[] = [];
   const syntax: Diagnostic[] = [];
   let at = 0;
@@ -137,13 +147,14 @@ export function parse(source: string, tokens: Token[], commandNames: Set<string>
 
     // walk 3; stops rustc here. Calls before it are still checked.
     const value = tokens[at + 1];
+    const command = commands.find((candidate) => candidate.name === name.text);
     const missingOpening =
-      commandNames.has(name.text) &&
+      command &&
       value?.kind === "number" &&
       value.span.line === name.span.line &&
       tokens[at + 2]?.text !== ".";
     if (missingOpening) {
-      syntax.push(missingBrackets(name, value));
+      syntax.push(missingBrackets(command, value));
       return { calls, syntax };
     }
 
