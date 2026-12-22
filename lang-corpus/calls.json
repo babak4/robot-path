@@ -1,0 +1,695 @@
+[
+  {
+    "name": "accepted: one call",
+    "source": "walk(3);",
+    "expect": []
+  },
+  {
+    "name": "accepted: the three commands",
+    "source": "walk(2);\nturn_left();\nwalk(6);\nturn_right();",
+    "expect": []
+  },
+  {
+    "name": "accepted: last call without a semicolon",
+    "source": "walk(2);\nturn_left();\nwalk(6)",
+    "expect": []
+  },
+  {
+    "name": "accepted: empty program",
+    "source": "",
+    "expect": []
+  },
+  {
+    "name": "accepted: only comments",
+    "source": "// Walk to the dock.\n/* Then stop. */",
+    "expect": []
+  },
+  {
+    "name": "accepted: blank lines and comments",
+    "source": "\n// first leg\nwalk(2); // two tiles\n\n/* turn\n   here */\nturn_left();\n",
+    "expect": []
+  },
+  {
+    "name": "accepted: nested block comments",
+    "source": "/* outer /* inner */ still a comment */ walk(1);",
+    "expect": []
+  },
+  {
+    "name": "accepted: two calls on one line",
+    "source": "walk(1); turn_left();",
+    "expect": []
+  },
+  {
+    "name": "accepted: trailing comma",
+    "source": "walk(2,);",
+    "expect": []
+  },
+  {
+    "name": "accepted: underscore and suffix in numbers",
+    "source": "walk(1_000u32);\nwalk(5_u32);\nwalk(007);",
+    "expect": []
+  },
+  {
+    "name": "accepted: largest u32",
+    "source": "walk(4294967295);",
+    "expect": []
+  },
+  {
+    "name": "accepted: empty statements",
+    "source": ";;\nwalk(1);;\n;",
+    "expect": []
+  },
+  {
+    "name": "accepted: call split over lines",
+    "source": "walk\n(\n  2\n)\n;",
+    "expect": []
+  },
+  {
+    "name": "accepted: comment inside brackets",
+    "source": "walk(/* tiles */ 2 /* , */);",
+    "expect": []
+  },
+  {
+    "name": "accepted: non-ASCII in a comment",
+    "source": "// café → dock\nwalk(1);",
+    "expect": []
+  },
+  {
+    "name": "E0425: misspelt command",
+    "source": "turnleft();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: unknown command",
+    "source": "jump();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: unknown command with a value",
+    "source": "run(3);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: on the third line",
+    "source": "walk(1);\nturn_left();\nwlak(2);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0425: capital letter",
+    "source": "Walk(1);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: all capitals",
+    "source": "walk(1);\nTURN_LEFT();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: two unknown names",
+    "source": "jump();\nwalk(1);\nfly();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0425: the same name twice",
+    "source": "jump();\njump();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: huge value for an unknown name",
+    "source": "jump(5000000000);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: last call without a semicolon",
+    "source": "walk(1);\nturnright()",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: leading underscore",
+    "source": "_walk(1);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: name on its own line",
+    "source": "turnleft\n(\n);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: no value",
+    "source": "walk();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: two values",
+    "source": "walk(1, 2);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: value for turn_left",
+    "source": "turn_left(1);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: value for turn_right",
+    "source": "walk(1);\nturn_right(90);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: three values and a trailing comma",
+    "source": "walk(1,2,3,);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: values on later lines",
+    "source": "walk(\n  1,\n  2\n);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: empty brackets on a later line",
+    "source": "walk\n(\n);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: twice",
+    "source": "walk();\nturn_left(2);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      },
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: huge value for turn_left",
+    "source": "turn_left(5000000000);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: huge second value",
+    "source": "walk(1, 5000000000);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: last call without a semicolon",
+    "source": "walk(1);\nwalk()",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "semicolon: next line",
+    "source": "walk(1)\nturn_left();",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: same line",
+    "source": "walk(1) turn_left();",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: two missing",
+    "source": "walk(1)\nturn_left()\nwalk(2);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "semicolon: after blank lines and a comment",
+    "source": "walk(1)\n// next\n\nwalk(2)",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: block comment across lines",
+    "source": "walk(1) /* a\nb */ walk(2);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: on the second line",
+    "source": "walk(1);\nturn_left()\nwalk(2);",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "semicolon: before let",
+    "source": "walk(1)\nlet x = 1;",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: before let on the same line",
+    "source": "walk(1) let x = 1;",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: before for",
+    "source": "walk(1)\nfor i in 0..3 {\n    turn_left();\n}",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: before if",
+    "source": "walk(1)\nif true {}",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: before fn",
+    "source": "walk(1)\nfn jump() {}",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: before else on the same line",
+    "source": "walk(1) else {}",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: before a reserved word on the same line",
+    "source": "walk(1) yield;",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: unknown name after it",
+    "source": "walk(1)\njump();",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "semicolon: wrong count after it",
+    "source": "walk(1)\nturn_left(2);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "semicolon: call that lacks it is not checked",
+    "source": "jump()\nwalk(1);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: lint not reached",
+    "source": "walk(1)\nwalk(5000000000);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: recovered, then same line",
+    "source": "walk(1)\nwalk(2) walk(3);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "semicolon: same line stops later checks",
+    "source": "walk(1) walk(2);\njump();\nwalk();",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "semicolon: same line keeps earlier checks",
+    "source": "jump();\nwalk();\nwalk(1) walk(2);",
+    "expect": [
+      {
+        "code": null,
+        "line": 3
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "brackets: missing around a value",
+    "source": "walk 3;",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "brackets: missing on the second line",
+    "source": "turn_left();\nwalk 3;",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "brackets: missing, after other errors",
+    "source": "jump();\nturn_left(1);\nwalk 3;\nfly();",
+    "expect": [
+      {
+        "code": null,
+        "line": 3
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "overflow: one too big",
+    "source": "walk(4294967296);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "overflow: suffix",
+    "source": "walk(1);\nwalk(5_000_000_000u32);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "overflow: two of them",
+    "source": "walk(5000000000);\nturn_left();\nwalk(9999999999);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      },
+      {
+        "code": "overflowing_literals",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "overflow: value on a later line",
+    "source": "walk(\n5000000000\n);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "mixed: names and counts in source order",
+    "source": "turn_left(1);\njump();\nwalk();\nfly();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 2
+      },
+      {
+        "code": "E0061",
+        "line": 3
+      },
+      {
+        "code": "E0425",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "mixed: unknown name hides the lint",
+    "source": "walk(5000000000);\njump();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "mixed: wrong count hides the lint",
+    "source": "walk(5000000000);\nwalk();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "mixed: syntax, name and count",
+    "source": "walk()\njump();\nturn_left(1);\nwalk(5000000000);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 2
+      },
+      {
+        "code": "E0061",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "mixed: same-line syntax error hides the lint",
+    "source": "walk(5000000000);\nwalk(1) turn_left();",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  }
+]
