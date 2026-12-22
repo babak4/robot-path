@@ -1,0 +1,357 @@
+// Shapes and colours copied from docs/design/style-c.html.
+import type { Facing, Tile } from "../world";
+import { HALF_HEIGHT, HALF_WIDTH, PATH_DROP, SIDE_HEIGHT, tileTop } from "./iso";
+
+// The colours of the three faces of a block that can be seen.
+type Paint = { left: string; right: string; top: string };
+
+const SKY = "#152b46";
+const STAR = "#9fb9d6";
+const PLANET = "#f2a65a";
+const PLANET_SHADE = "#d9813f";
+const PLANET_RING = "#ffe0b0";
+const UNDERSIDE_LEFT = "#7a4a3c";
+const UNDERSIDE_RIGHT = "#5b342f";
+const GRASS = ["#61b480", "#6cc08b"] as const; // alternate, like a chess board
+const EARTH: Paint = { left: "#a8674a", right: "#84493a", top: GRASS[0] };
+const PATH: Paint = { left: "#c99a62", right: "#a97a4c", top: "#f3d9a4" };
+
+const WHITE = "#ffffff";
+const RED = "#ee5d4c";
+const RED_PAINT: Paint = { left: RED, right: "#c43f38", top: "#ff8a75" };
+const HULL: Paint = { left: "#d5deec", right: "#aebbd2", top: WHITE };
+const ROCK: Paint = { left: "#7f8aa3", right: "#606a86", top: "#aab4c8" };
+const CRYSTAL_LIGHT = "#52cfe6";
+const CRYSTAL_DARK = "#279fc0";
+const GLOW = "#a6f4ff"; // crystal shine and robot eyes
+const YELLOW: Paint = { left: "#f7bd35", right: "#d99618", top: "#ffdf7a" };
+const NAVY_DARK = "#1c273c";
+const NAVY: Paint = { left: "#2a3852", right: NAVY_DARK, top: "#3b4b68" };
+const SHADOW = "#8a6a2a"; // see-through, so it works on grass and path
+
+const STARS: [number, number, number][] = [
+  [586, 56, 2],
+  [195, 34, 2],
+  [505, 341, 1.5],
+  [58, 129, 1.5],
+  [52, 411, 1.5],
+  [381, 254, 1.5],
+  [448, 375, 1.5],
+  [590, 27, 1.5],
+  [131, 141, 1.5],
+  [416, 257, 1],
+  [455, 542, 1.5],
+  [376, 105, 1],
+  [151, 311, 2],
+  [526, 156, 1],
+  [504, 39, 2],
+  [286, 205, 1],
+  [441, 416, 1.5],
+  [511, 170, 1],
+  [111, 139, 1.5],
+  [280, 462, 1],
+  [332, 265, 2],
+  [449, 175, 1],
+  [349, 259, 1.5],
+  [267, 396, 1.5],
+  [61, 181, 1.5],
+  [271, 103, 1],
+  [587, 105, 1],
+  [507, 283, 1.5],
+  [126, 398, 1.5],
+  [479, 534, 2],
+  [458, 167, 2],
+  [487, 527, 1],
+  [292, 358, 1.5],
+  [72, 451, 2],
+  [530, 536, 2],
+  [196, 302, 2],
+  [545, 395, 1.5],
+  [544, 479, 2],
+  [342, 62, 1.5],
+  [635, 472, 1.5],
+  [561, 355, 1],
+  [225, 238, 2],
+  [376, 77, 1.5],
+  [431, 459, 1.5],
+  [426, 516, 1],
+  [601, 410, 1],
+  [399, 289, 1.5],
+  [142, 261, 1.5],
+  [219, 206, 1.5],
+  [103, 506, 2],
+  [161, 64, 1.5],
+  [620, 17, 1],
+  [325, 407, 1.5],
+  [375, 143, 1],
+  [609, 522, 1],
+  [479, 379, 1],
+  [354, 372, 1],
+  [366, 520, 2],
+  [111, 477, 2],
+  [450, 512, 2],
+];
+
+// The left, right and top faces, as polygon points.
+function Block({ faces, paint }: { faces: [string, string, string]; paint: Paint }) {
+  const [left, right, top] = faces;
+  return (
+    <>
+      <polygon points={left} fill={paint.left} />
+      <polygon points={right} fill={paint.right} />
+      <polygon points={top} fill={paint.top} />
+    </>
+  );
+}
+
+export function Backdrop() {
+  return (
+    <>
+      <rect width="640" height="560" rx="12" fill={SKY} />
+      <circle cx="545" cy="80" r="52" fill={PLANET} />
+      <path d="M493 80a52 52 0 0 0 104 0q-52 26-104 0" fill={PLANET_SHADE} />
+      <ellipse cx="545" cy="82" rx="84" ry="13" fill="none" stroke={PLANET_RING} stroke-width="5" />
+      <path d="M493 80a52 52 0 0 1 104 0z" fill={PLANET} />
+      {STARS.map(([x, y, r]) => (
+        <circle cx={x} cy={y} r={r} fill={STAR} />
+      ))}
+    </>
+  );
+}
+
+// The rock hanging under a map of this many tiles.
+export function Underside({ width, height }: { width: number; height: number }) {
+  const west = tileTop({ x: 0, y: height - 1 });
+  const south = tileTop({ x: width - 1, y: height - 1 });
+  const east = tileTop({ x: width - 1, y: 0 });
+  // The lowest corner of the tiles' sides at each end and at the front.
+  const drop = HALF_HEIGHT + SIDE_HEIGHT;
+  const w = { x: west.x - HALF_WIDTH, y: west.y + drop };
+  const s = { x: south.x, y: south.y + HALF_HEIGHT + drop };
+  const e = { x: east.x + HALF_WIDTH, y: east.y + drop };
+  const at = (from: { x: number; y: number }, x = 0, y = 0) => `${from.x + x},${from.y + y}`;
+  const tip = at(s, -40, 38);
+  return (
+    <>
+      <polygon
+        points={[at(w), at(s), tip, at(s, -160, 24), at(w, 52, 64)].join(" ")}
+        fill={UNDERSIDE_LEFT}
+      />
+      <polygon
+        points={[at(e), at(s), tip, at(s, 128, -16), at(e, -64, 56)].join(" ")}
+        fill={UNDERSIDE_RIGHT}
+      />
+    </>
+  );
+}
+
+// The ground of one tile. Things that stand on it are drawn separately.
+export function TileBlock({ x, y, tile }: { x: number; y: number; tile: Tile }) {
+  const drop = tile === "path" ? PATH_DROP : 0;
+  const top = tileTop({ x, y });
+  const ty = top.y + drop;
+  const west = `${top.x - HALF_WIDTH},${ty + HALF_HEIGHT}`;
+  const east = `${top.x + HALF_WIDTH},${ty + HALF_HEIGHT}`;
+  const south = `${top.x},${ty + 2 * HALF_HEIGHT}`;
+  const side = SIDE_HEIGHT - drop;
+  const westBelow = `${top.x - HALF_WIDTH},${ty + HALF_HEIGHT + side}`;
+  const eastBelow = `${top.x + HALF_WIDTH},${ty + HALF_HEIGHT + side}`;
+  const southBelow = `${top.x},${ty + 2 * HALF_HEIGHT + side}`;
+  const paint = tile === "path" ? PATH : { ...EARTH, top: GRASS[(x + y) % 2 === 0 ? 0 : 1] };
+  return (
+    <g data-tile={tile === "path" ? "path" : "grass"}>
+      <Block
+        faces={[
+          [westBelow, southBelow, south, west].join(" "),
+          [eastBelow, southBelow, south, east].join(" "),
+          [`${top.x},${ty}`, east, south, west].join(" "),
+        ]}
+        paint={paint}
+      />
+    </g>
+  );
+}
+
+// Drawn from the middle of the tile it stands on.
+export function Rock() {
+  return (
+    <>
+      <Block
+        faces={[
+          "-30.4,0 0,15.2 0,-4.8 -30.4,-20",
+          "30.4,0 0,15.2 0,-4.8 30.4,-20",
+          "0,-35.2 30.4,-20 0,-4.8 -30.4,-20",
+        ]}
+        paint={ROCK}
+      />
+      <Block
+        faces={[
+          "-18,-21 0,-12 0,-28 -18,-37",
+          "20,-22 0,-12 0,-28 20,-38",
+          "2,-47 20,-38 0,-28 -18,-37",
+        ]}
+        paint={ROCK}
+      />
+    </>
+  );
+}
+
+// Three spikes, each with a light face, a dark face and a shine.
+const SPIKES: [string, string, string][] = [
+  ["-16,-8 0,0 0,-50", "0,0 16,-8 0,-50", "-16,-8 0,-50 -9.6,-25.9"],
+  ["2,-1 16,6 16,-31", "16,6 30,-1 16,-31", "2,-1 16,-31 7.6,-14.3"],
+  ["-24,4 -8,12 -8,-50", "-8,12 8,4 -8,-50", "-24,4 -8,-50 -17.6,-18.1"],
+];
+
+// Drawn from the middle of the tile it stands on.
+export function Crystal() {
+  return (
+    <>
+      {SPIKES.map(([light, dark, shine]) => (
+        <Block
+          faces={[light, dark, shine]}
+          paint={{ left: CRYSTAL_LIGHT, right: CRYSTAL_DARK, top: GLOW }}
+        />
+      ))}
+    </>
+  );
+}
+
+// The crashed ship, 2 tiles by 2. Drawn from the top corner of its first tile.
+export function Ship() {
+  return (
+    <>
+      <Block
+        faces={["-62,37 6,71 6,55 -62,21", "20,64 6,71 6,55 20,48", "-48,14 20,48 6,55 -62,21"]}
+        paint={RED_PAINT}
+      />
+      <Block
+        faces={["-50,37 4,64 4,18 -50,-9", "52,40 4,64 4,18 52,-6", "-2,-33 52,-6 4,18 -50,-9"]}
+        paint={HULL}
+      />
+      <Block
+        faces={[
+          "-36,-10 4,10 4,-10 -36,-30",
+          "38,-7 4,10 4,-10 38,-27",
+          "-2,-47 38,-27 4,-10 -36,-30",
+        ]}
+        paint={HULL}
+      />
+      <Block
+        faces={[
+          "-24.8,-29.6 3.2,-15.6 3.2,-29.6 -24.8,-43.6",
+          "27.2,-27.6 3.2,-15.6 3.2,-29.6 27.2,-41.6",
+          "-0.8,-55.6 27.2,-41.6 3.2,-29.6 -24.8,-43.6",
+        ]}
+        paint={RED_PAINT}
+      />
+      <polygon points="44,32 16,46 16,26 44,12" fill={CRYSTAL_DARK} />
+      <polygon points="-38,29 -10,43 -10,23 -38,9" fill={CRYSTAL_LIGHT} />
+      <Block
+        faces={["-14,63 6,73 6,49 -14,39", "22,65 6,73 6,49 22,41", "2,31 22,41 6,49 -14,39"]}
+        paint={RED_PAINT}
+      />
+    </>
+  );
+}
+
+// The yellow pad and flag. Drawn from the middle of the tile it stands on.
+export function Beacon() {
+  return (
+    <>
+      <Block
+        faces={["-24,0 0,12 0,6 -24,-6", "24,0 0,12 0,6 24,-6", "0,-18 24,-6 0,6 -24,-6"]}
+        paint={YELLOW}
+      />
+      <path d="M0 -6v-64" stroke={WHITE} stroke-width="5" />
+      <path d="M2 -70l34 10l-34 14z" fill={RED} />
+    </>
+  );
+}
+
+// A small arrow at the edge of the robot's tile, on the side it faces.
+const ARROWS: Record<Facing, string> = {
+  north: "20,-10 18,-2.2 4.4,-9",
+  east: "20,10 4.4,9 18,2.2",
+  south: "-20,10 -18,2.2 -4.4,9",
+  west: "-20,-10 -4.4,-9 -18,-2.2",
+};
+
+// The face of the head that the player can see when the robot looks that way.
+// North and west are turned away, so they have none.
+const VISORS: Partial<Record<Facing, { glass: string; eyes: [number, number][] }>> = {
+  east: {
+    glass: "22.8,-43.8 3.6,-34.2 3.6,-49.2 22.8,-58.8",
+    eyes: [
+      [8.4, -43.6],
+      [17.6, -48.2],
+    ],
+  },
+  south: {
+    glass: "-21.2,-43.8 -2,-34.2 -2,-49.2 -21.2,-58.8",
+    eyes: [
+      [-6.8, -43.6],
+      [-16, -48.2],
+    ],
+  },
+};
+
+// Ferro. Drawn from the middle of the tile it stands on.
+export function RobotSprite({ facing }: { facing: Facing }) {
+  const visor = VISORS[facing];
+  // The feet are side by side, so they swing round for north and south.
+  const feetTurned = facing === "north" || facing === "south";
+  return (
+    <>
+      <ellipse rx="26" ry="13" fill={SHADOW} fill-opacity="0.35" />
+      <g transform={feetTurned ? "scale(-1 1)" : "scale(1 1)"}>
+        <Block
+          faces={[
+            "-8.8,-7.6 15.2,4.4 15.2,-7.6 -8.8,-19.6",
+            "23.2,0.4 15.2,4.4 15.2,-7.6 23.2,-11.6",
+            "-0.8,-23.6 23.2,-11.6 15.2,-7.6 -8.8,-19.6",
+          ]}
+          paint={NAVY}
+        />
+        <Block
+          faces={["-24,0 0,12 0,0 -24,-12", "8,8 0,12 0,0 8,-4", "-16,-16 8,-4 0,0 -24,-12"]}
+          paint={NAVY}
+        />
+      </g>
+      <Block
+        faces={[
+          "-22.4,-12 0,-0.8 0,-26.8 -22.4,-38",
+          "21.6,-11.6 0,-0.8 0,-26.8 21.6,-37.6",
+          "-0.8,-48.8 21.6,-37.6 0,-26.8 -22.4,-38",
+        ]}
+        paint={YELLOW}
+      />
+      <Block
+        faces={[
+          "-26.4,-40.4 0.8,-26.8 0.8,-52.8 -26.4,-66.4",
+          "25.6,-39.2 0.8,-26.8 0.8,-52.8 25.6,-65.2",
+          "-1.6,-78.8 25.6,-65.2 0.8,-52.8 -26.4,-66.4",
+        ]}
+        paint={YELLOW}
+      />
+      {visor && (
+        <g data-part="visor">
+          <polygon points={visor.glass} fill={NAVY_DARK} />
+          {visor.eyes.map(([x, y]) => (
+            <circle cx={x} cy={y} r="3.4" fill={GLOW} />
+          ))}
+        </g>
+      )}
+      <path d="M0 -66v-14" stroke={NAVY_DARK} stroke-width="3" />
+      <circle cy="-83" r="5" fill={RED} />
+      {/* Last, so the body never hides it. The white edge keeps it clear of the feet. */}
+      <polygon
+        data-part="arrow"
+        points={ARROWS[facing]}
+        fill={NAVY_DARK}
+        stroke={WHITE}
+        stroke-width="1"
+      />
+    </>
+  );
+}

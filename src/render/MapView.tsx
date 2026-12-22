@@ -1,0 +1,86 @@
+import type { JSX } from "preact";
+import type { MapSpec, Position, Robot, Tile } from "../world";
+import { drawOrder, groundCentre, tileTop } from "./iso";
+import {
+  Backdrop,
+  Beacon,
+  Crystal,
+  Rock,
+  RobotSprite,
+  Ship,
+  TileBlock,
+  Underside,
+} from "./sprites";
+
+// The picture's text for someone who cannot see it. Columns and rows count from 1.
+export function describeMap(map: MapSpec, robot: Robot): string {
+  const place = ({ x, y }: Position) => `column ${x + 1}, row ${y + 1}`;
+  return (
+    `Map: Ferro is at ${place(robot)}, facing ${robot.facing}. ` +
+    `The beacon is at ${place(map.beacon)}.`
+  );
+}
+
+// Something standing on the ground. at decides what it is drawn in front of.
+type Standing = { at: Position; node: JSX.Element };
+
+function placed(key: string, object: string, spot: { x: number; y: number }, shape: JSX.Element) {
+  return (
+    <g key={key} data-object={object} transform={`translate(${spot.x} ${spot.y})`}>
+      {shape}
+    </g>
+  );
+}
+
+function standingOn(map: MapSpec): Standing[] {
+  const isShip = (x: number, y: number) => map.tiles[y]?.[x] === "ship";
+  const onTile = (at: Position, tile: Tile): Standing[] => {
+    const key = `${tile}-${at.x}-${at.y}`;
+    if (tile === "rock") {
+      return [{ at, node: placed(key, tile, groundCentre(at, tile), <Rock />) }];
+    }
+    if (tile === "crystal") {
+      return [{ at, node: placed(key, tile, groundCentre(at, tile), <Crystal />) }];
+    }
+    // One ship covers a 2 by 2 block, so only its first tile draws it.
+    if (tile === "ship" && !isShip(at.x - 1, at.y) && !isShip(at.x, at.y - 1)) {
+      // Sorted as the middle of its block: behind all that is south or east of it.
+      const middle = { x: at.x + 1, y: at.y };
+      return [{ at: middle, node: placed(key, tile, tileTop(at), <Ship />) }];
+    }
+    return [];
+  };
+  const scenery = map.tiles.flatMap((row, y) => row.flatMap((tile, x) => onTile({ x, y }, tile)));
+  const { x, y } = map.beacon;
+  const spot = groundCentre(map.beacon, map.tiles[y]?.[x] ?? "grass");
+  return [...scenery, { at: map.beacon, node: placed("beacon", "beacon", spot, <Beacon />) }];
+}
+
+export function MapView({ map, robot }: { map: MapSpec; robot: Robot }): JSX.Element {
+  const tiles = map.tiles.flatMap((row, y) => row.map((tile, x) => ({ x, y, tile })));
+  const standing = standingOn(map);
+  // The robot goes last, so it is drawn over anything on its own tile.
+  const order = drawOrder([...standing.map((thing) => thing.at), robot]);
+  const robotPlace = order.indexOf(standing.length);
+  const nodes = (indexes: number[]) => indexes.map((index) => standing[index]?.node);
+  const spot = groundCentre(robot, map.tiles[robot.y]?.[robot.x] ?? "grass");
+
+  return (
+    <svg class="map-view" viewBox="0 0 640 560" role="img" aria-label={describeMap(map, robot)}>
+      <Backdrop />
+      <Underside width={map.tiles[0]?.length ?? 0} height={map.tiles.length} />
+      {drawOrder(tiles).map((index) => {
+        const tile = tiles[index];
+        return tile && <TileBlock key={`${tile.x}-${tile.y}`} {...tile} />;
+      })}
+      {/* The robot's wrapper never changes place in the page, so it can slide. */}
+      <g>{nodes(order.slice(0, robotPlace))}</g>
+      <g class="robot-mover" style={{ transform: `translate(${spot.x}px, ${spot.y}px)` }}>
+        <g data-testid="robot" data-x={robot.x} data-y={robot.y} data-facing={robot.facing}>
+          <RobotSprite facing={robot.facing} />
+        </g>
+      </g>
+      <g>{nodes(order.slice(robotPlace + 1))}</g>
+    </svg>
+  );
+}
