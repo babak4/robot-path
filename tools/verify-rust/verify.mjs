@@ -1,16 +1,20 @@
 // Compares every Rust sample with the real rustc pinned in rust-toolchain.toml.
 //
-// Each program in lang-corpus/ is built as src/lang wraps it. The ordered list of
-// error codes and lines must be the same three ways: what rustc says, what the
-// program expects and what our interpreter says.
+// Each sample is built as src/lang wraps it. For each program in lang-corpus/, the
+// ordered list of error codes and lines must be the same three ways: what rustc
+// says, what the program expects and what our interpreter says. In src/steps, each
+// solution must compile with no errors or warnings, and the first error of each
+// mistake must agree the same three ways.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runnerImport } from "vite";
 
-// The interpreter is TypeScript, so Vite loads it.
-const { module: lang } = await runnerImport(resolve("src/lang/index.ts"), { configFile: false });
+// The interpreter and the steps are TypeScript, so Vite loads them.
+const load = async (path) => (await runnerImport(resolve(path), { configFile: false })).module;
+const lang = await load("src/lang/index.ts");
+const { steps } = await load("src/steps/index.ts");
 
 // The commands that the programs in lang-corpus/ may use.
 const commands = [
@@ -60,10 +64,15 @@ function diagnostics(stderr) {
     .map((line) => JSON.parse(line));
 }
 
-// An error without a span only sums up the others, so it is left out.
-function rustcErrors(dir, source) {
+// Builds the player's program with stand-ins for the commands.
+function compileSample(dir, source, commands) {
   const { program, lineOffset } = lang.wrapForRustc(source, commands);
-  const result = compile(dir, "sample", program);
+  return { result: compile(dir, "sample", program), lineOffset };
+}
+
+// An error without a span only sums up the others, so it is left out.
+function rustcErrors(dir, source, commands) {
+  const { result, lineOffset } = compileSample(dir, source, commands);
   const errors = diagnostics(result.stderr)
     .filter((d) => d.level === "error" && d.spans.length > 0)
     .map((d) => ({
@@ -76,7 +85,7 @@ function rustcErrors(dir, source) {
   return errors;
 }
 
-function ourErrors(source) {
+function ourErrors(source, commands) {
   const result = lang.run(source, commands);
   if (result.kind === "unsupported") return `unsupported: ${result.what}`;
   if (result.kind === "trace") return [];
@@ -97,13 +106,54 @@ function corpus() {
 // Returns one report for each program where the three lists differ.
 function compareCorpus(dir, programs) {
   return programs.flatMap(({ name, source, expect }) => {
-    const lists = { expect, rustc: rustcErrors(dir, source), run: ourErrors(source) };
-    if (show(lists.rustc) === show(lists.expect) && show(lists.run) === show(lists.expect)) {
-      return [];
-    }
-    const report = Object.entries(lists).map(([key, list]) => `  ${key}: ${show(list)}`);
-    return [[name, ...report].join("\n")];
+    const rustc = rustcErrors(dir, source, commands);
+    return compareLists(name, { expect, rustc, run: ourErrors(source, commands) });
   });
+}
+
+// Returns a report if rustc or our interpreter differs from what is expected.
+function compareLists(name, lists) {
+  if (show(lists.rustc) === show(lists.expect) && show(lists.run) === show(lists.expect)) {
+    return [];
+  }
+  const report = Object.entries(lists).map(([key, list]) => `  ${key}: ${show(list)}`);
+  return [[name, ...report].join("\n")];
+}
+
+function puzzles() {
+  return steps.flatMap(({ id, puzzle, remix }) => [
+    { name: `step ${id}`, puzzle },
+    ...(remix ? [{ name: `step ${id} remix`, puzzle: remix }] : []),
+  ]);
+}
+
+// A solution must give rustc nothing to say, not even a warning.
+function compareSolution(dir, name, { solution, commands }) {
+  const { result } = compileSample(dir, solution, commands);
+  const complaints = diagnostics(result.stderr)
+    .filter((d) => d.level === "error" || d.level === "warning")
+    .map((d) => `  rustc ${d.level}: ${d.message}`);
+  if (result.status !== 0 && complaints.length === 0) complaints.push(result.stderr);
+  const ran = lang.run(solution, commands).kind;
+  if (ran !== "trace") complaints.push(`  run: ${ran}`);
+  return complaints.length === 0 ? [] : [[`${name} solution`, ...complaints].join("\n")];
+}
+
+// Only the first error of a mistake is shown to the player, so only it is compared.
+function compareMistake(dir, name, { source, code, line }, commands) {
+  const first = (errors) => (typeof errors === "string" ? errors : errors.slice(0, 1));
+  return compareLists(`${name} mistake ${JSON.stringify(source)}`, {
+    expect: [{ code, line }],
+    rustc: first(rustcErrors(dir, source, commands)),
+    run: first(ourErrors(source, commands)),
+  });
+}
+
+function compareSteps(dir, samples) {
+  return samples.flatMap(({ name, puzzle }) => [
+    ...compareSolution(dir, name, puzzle),
+    ...puzzle.mistakes.flatMap((mistake) => compareMistake(dir, name, mistake, puzzle.commands)),
+  ]);
 }
 
 // Returns what went wrong, or nothing if every check passes.
@@ -131,16 +181,26 @@ function check(dir) {
   }
 }
 
+const samples = puzzles();
 const programs = corpus();
+const mistakes = samples.flatMap(({ puzzle }) => puzzle.mistakes);
+const counts = [
+  `Step solutions: ${samples.length}. Step mistakes: ${mistakes.length}.`,
+  `Corpus programs: ${programs.length}.`,
+].join("\n");
 const dir = mkdtempSync(join(tmpdir(), "verify-rust-"));
 let failure;
 try {
   failure = check(dir);
   if (!failure) {
-    const disagreements = compareCorpus(dir, programs);
-    if (disagreements.length > 0) {
-      const summary = `${disagreements.length} of ${programs.length} programs disagree.`;
-      failure = [...disagreements, summary].join("\n");
+    const inSteps = compareSteps(dir, samples);
+    const inCorpus = compareCorpus(dir, programs);
+    if (inSteps.length > 0 || inCorpus.length > 0) {
+      const summary = [
+        `Step samples that disagree: ${inSteps.length}.`,
+        `Corpus: ${inCorpus.length} of ${programs.length} programs disagree.`,
+      ];
+      failure = [...inSteps, ...inCorpus, ...summary].join("\n");
     }
   }
 } finally {
@@ -152,4 +212,4 @@ if (failure) {
   process.exit(1);
 }
 
-console.log(`${version}: compared ${programs.length} programs. All agree.`);
+console.log(`${version}\n${counts}\nAll agree.`);
