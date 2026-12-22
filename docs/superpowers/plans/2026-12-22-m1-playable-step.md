@@ -183,7 +183,7 @@ export function lineGroups(frames: Frame[]): { line: number; start: number; end:
 
 **Drawing:** copy shapes and colours from `docs/design/style-c.html`. viewBox `0 0 640 560`. The top corner of tile (x, y) is `(300 + 40(x - y), 130 + 20(x + y))`, a tile is 80 by 40 with 20-pixel sides, and path tiles sit 6 lower. Grass alternates `#61b480` and `#6cc08b`. Keep the sky, planet, stars, island underside, rocks, crystals, 2 by 2 ship and yellow beacon with its flag. No drone or crate. Draw tiles first, then objects and the robot together from back to front.
 
-The robot's visor is on the right-hand face for east and the left-hand face for south. It is not visible for north and west. A small dark arrow on the ground ahead of the robot, inside its own tile, also shows the facing for all four. The robot group has `data-testid="robot"`, `data-x`, `data-y` and `data-facing`.
+The robot's visor is on the right-hand face for east and the left-hand face for south. It is not visible for north and west. A small dark arrow on top of the robot's head also shows the facing for all four. The robot group has `data-testid="robot"`, `data-x`, `data-y` and `data-facing`.
 
 `describeMap`: `Map: Ferro is at column 2, row 3, facing south. The beacon is at column 8, row 5.` (counting from 1). It is the `aria-label` on an `svg` with `role="img"`.
 

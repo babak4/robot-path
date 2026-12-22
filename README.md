@@ -4,7 +4,7 @@ A browser game that teaches Rust to Python programmers. You write Rust to guide 
 
 ![A robot and a drone on angled tiles, with Rust code and an error message beside them](docs/design/style-c.png)
 
-**Status:** milestone M0 (project setup) is built. The page is a placeholder until milestone M1 adds the first step.
+**Status:** milestones M0 (project setup) and M1 (one playable step) are built. Step 1.1 can be played from start to finish.
 
 ## Commands
 

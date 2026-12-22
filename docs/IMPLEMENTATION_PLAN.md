@@ -188,16 +188,16 @@ Sizes are relative: S, M or L. Finish each milestone's **Done when** list before
 
 Build step 1.1 from end to end, in plain form, to prove the pipeline.
 
-- [ ] Lexer, parser and interpreter for calls and integer literals
-- [ ] Diagnostics with underlined source
-- [ ] World state, `walk` and turn commands, and a goal check
-- [ ] Map with the robot, path, ship and beacon in style C
-- [ ] Trace playback for Run and Next line
-- [ ] Screen layout from `docs/design/style-c.png`, including the header and documentation link
-- [ ] Typed input only at this stage
-- [ ] Bundle the fonts the design uses (Nunito and Fira Code), making no network requests
-- [ ] When valid code misses the goal, act it out and say what went differently
-- [ ] After success, show the sample solution and open the next step
+- [x] Lexer, parser and interpreter for calls and integer literals
+- [x] Diagnostics with underlined source
+- [x] World state, `walk` and turn commands, and a goal check
+- [x] Map with the robot, path, ship and beacon in style C
+- [x] Trace playback for Run and Next line
+- [x] Screen layout from `docs/design/style-c.png`, including the header and documentation link
+- [x] Typed input only at this stage
+- [x] Bundle the fonts the design uses (Nunito and Fira Code), making no network requests
+- [x] When valid code misses the goal, act it out and say what went differently
+- [x] After success, show the sample solution and open the next step (the Next step button first appears when step 1.2 exists)
 
 **Done when:** a browser test solves 1.1, a wrong command shows an error on the right line, and the result can be stepped through.
 
