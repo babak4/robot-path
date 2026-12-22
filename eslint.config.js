@@ -3,6 +3,17 @@ import tseslint from "typescript-eslint";
 import globals from "globals";
 import prettier from "eslint-config-prettier";
 
+const noMap = "src/lang and src/progress must not import from src/ui or src/render.";
+const noLibrary = "src/lang and src/progress must not use the interface library.";
+
+// no-restricted-imports does not see import(), so match those by their path,
+// given as a string or a template. \x2F is "/", which a selector regex cannot hold.
+function dynamicImport(path, message) {
+  return [`Literal[value=/${path}/]`, `TemplateLiteral > TemplateElement[value.raw=/${path}/]`].map(
+    (node) => ({ selector: `ImportExpression > ${node}`, message }),
+  );
+}
+
 export default tseslint.config(
   {
     ignores: [
@@ -32,14 +43,19 @@ export default tseslint.config(
           patterns: [
             {
               group: ["**/ui", "**/ui/**", "**/render", "**/render/**"],
-              message: "src/lang and src/progress must not import from src/ui or src/render.",
+              message: noMap,
             },
             {
               group: ["preact", "preact/*"],
-              message: "src/lang and src/progress must not use the interface library.",
+              message: noLibrary,
             },
           ],
         },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        ...dynamicImport("(^|\\x2F)(ui|render)(\\x2F|$)", noMap),
+        ...dynamicImport("^preact(\\x2F|$)", noLibrary),
       ],
     },
   },

@@ -63,7 +63,10 @@ These are starting points. Refine them in milestone 1, then keep them stable.
 
 ```ts
 type Diagnostic = {
-  code: string | null;      // "E0382"; null for syntax errors, which have no code
+  code: string | null;      // "E0382", or a rustc lint name such as "unconditional_panic"
+                            // or "arithmetic_overflow". null for errors with no code:
+                            // syntax errors and some others, such as
+                            // "lifetime may not live long enough"
   message: string;          // Rust-style wording
   plain: string;            // plain explanation, using the player's own names
   span: Span;               // what to underline
@@ -107,10 +110,14 @@ Build only what the listed level needs. Everything else returns `unsupported`, n
 | --- | --- | --- |
 | 1 | Calls, `let`, `mut`, integers, `bool`, arithmetic, comparison, `if` / `else` | E0061, E0308, E0381, E0384, E0425 |
 | 2 | `for` over ranges, `while`, `loop`, `break`, functions, parameters, tail expressions | As level 1 |
-| 3 | `String`, `&str`, shadowing, `as` and parsing, tuples, arrays, indexing, `match` | E0004, E0277 |
-| 4 | Moves, including inside `if` and loops, `clone`, `Copy`, scopes and drop order | E0382 |
+| 3 | `String`, `&str`, shadowing, `as` and parsing, `Result` with `unwrap` for parsing, tuples, arrays, indexing, `match` | E0004, E0277, E0369 |
+| 4 | Moves, including inside `if` and loops, `clone`, `Copy`, scopes and drop order, passing `&value` to a supplied robot command such as `scan(&crate_a)`, as a given "just looking" form | E0382 |
 | 5 | `&`, `&mut`, borrow endings, slices, returning references | E0106, E0499, E0502, E0505, E0506, E0515, E0596, E0597 |
-| 6 | Structs, `impl` methods, `Vec`, `Option`, `match` on enums, lifetime parameters | E0063, E0560, E0599 |
+| 6 | Structs, `impl` methods, `Vec`, `Option`, `match` on enums, lifetime parameters | E0063, E0507, E0560, E0599, E0609 |
+
+Some errors come under a rustc lint name, not an E-code. A constant index that is out of range (level 3) is `unconditional_panic`. Constant integer overflow (level 1) is `arithmetic_overflow`.
+
+The `&value` form in level 4 is only for looking. Step 5.1 still teaches borrowing properly.
 
 ### Ownership checker
 
@@ -126,7 +133,7 @@ If the checker meets a case it cannot judge with confidence, it returns `unsuppo
 
 ### Agreement with real Rust
 
-`tools/verify-rust` wraps every solution and mistake in a small file that defines stand-ins for the robot commands, then compiles it with `rustc --error-format=json`.
+`tools/verify-rust` wraps every solution and mistake in a small file that defines stand-ins for the robot commands, then compiles it with `rustc --error-format=json`. It does a full build, because a metadata-only build misses the lints `unconditional_panic` and `arithmetic_overflow`.
 
 - A solution must compile in both, and produce no unexpected warnings.
 - A mistake must fail in both, with the same **code** and the same **line**.
@@ -188,6 +195,9 @@ Build step 1.1 from end to end, in plain form, to prove the pipeline.
 - [ ] Trace playback for Run and Next line
 - [ ] Screen layout from `docs/design/style-c.png`, including the header and documentation link
 - [ ] Typed input only at this stage
+- [ ] Bundle the fonts the design uses (Nunito and Fira Code), making no network requests
+- [ ] When valid code misses the goal, act it out and say what went differently
+- [ ] After success, show the sample solution and open the next step
 
 **Done when:** a browser test solves 1.1, a wrong command shows an error on the right line, and the result can be stepped through.
 
@@ -211,6 +221,7 @@ This is the main technical risk. Build it before writing more content.
 - [ ] Paid hint with its price and a confirmation
 - [ ] Cell count in the header, and a level summary screen
 - [ ] Replay with the changed puzzle
+- [ ] Move between open steps, and replay any finished step for practice
 - [ ] Saving in the browser, with a version number and a safe fallback when storage is unavailable
 - [ ] Copy and restore a save code, rejecting damaged codes with a clear message
 
@@ -268,6 +279,7 @@ This is the main technical risk. Build it before writing more content.
 - [ ] "See the real thing" on every Rust step
 - [ ] Full keyboard run through all 41 steps
 - [ ] Tested in Chrome, Safari and Firefox at 1280 × 720 and larger
+- [ ] Deliver the finished file as one private web page, agreeing with the owner where it is hosted
 
 **Done when:** every box in the PRD's "Delivery and checks" section is ticked, with a test or a note as evidence.
 
