@@ -87,8 +87,10 @@ export type Graph = {
   parameters: Local[]; // those that have a value from the start
   result: Local; // what the body gives back, which is used in the last block
   choices: Choice[];
-  returns: { span: Span; plain: boolean }[]; // plain: it gives back just a parameter
+  // plain: it gives back just a parameter. whole: it gives back more than a name or a &.
+  returns: { span: Span; plain: boolean; whole: boolean }[];
   wholes: Span[]; // what the body ends with or returns, when that is more than a name or a &
+  changing: boolean; // the body gives back a &mut
 };
 
 const NOTHING: Destination = { kind: "nothing" };
@@ -117,6 +119,7 @@ class Lowering {
       choices: [],
       returns: [],
       wholes: [],
+      changing: result.kind === "ref" && result.mutable,
     };
   }
 
@@ -446,16 +449,16 @@ class Lowering {
     this.choice(body, null, [bounds]);
   }
 
-  private noteWhole(value: Expr | null): void {
-    if (value && value.kind !== "name" && value.kind !== "borrow") {
-      this.graph.wholes.push(value.span);
-    }
+  private noteWhole(value: Expr | null): boolean {
+    const whole = value !== null && value.kind !== "name" && value.kind !== "borrow";
+    if (whole) this.graph.wholes.push(value.span);
+    return whole;
   }
 
   private return({ value, span }: ReturnExpr): void {
-    this.noteWhole(value);
+    const whole = this.noteWhole(value);
     const named = value?.kind === "name" && value.variable ? this.locals.get(value.variable) : null;
-    this.graph.returns.push({ span, plain: named?.origin === "parameter" });
+    this.graph.returns.push({ span, plain: named?.origin === "parameter", whole });
     if (value) this.lower(value, this.graph.result);
     else this.assign(this.graph.result, span);
     this.forget(0, span, true);

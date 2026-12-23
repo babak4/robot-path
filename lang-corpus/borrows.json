@@ -2142,5 +2142,45 @@
         "line": 6
       }
     ]
+  },
+  {
+    "name": "E0515: &mut from two curly brackets in the only return",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut x = pick_up();\nreturn {\n{\n&mut x\n}\n};\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: &mut from two curly brackets at the end, after an early return",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut x = pick_up();\nif c { return p; }\n{\n{\n&mut x\n}\n}\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0515: &mut returned as it is, after an early return",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut x = pick_up();\nif c { return p; }\nreturn &mut x;\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: & from two curly brackets in a return, after an early return",
+    "source": "fn f(p: &Crate, c: bool) -> &Crate {\nlet x = pick_up();\nif c { return p; }\nreturn {\n{\n&x\n}\n};\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 6
+      }
+    ]
   }
 ]

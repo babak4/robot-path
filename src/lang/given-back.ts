@@ -31,12 +31,14 @@ const overlap = (a: Span, b: Span) => a.start < b.end && b.start < a.end;
 //    used for nothing else.
 // 4. If such a place is inside brackets, in what a return gives or the body ends with, then
 //    every return but the one that the place is in gives back a parameter and nothing else.
-// 5. Every other ownership error is about a variable that no reference links to what is
+// 5. If the result is a &mut, and such a place is in what a return gives, and that is more
+//    than a name or a &, then the function has no other return.
+// 6. Every other ownership error is about a variable that no reference links to what is
 //    given back, and marks none of the same text.
 //
 // errors holds all the ownership errors of the body, and concerns the variable of each.
 export function checkGivenBack(
-  { returns, wholes }: Graph,
+  { returns, wholes, changing }: Graph,
   lending: () => Lending,
   errors: Diagnostic[],
   concerns: Concerns,
@@ -49,15 +51,15 @@ export function checkGivenBack(
   };
   const { givenBack, linked } = lending();
 
-  const places = new Set<string>();
+  const seen = new Set<string>();
   const holders = new Set<Local>();
   for (const loan of givenBack) {
     const [place, another] = new Set(loan.places.map(range));
     if (place === undefined || another !== undefined) {
       refuse("a reference given back in more than one place");
-    } else if (places.has(place) || loan.holders.some((holder) => holders.has(holder))) {
+    } else if (seen.has(place) || loan.holders.some((holder) => holders.has(holder))) {
       refuse("two references given back that are not kept apart");
-    } else places.add(place);
+    } else seen.add(place);
     for (const holder of loan.holders) holders.add(holder);
   }
 
@@ -66,13 +68,17 @@ export function checkGivenBack(
     refuse("a reference from inner curly brackets that goes more than one way");
   }
 
+  const holds = (span: Span, place: Span) => span.start <= place.start && place.end <= span.end;
   const inside = (place: Span) =>
-    wholes.some(({ start, end }) => start < place.start && place.end <= end);
-  const beside = (place: Span) =>
-    returns.some(
-      ({ span, plain }) => !plain && !(span.start <= place.start && place.end <= span.end),
-    );
-  if (givenBack.some((loan) => loan.places.some((place) => inside(place) && beside(place)))) {
+    wholes.some((whole) => whole.start < place.start && place.end <= whole.end);
+  const beside = (place: Span) => returns.some(({ span, plain }) => !plain && !holds(span, place));
+  // Here rustc may put its error otherwise than we would.
+  const among = (place: Span) =>
+    changing &&
+    returns.length > 1 &&
+    returns.some(({ span, whole }) => whole && holds(span, place));
+  const places = givenBack.flatMap((loan) => loan.places);
+  if (places.some((place) => (inside(place) && beside(place)) || among(place))) {
     refuse("a reference given back from inside brackets beside a return");
   }
 

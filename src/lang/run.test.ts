@@ -616,6 +616,15 @@ describe("what M2 does not cover yet", () => {
     "fn f(p: &mut Crate, c: bool, d: bool) -> &mut Crate {\nlet mut a = pick_up();\nlet mut r = &mut a;\nlet mut s = &mut a;\ns = r;\nif c { return r; }\nreturn s;\n}",
     "fn f(p: &Crate, c: bool) -> &Crate {\nlet a = pick_up();\nlet b = pick_up();\nlet r = &a;\nlet mut s = r;\ns = &b;\nif c { view(r) } else { s }\n}\nfn view(a: &Crate) -> &Crate { a }",
     "fn f(p: &Crate, c: bool) -> &Crate {\nlet a = pick_up();\nlet b = pick_up();\nlet r = &a;\nlet mut s = r;\nloop { s = &b; break; }\nif c { view(r) } else { s }\n}\nfn view(a: &Crate) -> &Crate { a }",
+    // A &mut given back from inside brackets in a return, beside another return, where
+    // rustc may say "reference to" for "value referencing", and mark a later line.
+    "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut x = pick_up();\nif c { return p; }\nreturn { { &mut x } };\n}",
+    "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut x = pick_up();\nif c { return p; }\nreturn {\n{\n&mut x\n}\n};\n}",
+    "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut x = pick_up();\nif c { return p; }\nreturn if c { p } else { { &mut x } };\n}",
+    "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut x = pick_up();\nif c { return p; }\nif c { return { {\n&mut x\n} }; }\np\n}",
+    "fn f(p: &mut u32, c: bool) -> &mut u32 {\nlet mut x: u32 = 1;\nif c { return p; }\nif c { return { {\n&mut x\n} }; }\np\n}",
+    "fn f(p: &mut u32, c: bool) -> &mut u32 {\nlet mut x: u32 = 1;\nif c { return p; }\nreturn { { &mut x } };\n}",
+    "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut x = pick_up();\nreturn {\n{\nif c { return p; }\n&mut x\n}\n};\n}",
     // A reference from inner curly brackets that goes two ways, where rustc says E0597.
     "fn f(p: &u32) -> &u32 {\nlet mut s = p;\nlet t;\n{ let z = 1; s = &z; t = s; }\nshow(t);\ns\n}\nfn show(a: &u32) {}",
     // Another mistake with the variable that is given back.
