@@ -162,13 +162,11 @@ export function borrowErrors(
   // Where the curly brackets of a variable end, rustc says one thing of it, at whichever
   // end it comes to first, in an order that we do not copy. So there must be only one thing
   // that it could say there, unless it goes on to say them all.
-  const all = new Set(escaped.map(once));
   for (const list of ended.values()) {
     const [first] = list;
     if (!first || list.every(({ loan }) => gone.has(once(loan)))) continue;
     const other = list.find(({ loan }) => once(loan) !== once(first.loan));
     if (other) {
-      if (list.every(({ loan }) => all.has(once(loan)))) continue;
       const what = "a reference that outlives its value in more than one way";
       throw new Unsupported(other.loan.point.span, what);
     }

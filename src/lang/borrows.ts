@@ -122,10 +122,15 @@ class Borrows {
   }
 
   private gather(): void {
+    // Where two loans clash with one thing, rustc speaks of the one that it numbered first.
+    for (const block of this.flow.numberingOrder()) {
+      this.flow.points(block).forEach((point, index) => {
+        if (point.kind === "borrow") this.loans.push({ point, at: { block, index } });
+      });
+    }
     for (const block of this.flow.blocks) {
       this.flow.points(block).forEach((point, index) => {
         const at = { block, index };
-        if (point.kind === "borrow") this.loans.push({ point, at });
         for (const local of used(point)) this.listOf(this.uses, local).push(at);
         for (const [from, flowing] of passedOn(point)) this.listOf(this.flows, from).push(flowing);
       });
@@ -291,8 +296,8 @@ class Borrows {
         if (!point) continue;
         for (const access of this.accesses.get(id) ?? []) {
           if (access.local !== from || !this.clashesWith(loan, access, active)) continue;
-          const first = this.clashes.get(access);
-          if (!first || span.start < first.point.span.start) this.clashes.set(access, loan);
+          // The loans are followed in the order that rustc numbers them.
+          if (!this.clashes.has(access)) this.clashes.set(access, loan);
         }
         if (point.kind === "activate" && point.from === to) active = true;
         ended = this.forgets(point, from);

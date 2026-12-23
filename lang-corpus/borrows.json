@@ -1855,5 +1855,59 @@
         "line": 5
       }
     ]
+  },
+  {
+    "name": "E0502: of two loans, the one in the first arm of the if is blamed",
+    "source": "let mut c=pick_up();let mut d=pick_up();let mut e=pick_up();let mut r1=&d;let mut r2=&mut e;let k=true;\nif k{r1=&c}else{r2=&mut c}\nlet t=&mut c;\nscan(r1);repair(r2);scan(t);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0499: of two loans, a mutable one in the first arm is blamed",
+    "source": "let mut c=pick_up();let mut d=pick_up();let mut e=pick_up();let mut r1=&d;let mut r2=&mut e;let k=true;\nif k{r2=&mut c}else{r1=&c}\nlet t=&mut c;\nscan(r1);repair(r2);scan(t);",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0502: a ! in the test turns the arms round for both of us",
+    "source": "let mut c=pick_up();let mut d=pick_up();let mut e=pick_up();let mut r1=&d;let mut r2=&mut e;let k=true;\nif !k{r2=&mut c}else{r1=&c}\nlet t=&mut c;\nscan(r1);repair(r2);scan(t);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0499: of two loans behind && the first is blamed",
+    "source": "let mut c=pick_up();let mut d=pick_up();let mut e=pick_up();let mut r1=&d;let mut r2=&mut e;let k=true;\nif k&&k{r2=&mut c}else{r1=&c}\nlet t=&mut c;\nscan(r1);repair(r2);scan(t);",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0502: a loan in a while is numbered before what follows the loop",
+    "source": "let mut c=pick_up();let mut d=pick_up();let mut e=pick_up();let mut r1=&d;let mut r2=&mut e;let k=true;\nwhile k{r1=&c;break;}r2=&mut c;\nlet t=&mut c;\nscan(r1);repair(r2);scan(t);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 2
+      },
+      {
+        "code": "E0502",
+        "line": 3
+      }
+    ]
   }
 ]

@@ -570,6 +570,8 @@ describe("what M2 does not cover yet", () => {
     "while return x{}",
     // The order of these two errors hangs on how rustc shares the code that leaves.
     "fn f(p: &u32, c: bool) -> &u32 { let a: u32 = 1; let y; if c { y = &a; } return y; }",
+    // rustc reports one of these two loans, by how it shares the code that leaves.
+    "fn f(p: &u32, c: bool) -> &u32 { let a: u32 = 1; let y; if c { y = p; } else { y = &a; } if c {\nreturn y; }\n&a }",
     // rustc blames one of the two returns by how it numbers its blocks.
     "fn f(p: &u32, q: u32, c: bool) -> &u32 { let t = &q;\nif !c {\nreturn t; }\nt }",
   ])("%s", (source) => {

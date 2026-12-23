@@ -46,6 +46,21 @@ export class Flow {
     this.number(this.dominators());
   }
 
+  // The order in which rustc numbers what it finds in the blocks: all that the true way
+  // out of a branch leads to, before the false way.
+  numberingOrder(): number[] {
+    const seen = new Set<number>();
+    const found: number[] = [];
+    const stack = [0];
+    for (let block = stack.pop(); block !== undefined; block = stack.pop()) {
+      if (seen.has(block)) continue;
+      seen.add(block);
+      found.push(block);
+      for (const next of this.next(block)) stack.push(next);
+    }
+    return found;
+  }
+
   // Where rustc comes to a place as it walks through the body.
   position({ block, index }: At): number {
     if (this.ranks.size === 0) this.blocks.forEach((of, rank) => this.ranks.set(of, rank));
