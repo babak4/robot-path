@@ -5,6 +5,8 @@ import prettier from "eslint-config-prettier";
 
 const noMap = "src/lang and src/progress must not import from src/ui or src/render.";
 const noLibrary = "src/lang and src/progress must not use the interface library.";
+const pureLang = "src/lang must not import from src/ui, src/render or src/world.";
+const pureWorld = "src/world must not import from src/ui or src/render.";
 
 // no-restricted-imports does not see import(), so match those by their path,
 // given as a string or a template. \x2F is "/", which a selector regex cannot hold.
@@ -12,6 +14,24 @@ function dynamicImport(path, message) {
   return [`Literal[value=/${path}/]`, `TemplateLiteral > TemplateElement[value.raw=/${path}/]`].map(
     (node) => ({ selector: `ImportExpression > ${node}`, message }),
   );
+}
+
+// Bans both kinds of import of some folders under src, and of the interface library.
+// A later block replaces these rules rather than adding to them.
+function boundary(files, folders, message, libraryMessage) {
+  const patterns = [{ group: folders.flatMap((f) => [`**/${f}`, `**/${f}/**`]), message }];
+  const selectors = dynamicImport(`(^|\\x2F)(${folders.join("|")})(\\x2F|$)`, message);
+  if (libraryMessage) {
+    patterns.push({ group: ["preact", "preact/*"], message: libraryMessage });
+    selectors.push(...dynamicImport("^preact(\\x2F|$)", libraryMessage));
+  }
+  return {
+    files,
+    rules: {
+      "no-restricted-imports": ["error", { patterns }],
+      "no-restricted-syntax": ["error", ...selectors],
+    },
+  };
 }
 
 export default tseslint.config(
@@ -26,6 +46,7 @@ export default tseslint.config(
       ".agents",
       ".claude",
       ".cloud-launch",
+      ".superpowers",
     ],
   },
   js.configs.recommended,
@@ -33,31 +54,9 @@ export default tseslint.config(
   {
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
-  {
-    // src/lang and src/progress must not depend on the interface or the map.
-    files: ["src/lang/**", "src/progress/**"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["**/ui", "**/ui/**", "**/render", "**/render/**"],
-              message: noMap,
-            },
-            {
-              group: ["preact", "preact/*"],
-              message: noLibrary,
-            },
-          ],
-        },
-      ],
-      "no-restricted-syntax": [
-        "error",
-        ...dynamicImport("(^|\\x2F)(ui|render)(\\x2F|$)", noMap),
-        ...dynamicImport("^preact(\\x2F|$)", noLibrary),
-      ],
-    },
-  },
+  // src/lang and src/progress must not depend on the interface or the map.
+  boundary(["src/progress/**"], ["ui", "render"], noMap, noLibrary),
+  boundary(["src/lang/**"], ["ui", "render", "world"], pureLang, noLibrary),
+  boundary(["src/world/**"], ["ui", "render"], pureWorld),
   prettier,
 );

@@ -5,6 +5,8 @@
   --muted: #43597a;
   --link: #0b5f7a;
   --panel: #ffffff;
+  --edge: #b4c6d8;
+  --code-font: "Fira Code", monospace;
 }
 
 body {
@@ -20,9 +22,16 @@ a {
   text-underline-offset: 4px;
 }
 
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 3px;
+}
+
+/* One screen high. The column of cards scrolls, so the page does not. */
 .screen {
   box-sizing: border-box;
-  min-height: 100vh;
+  height: 100vh;
   padding: 0 20px 20px;
   display: flex;
   flex-direction: column;
@@ -52,16 +61,255 @@ a {
   color: var(--muted);
 }
 
+/* The map is 640 by 560 at 1280 by 720, and grows with a bigger window. */
 .body {
   flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, min(calc((100vh - 160px) * 8 / 7), 52vw)) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 20px;
 }
 
-.map,
+.map .map-view {
+  display: block;
+  width: 100%;
+}
+
+.map p {
+  margin: 12px 0 0;
+  font-size: 17px;
+}
+
+/* Only while playing. Going back to the start is a jump, not a journey. */
+.robot-mover.sliding {
+  transition: transform 250ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .robot-mover.sliding {
+    transition: none;
+  }
+}
+
+.map p.done {
+  color: #17653c;
+  font-weight: 700;
+}
+
+.tick {
+  width: 1em;
+  height: 1em;
+  margin-right: 6px;
+  vertical-align: -0.1em;
+}
+
+/* The signs of success wait for the last slide, 250ms, to end. Then they appear once. */
+@media (prefers-reduced-motion: no-preference) {
+  .reached-fade {
+    animation: reached-fade 300ms ease-out 250ms backwards;
+  }
+
+  .reached-pop {
+    animation: reached-pop 300ms ease-out 250ms backwards;
+  }
+}
+
+@keyframes reached-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes reached-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  70% {
+    transform: scale(1.2);
+  }
+}
+
 .code {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.code-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* Room for the cards' shadows and the editor's outline. */
+  margin: 0 -4px;
+  padding: 3px 4px 4px;
+}
+
+.card {
+  flex: none;
   background: var(--panel);
   border-radius: 12px;
-  padding: 20px;
+  box-shadow: 0 4px 0 var(--edge);
+  padding: 14px 18px;
+}
+
+.card p,
+.card h2,
+.card h3,
+.card pre {
+  margin: 0;
+}
+
+.briefing {
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.briefing .python-note {
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.editor {
+  padding: 4px 6px;
+}
+
+.messages {
+  flex: none;
+  /* When scrolled into view, leave room for the card's shadow. */
+  scroll-margin-bottom: 4px;
+}
+
+/* A long list of errors takes the room that is left, and scrolls inside its own card,
+   so that the editor stays on screen. */
+.messages:has(.message-error) {
+  flex: 0 1 auto;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+}
+
+.messages .message-error {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.message-error:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: -3px;
+}
+
+/* The region is always there, so that new messages are read out. */
+.messages:empty {
+  margin-top: -12px;
+}
+
+.messages .card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.messages h2 {
+  font-size: 19px;
+}
+
+.messages h3 {
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.messages pre,
+.rust-line {
+  font-family: var(--code-font);
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.messages .rust-line {
+  font-weight: 700;
+  color: #b2322b;
+  margin-bottom: 4px;
+}
+
+.messages .message-error {
+  box-shadow: 0 4px 0 #e9a59d;
+}
+
+.messages .message-success {
+  background: #e6f6ec;
+  border: 2px solid #6cc08b;
+  box-shadow: 0 4px 0 #6cc08b;
+}
+
+.message-success h2 {
+  color: #17653c;
+}
+
+.controls {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  padding-bottom: 4px;
+}
+
+.button {
+  height: 52px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--edge);
+  font:
+    700 18px Nunito,
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+
+.controls .button {
+  flex: 1;
+}
+
+.button-run {
+  background: #f7bd35;
+  box-shadow: 0 4px 0 #c98a12;
+}
+
+.messages .button {
+  align-self: flex-start;
+  border: 2px solid var(--edge);
+}
+
+/* A small window: one column, and the page scrolls. */
+@media (max-width: 999px), (max-height: 599px) {
+  .screen {
+    height: auto;
+  }
+
+  .header {
+    height: auto;
+    min-height: 64px;
+    flex-wrap: wrap;
+  }
+
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  .map {
+    max-width: 640px;
+  }
 }

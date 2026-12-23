@@ -1,0 +1,275 @@
+import { render } from "preact-render-to-string";
+import { describe, expect, it } from "vitest";
+import { step11 } from "../steps/step-1-1";
+import { mapFromText, type Facing, type MapSpec, type Robot } from "../world";
+import { describeMap, MapView } from "./MapView";
+
+const { map } = step11.puzzle;
+const facings: Facing[] = ["north", "east", "south", "west"];
+
+function draw(spec: MapSpec, robot: Robot = spec.robot, reached?: boolean): string {
+  return render(
+    <MapView map={spec} robot={robot} {...(reached === undefined ? {} : { reached })} />,
+  );
+}
+
+// Where the badge is drawn, and how far it reaches from there.
+function badge(svg: string) {
+  const found =
+    /<g data-part="reached-badge" transform="translate\((\S+) (\S+)\)">(.*?)<\/g>/s.exec(svg);
+  const [, x, y, shapes] = found ?? [];
+  const circle = /<circle r="([\d.]+)"[^>]* stroke-width="([\d.]+)"/.exec(shapes ?? "");
+  if (!circle) throw new Error("No badge was drawn.");
+  return { x: Number(x), y: Number(y), reach: Number(circle[1]) + Number(circle[2]) / 2 };
+}
+
+// Everything drawn for the robot, without the attributes of its group.
+function robotShapes(facing: Facing): string {
+  const svg = draw(map, { ...map.robot, facing });
+  const found = /<g data-testid="robot"[^>]*>(.*?)<\/g><\/g>/s.exec(svg);
+  if (!found?.[1]) throw new Error("No robot was drawn.");
+  return found[1];
+}
+
+const count = (text: string, part: string) => text.split(part).length - 1;
+
+type Point = { x: number; y: number };
+
+function polygons(markup: string): { points: Point[]; fill: string; tag: string }[] {
+  return [...markup.matchAll(/<polygon[^>]*>/g)].map(([tag]) => ({
+    points: (/ points="([^"]+)"/.exec(tag)?.[1] ?? "").split(" ").map((pair) => {
+      const [x = NaN, y = NaN] = pair.split(",").map(Number);
+      return { x, y };
+    }),
+    fill: / fill="([^"]+)"/.exec(tag)?.[1] ?? "",
+    tag,
+  }));
+}
+
+const middle = (points: Point[]): Point => ({
+  x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+  y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+});
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// The arrow's corners are listed from one tail corner round to the other:
+// tail, neck, barb, tip, barb, neck, tail.
+function arrow(facing: Facing) {
+  const found = polygons(robotShapes(facing)).find((p) => p.tag.includes('data-part="arrow"'));
+  const points = found?.points ?? [];
+  const [tailA, , barbA, tip, barbB, , tailB] = points;
+  if (!tailA || !barbA || !tip || !barbB || !tailB) throw new Error("No arrow was drawn.");
+  return {
+    points,
+    tip,
+    tail: middle([tailA, tailB]),
+    tailWidth: distance(tailA, tailB),
+    barbWidth: distance(barbA, barbB),
+    barbMiddle: middle([barbA, barbB]),
+  };
+}
+
+// The flat top of the head: the higher of the two yellow tops.
+function headTop(facing: Facing): Point[] {
+  const tops = polygons(robotShapes(facing)).filter((p) => p.fill === "#ffdf7a");
+  const [head] = tops.sort((a, b) => middle(a.points).y - middle(b.points).y);
+  if (!head) throw new Error("No head was drawn.");
+  return head.points;
+}
+
+// For a shape with no dents: inside means on the same side of every edge.
+function isInside(point: Point, shape: Point[]): boolean {
+  const sides = shape.map((from, i) => {
+    const to = shape[(i + 1) % shape.length] ?? from;
+    return Math.sign((to.x - from.x) * (point.y - from.y) - (to.y - from.y) * (point.x - from.x));
+  });
+  return new Set(sides).size === 1;
+}
+
+describe("describeMap", () => {
+  it("counts columns and rows from 1", () => {
+    expect(describeMap(map, map.robot)).toBe(
+      "Map: Ferro is at column 2, row 3, facing south. The beacon is at column 8, row 5.",
+    );
+  });
+
+  it("describes where the robot is now, not where it started", () => {
+    expect(describeMap(map, { x: 4, y: 0, facing: "west" })).toBe(
+      "Map: Ferro is at column 5, row 1, facing west. The beacon is at column 8, row 5.",
+    );
+  });
+
+  it("says when Ferro has reached the beacon", () => {
+    expect(describeMap(map, { ...map.beacon, facing: "east" }, true)).toBe(
+      "Map: Ferro is at column 8, row 5, facing east. The beacon is at column 8, row 5." +
+        " Ferro has reached the beacon.",
+    );
+  });
+});
+
+describe("MapView when the beacon is reached", () => {
+  const there: Robot = { ...map.beacon, facing: "east" };
+
+  it("shows no sign of success unless told to", () => {
+    for (const svg of [draw(map, there), draw(map, there, false)]) {
+      expect(svg).not.toContain("reached-badge");
+      expect(svg).not.toContain("reached-glow");
+      expect(svg).not.toContain("has reached");
+    }
+  });
+
+  it("labels the picture with the success", () => {
+    expect(draw(map, there, true)).toContain(`aria-label="${describeMap(map, there, true)}"`);
+  });
+
+  it("draws the glow on the beacon tile, over the beacon and under the robot", () => {
+    const svg = draw(map, there, true);
+    const at = (part: string) => svg.indexOf(part);
+    expect(at('data-object="beacon"')).toBeLessThan(at('data-part="reached-glow"'));
+    expect(at('data-part="reached-glow"')).toBeLessThan(at('data-testid="robot"'));
+  });
+
+  it("draws the badge over everything, even what stands in front of the robot", () => {
+    const column = mapFromText(["g", "c"], { x: 0, y: 0, facing: "south" }, { x: 0, y: 0 });
+    const svg = draw(column, column.robot, true);
+    expect(svg.indexOf('data-part="reached-badge"')).toBeGreaterThan(
+      svg.indexOf('data-object="crystal"'),
+    );
+  });
+
+  it("floats the badge above the antenna, inside the picture, on every tile", () => {
+    map.tiles.forEach((row, y) =>
+      row.forEach((_, x) => {
+        const svg = draw(map, { x, y, facing: "south" }, true);
+        const spot = /transform:translate\((\S+)px, (\S+)px\)/.exec(svg);
+        const { x: bx, y: by, reach } = badge(svg);
+        expect(bx).toBeCloseTo(Number(spot?.[1]) - 1.3);
+        // The top of the antenna is 97.6 above where the robot stands.
+        expect(by + reach).toBeLessThan(Number(spot?.[2]) - 97.6);
+        expect(by - reach).toBeGreaterThanOrEqual(0);
+        expect(bx - reach).toBeGreaterThanOrEqual(0);
+        expect(bx + reach).toBeLessThanOrEqual(640);
+      }),
+    );
+  });
+});
+
+describe("MapView", () => {
+  it("is a picture labelled with the description", () => {
+    const svg = draw(map);
+    expect(svg).toMatch(/^<svg[^>]* viewBox="0 0 640 560"/);
+    expect(svg).toContain('role="img"');
+    expect(svg).toContain(`aria-label="${describeMap(map, map.robot)}"`);
+  });
+
+  it("marks the robot with its place and facing", () => {
+    expect(draw(map, { x: 3, y: 4, facing: "east" })).toContain(
+      '<g data-testid="robot" data-x="3" data-y="4" data-facing="east">',
+    );
+  });
+
+  it("moves the robot with a CSS transform on a wrapper", () => {
+    // Tile (1, 2) is a path tile, so the robot stands 6 lower.
+    expect(draw(map)).toMatch(
+      /<g[^>]* style="transform:translate\(260px, 216px\);?"><g data-testid="robot"/,
+    );
+  });
+
+  it("draws one tile for each tile of the map", () => {
+    const small = mapFromText(["gpr", "csg"], map.robot, { x: 0, y: 0 });
+    const svg = draw(small, { x: 0, y: 0, facing: "east" });
+    expect(count(svg, 'data-tile="grass"')).toBe(5);
+    expect(count(svg, 'data-tile="path"')).toBe(1);
+  });
+
+  it("draws the 2 by 2 ship once, and every rock, crystal and the beacon", () => {
+    const svg = draw(map);
+    const letters = (tile: string) => map.tiles.flat().filter((t) => t === tile).length;
+    expect(count(svg, 'data-object="ship"')).toBe(1);
+    expect(count(svg, 'data-object="rock"')).toBe(letters("rock"));
+    expect(count(svg, 'data-object="crystal"')).toBe(letters("crystal"));
+    expect(count(svg, 'data-object="beacon"')).toBe(1);
+  });
+
+  it("draws the robot after what is behind it and before what is in front", () => {
+    const column = mapFromText(["r", "g", "c"], { x: 0, y: 1, facing: "south" }, { x: 0, y: 1 });
+    const svg = draw(column);
+    const at = (part: string) => svg.indexOf(part);
+    expect(at('data-object="rock"')).toBeLessThan(at('data-testid="robot"'));
+    expect(at('data-object="beacon"')).toBeLessThan(at('data-testid="robot"'));
+    expect(at('data-testid="robot"')).toBeLessThan(at('data-object="crystal"'));
+  });
+
+  it.each([
+    [1, 0, false],
+    [0, 1, false],
+    [3, 1, true],
+    [1, 3, true],
+    [3, 3, true],
+  ])("draws a robot at (%i, %i) on the right side of the ship", (x, y, inFront) => {
+    const yard = mapFromText(
+      ["gggg", "gssg", "gssg", "gggg"],
+      { x, y, facing: "east" },
+      { x: 3, y: 0 },
+    );
+    const svg = draw(yard);
+    expect(svg.indexOf('data-object="ship"') < svg.indexOf('data-testid="robot"')).toBe(inFront);
+  });
+
+  it("draws each of the four facings differently", () => {
+    expect(new Set(facings.map(robotShapes)).size).toBe(4);
+  });
+
+  it("shows the visor only when the robot faces east or south", () => {
+    const visible = facings.filter((facing) => robotShapes(facing).includes('data-part="visor"'));
+    expect(visible).toEqual(["east", "south"]);
+  });
+
+  it.each<[Facing, string, number, number]>([
+    ["east", "down and to the right", 1, 1],
+    ["south", "down and to the left", -1, 1],
+    ["west", "up and to the left", -1, -1],
+    ["north", "up and to the right", 1, -1],
+  ])("points the arrow on the head %s: %s", (facing, _, right, down) => {
+    const { tail, tip } = arrow(facing);
+    expect(Math.sign(tip.x - tail.x)).toBe(right);
+    expect(Math.sign(tip.y - tail.y)).toBe(down);
+    // Along a line of the map, which falls or rises 1 for every 2 across.
+    expect(Math.abs(tip.x - tail.x)).toBeCloseTo(2 * Math.abs(tip.y - tail.y), 1);
+  });
+
+  it.each(facings)("draws the %s arrow with its wide head at the tip, on the head", (facing) => {
+    const { points, tail, tip, barbWidth, tailWidth, barbMiddle } = arrow(facing);
+    expect(barbWidth).toBeGreaterThan(2 * tailWidth);
+    expect(distance(barbMiddle, tip)).toBeLessThan(distance(barbMiddle, tail));
+    const top = headTop(facing);
+    for (const point of points) expect(isInside(point, top)).toBe(true);
+  });
+
+  it("lights the feet from the left, whichever way the robot faces", () => {
+    for (const facing of facings) {
+      const feet = /<g data-part="feet">(.*?)<\/g>/s.exec(robotShapes(facing))?.[1] ?? "";
+      const faces = polygons(feet);
+      expect(faces).toHaveLength(6);
+      for (const foot of [faces.slice(0, 3), faces.slice(3)]) {
+        const [left, right] = foot;
+        if (!left || !right) throw new Error("A foot has no sides.");
+        expect([left.fill, right.fill]).toEqual(["#2a3852", "#1c273c"]);
+        expect(middle(left.points).x).toBeLessThan(middle(right.points).x);
+      }
+    }
+  });
+
+  it("swings the feet round for north and south", () => {
+    const feet = (facing: Facing) =>
+      /<g data-part="feet">(.*?)<\/g>/s.exec(robotShapes(facing))?.[1];
+    expect(feet("north")).toBe(feet("south"));
+    expect(feet("east")).toBe(feet("west"));
+    expect(feet("north")).not.toBe(feet("east"));
+  });
+
+  it("outlines the antenna tip, so it shows against the red of the ship", () => {
+    expect(robotShapes("south")).toMatch(/<circle[^>]*fill="#ee5d4c" stroke="#1c273c"/);
+  });
+});

@@ -1,13 +1,39 @@
 // Compares every Rust sample with the real rustc pinned in rust-toolchain.toml.
 //
-// Milestone M0 only proves the pinned compiler runs. Milestone M2 adds the step
-// solutions, the step mistakes and lang-corpus/, and compares code and line.
+// Each sample is built as src/lang wraps it. For each program in lang-corpus/, the
+// ordered list of error codes and lines must be the same three ways: what rustc
+// says, what the program expects and what our interpreter says. In src/steps, each
+// solution must compile with no errors or warnings, and the first error of each
+// mistake must agree the same three ways.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { runnerImport } from "vite";
+
+// The interpreter and the steps are TypeScript, so Vite loads them.
+const load = async (path) => (await runnerImport(resolve(path), { configFile: false })).module;
+const lang = await load("src/lang/index.ts");
+const { steps } = await load("src/steps/index.ts");
+
+// The commands that the programs in lang-corpus/ may use.
+const commands = [
+  { name: "walk", params: [{ name: "tiles", type: "u32" }] },
+  { name: "turn_left", params: [] },
+  { name: "turn_right", params: [] },
+];
 
 const pinned = /channel\s*=\s*"([^"]+)"/.exec(readFileSync("rust-toolchain.toml", "utf8"))?.[1];
+if (pinned !== lang.RUST_NAMES_VERSION) {
+  console.error(
+    [
+      `The list of names Rust already has was made with rustc ${lang.RUST_NAMES_VERSION},`,
+      `but rust-toolchain.toml pins ${pinned}. Remake RUST_NAMES in src/lang/check.ts`,
+      "with the pinned compiler, then update RUST_NAMES_VERSION.",
+    ].join("\n"),
+  );
+  process.exit(1);
+}
 
 let version;
 try {
@@ -38,7 +64,99 @@ function diagnostics(stderr) {
     .map((line) => JSON.parse(line));
 }
 
-// Returns what went wrong, or nothing if both checks pass.
+// Builds the player's program with stand-ins for the commands.
+function compileSample(dir, source, commands) {
+  const { program, lineOffset } = lang.wrapForRustc(source, commands);
+  return { result: compile(dir, "sample", program), lineOffset };
+}
+
+// An error without a span only sums up the others, so it is left out.
+function rustcErrors(dir, source, commands) {
+  const { result, lineOffset } = compileSample(dir, source, commands);
+  const errors = diagnostics(result.stderr)
+    .filter((d) => d.level === "error" && d.spans.length > 0)
+    .map((d) => ({
+      code: d.code?.code ?? null,
+      line: d.spans.find((span) => span.is_primary).line_start - lineOffset,
+    }));
+  if (result.status !== 0 && errors.length === 0) {
+    throw new Error(`rustc failed without an error we can read:\n${result.stderr}`);
+  }
+  return errors;
+}
+
+function ourErrors(source, commands) {
+  const result = lang.run(source, commands);
+  if (result.kind === "unsupported") return `unsupported: ${result.what}`;
+  if (result.kind === "trace") return [];
+  return result.diagnostics.map((d) => ({ code: d.code, line: d.span.line }));
+}
+
+function show(errors) {
+  if (typeof errors === "string") return errors;
+  return `[${errors.map((e) => `${e.code ?? "syntax"} on line ${e.line}`).join(", ")}]`;
+}
+
+function corpus() {
+  return readdirSync("lang-corpus")
+    .filter((file) => file.endsWith(".json"))
+    .flatMap((file) => JSON.parse(readFileSync(join("lang-corpus", file), "utf8")));
+}
+
+// Returns one report for each program where the three lists differ.
+function compareCorpus(dir, programs) {
+  return programs.flatMap(({ name, source, expect }) => {
+    const rustc = rustcErrors(dir, source, commands);
+    return compareLists(name, { expect, rustc, run: ourErrors(source, commands) });
+  });
+}
+
+// Returns a report if rustc or our interpreter differs from what is expected.
+function compareLists(name, lists) {
+  if (show(lists.rustc) === show(lists.expect) && show(lists.run) === show(lists.expect)) {
+    return [];
+  }
+  const report = Object.entries(lists).map(([key, list]) => `  ${key}: ${show(list)}`);
+  return [[name, ...report].join("\n")];
+}
+
+function puzzles() {
+  return steps.flatMap(({ id, puzzle, remix }) => [
+    { name: `step ${id}`, puzzle },
+    ...(remix ? [{ name: `step ${id} remix`, puzzle: remix }] : []),
+  ]);
+}
+
+// A solution must give rustc nothing to say, not even a warning.
+function compareSolution(dir, name, { solution, commands }) {
+  const { result } = compileSample(dir, solution, commands);
+  const complaints = diagnostics(result.stderr)
+    .filter((d) => d.level === "error" || d.level === "warning")
+    .map((d) => `  rustc ${d.level}: ${d.message}`);
+  if (result.status !== 0 && complaints.length === 0) complaints.push(result.stderr);
+  const ran = lang.run(solution, commands).kind;
+  if (ran !== "trace") complaints.push(`  run: ${ran}`);
+  return complaints.length === 0 ? [] : [[`${name} solution`, ...complaints].join("\n")];
+}
+
+// Only the first error of a mistake is shown to the player, so only it is compared.
+function compareMistake(dir, name, { source, code, line }, commands) {
+  const first = (errors) => (typeof errors === "string" ? errors : errors.slice(0, 1));
+  return compareLists(`${name} mistake ${JSON.stringify(source)}`, {
+    expect: [{ code, line }],
+    rustc: first(rustcErrors(dir, source, commands)),
+    run: first(ourErrors(source, commands)),
+  });
+}
+
+function compareSteps(dir, samples) {
+  return samples.flatMap(({ name, puzzle }) => [
+    ...compareSolution(dir, name, puzzle),
+    ...puzzle.mistakes.flatMap((mistake) => compareMistake(dir, name, mistake, puzzle.commands)),
+  ]);
+}
+
+// Returns what went wrong, or nothing if every check passes.
 function check(dir) {
   const empty = compile(dir, "empty", "fn main() {}\n");
   if (empty.status !== 0) {
@@ -63,10 +181,28 @@ function check(dir) {
   }
 }
 
+const samples = puzzles();
+const programs = corpus();
+const mistakes = samples.flatMap(({ puzzle }) => puzzle.mistakes);
+const counts = [
+  `Step solutions: ${samples.length}. Step mistakes: ${mistakes.length}.`,
+  `Corpus programs: ${programs.length}.`,
+].join("\n");
 const dir = mkdtempSync(join(tmpdir(), "verify-rust-"));
 let failure;
 try {
   failure = check(dir);
+  if (!failure) {
+    const inSteps = compareSteps(dir, samples);
+    const inCorpus = compareCorpus(dir, programs);
+    if (inSteps.length > 0 || inCorpus.length > 0) {
+      const summary = [
+        `Step samples that disagree: ${inSteps.length}.`,
+        `Corpus: ${inCorpus.length} of ${programs.length} programs disagree.`,
+      ];
+      failure = [...inSteps, ...inCorpus, ...summary].join("\n");
+    }
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
@@ -76,4 +212,4 @@ if (failure) {
   process.exit(1);
 }
 
-console.log(`${version}: compiler works. 0 samples to compare so far.`);
+console.log(`${version}\n${counts}\nAll agree.`);

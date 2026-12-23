@@ -1,4 +1,8 @@
-# Robot Path
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Robot Path
 
 A browser game that teaches Rust to a Python programmer. The player writes Rust to steer a robot. The game checks the code with its own small Rust interpreter, written in TypeScript.
 
@@ -20,7 +24,7 @@ A browser game that teaches Rust to a Python programmer. The player writes Rust 
 - Never invent a Rust error. If the interpreter cannot judge some code, return `unsupported`.
 - Every solution and every mistake must agree with the real `rustc` on error code and line. Run `npm run verify:rust` after changing `src/lang` or `src/steps`.
 - Never edit an expected result just to make a check pass. Find out which side is wrong.
-- `src/lang` and `src/progress` must not import from `src/ui` or `src/render`.
+- `src/lang` and `src/progress` must not import from `src/ui` or `src/render`. `src/lang` must not import from `src/world` either, and `src/world` must not import from `src/ui` or `src/render`.
 - The built game is one HTML file that makes no network requests.
 - A level is "perfect" only if all six puzzles were solved with no hints. Bonus cells and replays never make a level perfect.
 - The documentation link is always visible beside the step's subject, and is always free.
@@ -33,12 +37,24 @@ A browser game that teaches Rust to a Python programmer. The player writes Rust 
 
 ## Commands
 
-These are created in M0. Keep the names.
+Keep these names.
 
 - `npm run dev`: start the game locally
 - `npm run check`: types, linting, unit tests and build
 - `npm run test:e2e`: browser tests
 - `npm run verify:rust`: compare every sample with `rustc`
+- `npx vitest run src/world -t "walk"`: one folder or file, filtered by test name
+- `npm run build && npx playwright test -g "semicolon"`: some browser tests. They open `dist/index.html`, so build first or you test old code
+- `npm run format`: fix formatting, which `npm run check` rejects
+- First time only: `npx playwright install chromium`. `verify:rust` needs rustup
+
+## How it fits together
+
+- `src/lang` `run()` turns source into errors, `unsupported` or a full trace. `src/world` turns the trace into one frame per tile or turn, and judges the goal. Nothing is timed until `src/ui/usePlayback.ts`, a thin timer around the pure reducer in `runState.ts`.
+- The player's code is the body of an implied `main`. `wrapForRustc` adds stand-in commands around it, so rustc line numbers need its `lineOffset`.
+- A step is data in `src/steps`. Adding it to `steps` puts it in the game, the unit tests and `verify:rust`.
+- `verify:rust` compares three things: the expected result, real `rustc` and our interpreter. `npm test` leaves out `rustc`.
+- When the pinned Rust version changes, remake `RUST_NAMES` in `src/lang/check.ts`. Otherwise a new built-in name could get an invented error.
 
 ## Writing in the game
 

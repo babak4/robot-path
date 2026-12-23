@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { run } from "../lang";
+import { judge, simulate } from "../world";
+import { nextStep, steps } from "./index";
+
+// npm run verify:rust checks the same samples against the real rustc.
+const puzzles = steps.flatMap((step) =>
+  [step.puzzle, step.remix].flatMap((puzzle, index) =>
+    puzzle ? [{ name: index === 0 ? step.id : `${step.id} remix`, puzzle }] : [],
+  ),
+);
+
+describe.each(steps)("step $id", (step) => {
+  it("links to the Rust documentation", () => {
+    expect(step.docsUrl).toMatch(/^https:\/\/doc\.rust-lang\.org\//);
+  });
+});
+
+describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
+  it("is solved by its solution", () => {
+    const result = run(puzzle.solution, puzzle.commands);
+    if (result.kind !== "trace") throw new Error(`The solution gave: ${result.kind}`);
+    const frames = simulate(puzzle.map, result.events);
+    expect(judge(puzzle.map, puzzle.goal, frames, result.stopped)).toEqual({ reached: true });
+  });
+
+  it("has at least 3 mistakes", () => {
+    expect(puzzle.mistakes.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(puzzle.mistakes)("gives $code on line $line for $source", ({ source, code, line }) => {
+    const result = run(source, puzzle.commands);
+    if (result.kind !== "error") throw new Error(`The mistake gave: ${result.kind}`);
+    const [first] = result.diagnostics;
+    expect({ code: first?.code, line: first?.span.line }).toEqual({ code, line });
+  });
+});
+
+describe("steps", () => {
+  it("has step 1.1 first", () => {
+    expect(steps[0]?.id).toBe("1.1");
+  });
+
+  it("gives the next step, or null after the last one or for an unknown id", () => {
+    steps.forEach((step, index) => expect(nextStep(step.id)).toBe(steps[index + 1] ?? null));
+    expect(nextStep("9.9")).toBeNull();
+  });
+});

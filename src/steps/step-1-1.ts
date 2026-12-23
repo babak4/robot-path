@@ -1,0 +1,41 @@
+import { mapFromText } from "../world";
+import type { Step } from "./types";
+
+export const step11: Step = {
+  id: "1.1",
+  subject: "Calling functions",
+  docsUrl: "https://doc.rust-lang.org/book/ch03-03-how-functions-work.html",
+  briefing:
+    "Ferro wakes beside a crashed ship. The crew are gone, but a beacon is blinking nearby. " +
+    "Follow the path to it. To give Ferro an instruction, call a function: write its name, " +
+    "then brackets, then a semicolon. You can use walk(tiles), turn_left() and turn_right().",
+  goalText: "Walk along the path to the beacon.",
+  pythonNote:
+    "Calling a function looks the same as in Python. The difference is the semicolon, " +
+    "which ends each instruction. Python uses the end of the line instead.",
+  mode: "typed", // M4 changes this to "blocks".
+  hint:
+    "Ferro starts facing down the path. Count the tiles to the corner and walk that far. " +
+    "Then turn left, because the beacon is on Ferro's left. Your first line is walk(2);",
+  puzzle: {
+    map: mapFromText(
+      ["ssgcgggg", "ssgggrgc", "gpgrgggg", "gpgggggg", "gppppppp", "gggggggg", "grggcgrg"],
+      { x: 1, y: 2, facing: "south" },
+      { x: 7, y: 4 },
+    ),
+    commands: [
+      { name: "walk", params: [{ name: "tiles", type: "u32" }] },
+      { name: "turn_left", params: [] },
+      { name: "turn_right", params: [] },
+    ],
+    starter: "",
+    goal: { kind: "reachBeacon" },
+    solution: "walk(2);\nturn_left();\nwalk(6);",
+    mistakes: [
+      { source: "walk(2)\nturn_left();\nwalk(6);", code: null, line: 1 },
+      { source: "walk(2);\nturnleft();\nwalk(6);", code: "E0425", line: 2 },
+      { source: "walk();\nturn_left();\nwalk(6);", code: "E0061", line: 1 },
+    ],
+  },
+  remix: null, // M5 adds the remix.
+};

@@ -28,6 +28,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
+      # verify:rust loads the interpreter through Vite.
+      - run: npm ci
       # rustup reads rust-toolchain.toml and installs the pinned compiler.
       - run: rustup show active-toolchain || rustup toolchain install
       - run: npm run verify:rust
