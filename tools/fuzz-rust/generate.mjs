@@ -3,7 +3,7 @@
 // change, or a few. The same random numbers always give the same program.
 //
 // Each feature has its own file, and writer.mjs holds what they all write with. To add a
-// feature, such as borrows, add an entry to FEATURE_SETS with any of:
+// feature, add an entry to FEATURE_SETS with any of:
 //   types                     kinds of value it brings, such as "Crate"
 //   literal(g, type)          a value of one of its types, with nothing inside it
 //   values(g, type, depth)    ways to write a bigger value, as a list of functions
@@ -15,6 +15,7 @@
 // writes values, statements and blocks of every feature that was asked for. A feature
 // has to be in FEATURES for the fuzzer to use it.
 
+import { borrows } from "./borrows.mjs";
 import { CHANGES, pairs, relaid, tokens } from "./changes.mjs";
 import { control } from "./control.mjs";
 import { functions } from "./functions.mjs";
@@ -36,7 +37,7 @@ export function seeded(seed, index) {
   };
 }
 
-export const FEATURE_SETS = { values, control, functions, traps, moves };
+export const FEATURE_SETS = { values, control, functions, traps, moves, borrows };
 export const FEATURES = Object.keys(FEATURE_SETS);
 
 export function generate(random, features) {
@@ -60,5 +61,5 @@ export function generate(random, features) {
     list = tokens(changed.join(""));
     changes -= 1;
   }
-  return relaid(g, list).join("");
+  return [relaid(g, list).join(""), ...g.fixed].join("\n");
 }

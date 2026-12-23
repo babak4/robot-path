@@ -35,6 +35,8 @@ export class Writer {
   made = 0; // for names that are used only once
   slip = 0; // how often a value of the wrong kind is written
   stray = false; // whether instructions are written where no run can reach them
+  keepers = new Set(); // the helper functions of borrows.mjs that are in the program
+  fixed = []; // fn items that are added after the changes, so that none breaks them
 
   constructor(random, features) {
     this.random = random;
@@ -95,7 +97,10 @@ export class Writer {
     const variable = this.find((candidate) => candidate.type === type);
     if (variable && this.chance(0.7)) return variable.name;
     for (const feature of this.features) {
-      if (feature.types?.includes(type)) return feature.literal(this, type);
+      // literals: types that a feature can write but that others do not make variables of.
+      if (feature.types?.includes(type) || feature.literals?.includes(type)) {
+        return feature.literal(this, type);
+      }
     }
     return "()";
   }

@@ -127,12 +127,12 @@ export const moves = {
   changes: [
     // A value lent in the wrong way, or not at all.
     replace(
-      (token) => token === "&",
+      (token, index, list) => token === "&" && list[index + 1] !== "mut",
       () => "",
     ),
     (g, list) => {
       const text = list.join("");
-      const places = [...text.matchAll(/&(mut )?(?=[a-z])/g)];
+      const places = [...text.matchAll(/&(mut )?(?!mut )(?=[a-z])/g)];
       if (places.length === 0) return null;
       const { 0: found, index } = g.pick(places);
       const other = found === "&" ? "&mut " : "&";

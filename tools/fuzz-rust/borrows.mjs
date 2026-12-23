@@ -1,0 +1,386 @@
+// References: lent, held in variables, lent on, passed to functions of the player's own
+// and given back by them. Most references are to the same few variables, so that loans
+// cross each other, branches and loops.
+import { lines } from "./changes.mjs";
+import { condition } from "./control.mjs";
+import { braces, NAMES, NUMBERS } from "./writer.mjs";
+
+const REFERENCES = ["&Crate", "&mut Crate", "&u32", "&mut u32", "&i32", "&mut i32"];
+
+const pointee = (type) => type.replace(/^&(mut )?/, "");
+const isMutRef = (type) => type.startsWith("&mut ");
+const isRef = (variable) => variable.type.startsWith("&");
+const isCrate = (variable) => variable.type === "Crate";
+const isLendable = (variable) => isCrate(variable) || NUMBERS.includes(variable.type);
+
+// Mostly the one that was declared first, so that loans of it meet.
+function favourite(g, test) {
+  const seen = new Map(g.variables.map((variable) => [variable.name, variable]));
+  const found = [...seen.values()].filter(test);
+  if (found.length === 0) return undefined;
+  return g.chance(0.5) ? found[0] : g.pick(found);
+}
+
+const reference = (g, type) => g.find((v) => v.type === type)?.name;
+const anyReference = (g) => favourite(g, isRef);
+const crateReference = (g) => favourite(g, (v) => isRef(v) && pointee(v.type) === "Crate")?.name;
+const changing = (g) => favourite(g, (v) => v.type === "&mut Crate")?.name;
+
+// A & of a variable, for a value of the type, or nothing when none will do.
+function borrowing(g, type) {
+  const wanted = pointee(type);
+  const target = favourite(g, (v) => v.type === wanted);
+  if (!target) return undefined;
+  if (!isMutRef(type)) return g.chance(0.1) ? `&mut ${target.name}` : `&${target.name}`;
+  // Only a mut variable can be lent out for changes, and one in ten is written without.
+  if (!target.mutable && !g.chance(0.1)) return undefined;
+  return `&mut ${target.name}`;
+}
+
+function declare(g, type, mutable) {
+  const name = g.pick(NAMES);
+  g.declare(name, type, { mutable });
+  return name;
+}
+
+const mutWord = (mutable) => (mutable ? "mut " : "");
+
+function newNumber(g) {
+  const type = g.pick(["u32", "u32", "i32"]);
+  const mutable = g.chance(0.6);
+  const value = g.int(9);
+  const name = declare(g, type, mutable);
+  return `let ${mutWord(mutable)}${name}: ${type} = ${value};`;
+}
+
+function newCrate(g) {
+  const mutable = g.chance(0.8);
+  const name = declare(g, "Crate", mutable);
+  return `let ${mutWord(mutable)}${name} = pick_up();`;
+}
+
+// A new variable that holds a reference.
+function lend(g) {
+  const target = favourite(g, isLendable);
+  if (!target) return newCrate(g);
+  const changes = target.mutable && g.chance(0.45);
+  const value = `&${changes ? "mut " : ""}${target.name}`;
+  // Now and then a type that asks for less than the & gives.
+  const shared = changes && g.chance(0.1);
+  const type = `&${changes && !shared ? "mut " : ""}${target.type}`;
+  const annotation = shared || g.chance(0.15) ? `: ${type}` : "";
+  const mutable = g.chance(0.4);
+  const name = declare(g, type, mutable);
+  return `let ${mutWord(mutable)}${name}${annotation} = ${value};`;
+}
+
+// A variable that gets its reference later, in one branch or another, or in a loop.
+function lendLater(g, depth) {
+  const type = g.pick(["&Crate", "&mut Crate", "&u32"]);
+  const value = borrowing(g, type);
+  const other = borrowing(g, type);
+  if (!value || !other) return lend(g);
+  const test = () => condition(g, depth);
+  // Not the name of what is borrowed, as the new variable would hide it.
+  const taken = [value, other].map((text) => text.replace(/^&(mut )?/, ""));
+  const name = g.pick(NAMES.filter((candidate) => !taken.includes(candidate)));
+  const shapes = [
+    () => [`${name} = ${value};`],
+    () => [
+      `if ${test()} ${braces([`${name} = ${value};`])} else ${braces([`${name} = ${other};`])}`,
+    ],
+    () => [`if ${test()} ${braces([`${name} = ${value};`])} else ${braces([g.jump(depth)])}`],
+    () => [`loop ${braces([`${name} = ${value};`, "break;"])}`],
+  ];
+  const after = g.pick(shapes)();
+  const mutable = g.chance(0.3);
+  g.declare(name, type, { mutable });
+  return [`let ${mutWord(mutable)}${name}: ${type};`, ...after].join("\n");
+}
+
+// A reference that is given to another variable.
+function handOn(g) {
+  const from = anyReference(g);
+  if (!from) return lend(g);
+  const { name: source, type } = from;
+  const shared = `&${pointee(type)}`;
+  const ways = [
+    () => [type, `${source}`, ""],
+    () => [type, `${source}`, `: ${type}`],
+    () => [shared, `${source}`, `: ${shared}`],
+    () => [type, `{ ${source} }`, ""],
+  ];
+  if (type === "&Crate" && g.keepers.has("keep")) ways.push(() => [type, `keep(${source})`, ""]);
+  if (type === "&mut Crate" && g.keepers.has("keepm")) {
+    ways.push(() => [type, `keepm(${source})`, ""]);
+    ways.push(() => [type, `keepm(${source})`, ""]);
+  }
+  if (type === "&mut Crate" && g.keepers.has("view")) {
+    ways.push(() => ["&Crate", `view(${source})`, ""]);
+  }
+  if (type === "&u32" && g.keepers.has("same")) ways.push(() => [type, `same(${source})`, ""]);
+  const [given, value, annotation] = g.pick(ways)();
+  const mutable = g.chance(0.3);
+  const name = declare(g, given, mutable);
+  return `let ${mutWord(mutable)}${name}${annotation} = ${value};`;
+}
+
+// A new reference for a variable that already holds one.
+function relend(g) {
+  const holder = g.find((v) => isRef(v) && v.mutable);
+  if (!holder) return handOn(g);
+  const value = g.chance(0.7) ? borrowing(g, holder.type) : reference(g, holder.type);
+  if (!value) return handOn(g);
+  return `${holder.name} = ${value};`;
+}
+
+// A reference that holds on to a value made inside curly brackets.
+function inner(g) {
+  const holder = g.find((v) => (v.type === "&Crate" || v.type === "&mut Crate") && v.mutable);
+  const name = g.pick(NAMES);
+  const made = isMutRef(holder?.type ?? "&") ? `&mut ${name}` : `&${name}`;
+  const start = `let ${isMutRef(holder?.type ?? "&") ? "mut " : ""}${name} = pick_up();`;
+  if (!holder || g.chance(0.3)) {
+    const kept = g.pick(NAMES);
+    const text = `let ${kept} = ${braces([start, made])};`;
+    g.declare(kept, isMutRef(holder?.type ?? "&") ? "&mut Crate" : "&Crate");
+    return text;
+  }
+  return braces([
+    start,
+    `${holder.name} = ${made};`,
+    ...(g.chance(0.4) ? [`scan(${holder.name});`] : []),
+  ]);
+}
+
+// Something done with a reference that is held.
+function useReference(g) {
+  const found = anyReference(g);
+  if (!found) return lend(g);
+  const { name, type } = found;
+  if (pointee(type) !== "Crate") {
+    const ways = [];
+    if (g.keepers.has("show")) ways.push(() => `show(${name});`);
+    if (g.keepers.has("bump") && isMutRef(type) && pointee(type) === "u32") {
+      ways.push(() => `bump(${name});`);
+    }
+    if (g.keepers.has("grow") && type === "&mut u32") {
+      ways.push(() => `grow(${name}, ${favourite(g, (v) => v.type === "u32")?.name ?? 1});`);
+    }
+    ways.push(() => `let w = ${name};`);
+    return g.pick(ways)();
+  }
+  const crate = () => favourite(g, isCrate)?.name;
+  const second = () => crateReference(g) ?? name;
+  const ways = [() => `scan(${name});`, () => `scan(${name});`, () => `scan(${name});`];
+  if (isMutRef(type))
+    ways.push(
+      () => `repair(${name});`,
+      () => `repair(${name});`,
+    );
+  const call = (fn, args) => g.keepers.has(fn) && ways.push(() => `${fn}(${args()});`);
+  call("look", () => name);
+  call("see", () => `${second()}, ${changing(g) ?? name}`);
+  if (crate()) call("hand", () => `${name}, ${crate()}`);
+  if (isMutRef(type)) {
+    call("mend", () => name);
+    call("both", () => `${name}, ${changing(g)}`);
+    if (g.keepers.has("peek")) {
+      call("mn", () => `${name}, peek(${second()})`);
+      call("mn", () => `${changing(g)}, peek(${second()})`);
+      if (crate()) call("mn", () => `${name}, peek(&${crate()})`);
+    }
+    call("mn", () => `${name}, { repair(${second()}); 1 }`);
+    call("mn", () => `${name}, 1`);
+  }
+  return g.pick(ways)();
+}
+
+// Something done to a variable itself, which may be lent.
+function useValue(g) {
+  const target = favourite(g, isLendable);
+  if (!target) return newCrate(g);
+  const { name, type, mutable } = target;
+  const change = mutable || g.chance(0.1);
+  if (type !== "Crate") {
+    const ways = [() => `walk(${name});`, () => `let w = ${name};`];
+    if (change && type === "u32")
+      ways.push(
+        () => `${name} += 1;`,
+        () => `${name} += ${name};`,
+      );
+    if (change)
+      ways.push(
+        () => `${name} = ${g.int(9)};`,
+        () => `${name} = ${name};`,
+      );
+    if (g.keepers.has("show")) ways.push(() => `show(&${name});`);
+    if (g.keepers.has("bump") && change && type === "u32") ways.push(() => `bump(&mut ${name});`);
+    return g.pick(ways)();
+  }
+  const ways = [() => `scan(&${name});`, () => `give(${name});`, () => `let w = ${name};`];
+  if (change) {
+    ways.push(
+      () => `repair(&mut ${name});`,
+      () => `repair(&mut ${name});`,
+    );
+    ways.push(
+      () => `${name} = pick_up();`,
+      () => `${name} = pick_up();`,
+    );
+    if (g.keepers.has("see")) ways.push(() => `see(&${name}, &mut ${name});`);
+    if (g.keepers.has("both") && g.chance(0.3))
+      ways.push(() => `both(&mut ${name}, &mut ${name});`);
+    if (g.keepers.has("mn") && g.keepers.has("peek")) {
+      ways.push(() => `mn(&mut ${name}, peek(&${name}));`);
+    }
+  }
+  if (g.keepers.has("hand")) ways.push(() => `hand(&${name}, ${name});`);
+  return g.pick(ways)();
+}
+
+// The functions that other statements call, when they are in the program.
+const HELPERS = {
+  look: "fn look(a: &Crate) { scan(a); }",
+  mend: "fn mend(a: &mut Crate) { let b: &mut Crate = a; repair(b); repair(a); }",
+  keep: "fn keep(a: &Crate) -> &Crate { a }",
+  keepm: "fn keepm(a: &mut Crate) -> &mut Crate { a }",
+  view: "fn view(a: &mut Crate) -> &Crate { a }",
+  same: "fn same(a: &u32) -> &u32 { a }",
+  peek: "fn peek(a: &Crate) -> u32 { 1 }",
+  see: "fn see(a: &Crate, b: &mut Crate) {}",
+  both: "fn both(a: &mut Crate, b: &mut Crate) {}",
+  hand: "fn hand(a: &Crate, b: Crate) {}",
+  mn: "fn mn(a: &mut Crate, n: u32) {}",
+  show: "fn show(a: &u32) {}",
+  bump: "fn bump(a: &mut u32) {}",
+  grow: "fn grow(a: &mut u32, n: u32) {}",
+};
+
+// The lines that end a body which gives back a reference.
+function ending(g, result) {
+  const value = () => {
+    const local = borrowing(g, result);
+    const held = reference(g, result);
+    if (held && (!local || g.chance(0.7))) return held;
+    return local ?? "loop {}";
+  };
+  const lines = [];
+  if (g.chance(0.4)) lines.push(`if ${condition(g, 1)} ${braces([`return ${value()};`])}`);
+  if (g.chance(0.2)) lines.push(`return ${value()};`);
+  else lines.push(value());
+  return lines;
+}
+
+// A function with a random body, which takes one reference and gives one back.
+function finder(g, name, type) {
+  g.variables = [];
+  g.declare("p", type);
+  const params = [{ name: "p", type }];
+  if (g.chance(0.4)) {
+    const other = g.pick(["u32", "Crate"]);
+    g.declare("q", other);
+    params.push({ name: "q", type: other });
+  }
+  g.result = type;
+  const body = braces([...g.statements(1, 4), ...ending(g, type)]);
+  g.result = "()";
+  g.functions.push({ name, params: params.map((param) => param.type), result: type });
+  const list = params.map((p) => `${p.name}: ${p.type}`).join(", ");
+  return `fn ${name}(${list}) -> ${type} ${body}`;
+}
+
+// A function that gives back a reference with nothing to say what it borrows from.
+function lost(g) {
+  const list = g.pick(["", "n: u32", "a: &Crate, b: &Crate", "a: &mut Crate, b: &u32"]);
+  g.functions.push({ name: "lost", params: [], result: "()" });
+  return `fn lost(${list}) -> &${g.pick(["Crate", "u32", "mut Crate"])} {\n  loop {}\n}`;
+}
+
+export const borrows = {
+  literals: REFERENCES,
+  literal(g, type) {
+    return borrowing(g, type) ?? reference(g, type) ?? "loop {}";
+  },
+  items(g) {
+    g.keepers = new Set();
+    const items = [];
+    for (const [name, text] of Object.entries(HELPERS)) {
+      if (!g.chance(0.4)) continue;
+      g.keepers.add(name);
+      // Most go after all the changes, which would otherwise mostly break these.
+      if (g.chance(0.2)) items.push(text);
+      else g.fixed.push(text);
+    }
+    if (g.chance(0.25)) items.push(finder(g, "find", g.pick(["&Crate", "&mut Crate", "&u32"])));
+    if (g.chance(0.1)) items.push(finder(g, "seek", g.pick(["&Crate", "&mut Crate", "&u32"])));
+    if (g.chance(0.02)) items.push(lost(g));
+    return items;
+  },
+  values(g, type) {
+    if (REFERENCES.includes(type)) {
+      const held = reference(g, type);
+      const lent = borrowing(g, type);
+      const ways = [];
+      if (held) ways.push(() => held);
+      if (lent) ways.push(() => lent);
+      if (held && lent) ways.push(() => `if ${condition(g, 2)} { ${held} } else { ${lent} }`);
+      return ways;
+    }
+    if (type !== "()" || !g.find(isRef)) return [];
+    const use = () => useReference(g).replace(/;$/, "");
+    return [use, use];
+  },
+  statements(g, depth) {
+    const ways = [
+      () => newCrate(g),
+      () => newNumber(g),
+      () => lend(g),
+      () => lend(g),
+      () => lendLater(g, depth),
+      () => inner(g),
+    ];
+    if (g.find(isLendable)) {
+      const use = () => useValue(g);
+      ways.push(
+        () => lend(g),
+        () => lend(g),
+        use,
+        use,
+        use,
+        use,
+      );
+    }
+    if (g.find(isRef)) {
+      const use = () => useReference(g);
+      ways.push(
+        use,
+        use,
+        use,
+        use,
+        use,
+        () => handOn(g),
+        () => handOn(g),
+        () => relend(g),
+      );
+    }
+    return ways;
+  },
+  changes: [
+    // Something done to a variable where it was not done before.
+    lines((g, all, at) => {
+      const name = g.pick(NAMES);
+      const found = [
+        `scan(&${name});`,
+        `repair(&mut ${name});`,
+        `repair(${name});`,
+        `scan(${name});`,
+        `give(${name});`,
+        `${name} = pick_up();`,
+        `let held = &${name};`,
+        "walk(0);",
+      ];
+      all.splice(at + 1, 0, g.pick(found));
+    }),
+  ],
+};
