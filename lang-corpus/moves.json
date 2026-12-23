@@ -1416,5 +1416,15 @@
         "line": 1
       }
     ]
+  },
+  {
+    "name": "three uses in a row after two moves give one error",
+    "source": "let c = pick_up();\nif true {\n    give(c);\n} else {\n    give(c);\n}\nscan(&c);\nscan(&c);\nscan(&c);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 7
+      }
+    ]
   }
 ]
