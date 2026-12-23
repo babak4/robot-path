@@ -123,6 +123,25 @@ class Flow {
     return this.blockDominates(first.block, second.block);
   }
 
+  // Whether two blocks are one to rustc, which joins a block to the only one that leads
+  // to it by a plain jump.
+  joined(first: number, second: number): boolean {
+    return this.start(first) === this.start(second);
+  }
+
+  private start(block: number): number {
+    let at = block;
+    const seen = new Set([at]);
+    for (;;) {
+      const [from, ...others] = this.previous(at);
+      if (from === undefined || others.length > 0 || seen.has(from)) return at;
+      const before = this.graph.blocks[from];
+      if (before?.called || before?.next.length !== 1) return at;
+      at = from;
+      seen.add(at);
+    }
+  }
+
   // Whether some path leads from the end of one block to the start of another. onward
   // leaves out the steps back to the start of a loop.
   leads(from: number, to: number, onward = false): boolean {
@@ -304,7 +323,9 @@ function emptyWords(flow: Flow, local: Local, use: At, span: Span, choices: Choi
   const given = flow.blocks.flatMap((block) =>
     flow.points(block).flatMap((point) => (writes(point) === local ? [{ point, block }] : [])),
   );
-  const reaching = given.filter(({ block }) => block === use.block || flow.leads(block, use.block));
+  const reaching = given.filter(
+    ({ block }) => flow.joined(block, use.block) || flow.leads(block, use.block),
+  );
   const places = new Set(given.map(({ point }) => place(point.span)));
   const marked = choices.some(({ first, second, onlyFirst, onlySecond }) => {
     const inFirst = assigns(first, places);

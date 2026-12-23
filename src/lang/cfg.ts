@@ -46,7 +46,8 @@ export type Point = { span: Span } & (
   | { kind: "branch" }
 );
 
-export type Block = { points: Point[]; next: number[] };
+// called: the way on is a call or a check, and not a plain jump.
+export type Block = { points: Point[]; next: number[]; called?: boolean };
 
 // A place where only one of two things happens. The second may be nothing. rustc words
 // an error by where these are, and marks onlyFirst when only the first part gives a
@@ -104,11 +105,18 @@ class Lowering {
     if (block) block.next = to;
   }
 
-  // Goes on in a new block, as rustc does after a call and after a sum that it checks.
-  private cut(): void {
+  // Goes on in a new block, to which a plain jump leads.
+  private jump(): void {
     const next = this.newBlock();
     this.link(this.at, [next]);
     this.at = next;
+  }
+
+  // The same after a call, or a sum that is checked, as rustc does.
+  private cut(): void {
+    const block = this.graph.blocks[this.at];
+    if (block) block.called = true;
+    this.jump();
   }
 
   private join(first: number, second: number): number {
@@ -184,11 +192,16 @@ class Lowering {
           this.assign(target, span, [value]);
         } else {
           const value = this.operand(expr.value);
+          // rustc checks a division before it reads the variable, and the others after.
+          const divides = expr.operator === "/=" || expr.operator === "%=";
+          if (divides) this.cut();
           const before = this.temporary(expr.target.span);
           this.add({ kind: "copy", from: target, to: before, span: expr.target.span });
+          // A signed division has a second check, which looks at the variable first.
+          if (divides && expr.target.variable?.type?.kind === "i32") this.cut();
           this.use(before, expr.target.span);
           this.use(value, expr.value.span);
-          this.cut();
+          if (!divides) this.cut();
           this.assign(target, span);
         }
         return this.assign(to, span);
@@ -312,7 +325,7 @@ class Lowering {
 
   // One loop, around what body writes. A break goes to exit.
   private loop(body: (exit: number) => void): void {
-    this.cut();
+    this.jump();
     const head = this.at;
     this.cut();
     const exit = this.newBlock();

@@ -1348,5 +1348,63 @@
         "line": 6
       }
     ]
+  },
+  {
+    "name": "a value set just after a division is in the same stretch of the program",
+    "source": "let b: u32;\nb %= 4;\nb = 0;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      },
+      {
+        "code": "E0384",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "a signed division looks at the variable before the last check",
+    "source": "let b: i32;\nb %= 4;\nb = 0;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      },
+      {
+        "code": "E0384",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "a value set after a loop that only breaks",
+    "source": "let b: u32;\nloop {\n    let x = b;\n    break;\n}\nb = 0;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "a value set in its own block after the one that uses it",
+    "source": "let b: u32;\n{\n    let x = b;\n}\n{\n    b = 0;\n}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "a value set after a call that follows the use",
+    "source": "let b: u32;\nlet x = b;\nwalk(1);\nb = 0;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
   }
 ]
