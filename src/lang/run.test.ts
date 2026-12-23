@@ -563,6 +563,18 @@ describe("what M2 does not cover yet", () => {
     "for i in {4}..f(1) {}",
     "loop { while break {} }",
     "loop { while { continue; } {} }",
+    // For rustc "name {" after return makes a struct, even in the test of an if or a while.
+    "fn f() -> u32 { let k = 0; if return k {} 0 }",
+    "fn f(a: u32) -> u32 { if return a {} 0 }",
+    "fn f(a: bool) -> bool { if a == return a {} true }",
+    "while return x {}",
+    "if return y {}",
+    "let x = 1;\nfor i in 0..return x {}",
+    "let x = 1;\nif true {} else if return x {}",
+    // As the fuzzer shrank them.
+    "fn f()->u32{let k1=0;if return k1{}0}",
+    "fn h(a:u32)->u32{if return a{}0}",
+    "while return x{}",
   ])("%s", (source) => {
     const result = run(source, corpusCommands);
     expect(result.kind).toBe("unsupported");
@@ -579,6 +591,21 @@ describe("a sum that Rust would stop at", () => {
     "let mut n = 0;\nwalk(1 % n);",
     "if false { walk(1 / 0); }",
     "fn unused(a: u32) -> u32 { a / 0 }",
+    // Only one part of these ifs leads on, and rustc may not know which part runs.
+    "let mut n: u32 = if if !true { false } else { false } { 0 } else { return };\nn -= 6;",
+    "fn f(a: bool) { let n: u32 = if a { 0 } else { return };\nwalk(n - 1); }",
+    "let c = !true;\nlet n: u32 = if c { 0 } else { loop {} };\nwalk(n - 1);",
+    "let c = !true;\nlet n: u32 = if c { 0 } else { { return; } };\nwalk(n - 1);",
+    "let c = !true;\nlet n: u32 = if c { 0 } else if c { return } else { return };\nwalk(n - 1);",
+    "let c = !true;\nlet mut n: u32 = 5;\nif c { n = 0; } else { return; }\nwalk(n - 1);",
+    "let c = !true;\nloop { let n: u32 = if c { 0 } else { break };\nwalk(n - 1); }",
+    "let c = !true;\nfor i in 0..3 { let n: u32 = if c { 0 } else { continue };\nwalk(n - 1); }",
+    "let mut n=if if!true{false}else{false}{0}else{return};n-=6;fn f(n:u32)->i32{0}for i4 in 0..if false{0}else{f(n)}{}",
+    // These loops never go round, so rustc knows what n holds in them.
+    "fn g(c: bool) { let mut n: u32 = 0;\nloop { walk(n - 1); if c { n = 1; break; } else { return; } } }",
+    "fn g() { let mut n: u32 = 0;\nloop { walk(n - 1); n = 1; { break; } } }",
+    "fn g() { let mut n: u32 = 0;\nloop { walk(n - 1); n = 1; return; continue; } }",
+    "fn g() { let mut n: u32 = 0;\nloop { walk(n - 1); n = 1; walk(return); } }",
     "walk(5000000000 - 1);",
     "let mut x = 5;\nwalk(10 / (x - 5));\nx = 1;",
     "let mut x = 1;\n{ x = 5; }\nwalk(10 / (x - 5));",

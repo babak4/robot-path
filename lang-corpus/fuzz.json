@@ -1,0 +1,12 @@
+[
+  {
+    "name": "accepted: return with a number as the test of an if",
+    "source": "fn f() -> u32 { if return 1 {} 0 }",
+    "expect": []
+  },
+  {
+    "name": "accepted: return with a sum as the test of an if",
+    "source": "fn f(a: u32) -> u32 { if return a * 2 {} 0 }\nwalk(f(1));",
+    "expect": []
+  }
+]

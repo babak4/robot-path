@@ -439,7 +439,7 @@ class Parser {
 
   // What follows a value can change what it means, and M2 has none of those.
   private postfix(noStruct: boolean): Expr {
-    const expr = this.primary(noStruct);
+    const expr = this.primary();
     const next = this.peek();
     if (!next) return expr;
     if (expr.kind === "name") this.afterName(expr, next, noStruct);
@@ -467,7 +467,7 @@ class Parser {
     if (text === "{" && !noStruct) refuseName("a name followed by curly brackets");
   }
 
-  private primary(noStruct: boolean): Expr {
+  private primary(): Expr {
     const token = this.peek();
     if (token && BLOCK_LIKE.has(token.text)) return this.blockLike();
     const first = this.next();
@@ -479,8 +479,9 @@ class Parser {
     }
     if (text === "(") return this.bracketed(span);
     if (text === "return") {
+      // rustc reads this value afresh, even in a condition: "name {" makes a struct.
       const value = startsExpression(this.peek())
-        ? this.nested(span, () => this.expression(noStruct))
+        ? this.nested(span, () => this.expression(false))
         : null;
       return this.node({ kind: "return", value, span: this.spanFrom(span), type: null });
     }

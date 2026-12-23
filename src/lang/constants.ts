@@ -41,18 +41,67 @@ function assigned(expr: Expr, found = new Set<Variable>()): Set<Variable> {
   return found;
 }
 
-const hasContinue = (expr: Expr): boolean => {
-  let found = expr.kind === "continue";
-  forEachChild(expr, (child) => (found ||= hasContinue(child)));
-  return found;
-};
+const jumping = new WeakMap<Expr, boolean>();
 
-// Whether the end of the body can lead back to its start.
-function goesRound(body: BlockExpr): boolean {
-  const last = body.statements.at(-1);
-  const final = body.tail ?? (last?.kind === "expr" ? last.expr : null);
-  return !(final?.kind === "break" || final?.kind === "return") || hasContinue(body);
+// Whether the end of this is never reached: it always jumps away, or loops for ever.
+function jumpsAway(expr: Expr): boolean {
+  let jumps = jumping.get(expr);
+  if (jumps === undefined) jumping.set(expr, (jumps = alwaysJumps(expr)));
+  return jumps;
 }
+
+function alwaysJumps(expr: Expr): boolean {
+  switch (expr.kind) {
+    case "break":
+    case "continue":
+    case "return":
+      return true;
+    case "loop":
+      return !meets(expr.body, "break");
+    case "while":
+      return jumpsAway(expr.condition);
+    case "for":
+      return jumpsAway(expr.start) || (expr.end !== null && jumpsAway(expr.end));
+    case "if": {
+      const { condition, then, otherwise } = expr;
+      if (jumpsAway(condition)) return true;
+      return otherwise !== null && jumpsAway(then) && jumpsAway(otherwise);
+    }
+    default: {
+      // The right side of && and || may not run.
+      if (expr.kind === "binary" && (expr.operator === "&&" || expr.operator === "||")) {
+        return jumpsAway(expr.left);
+      }
+      let found = false;
+      forEachChild(expr, (child) => (found ||= jumpsAway(child)));
+      return found;
+    }
+  }
+}
+
+// Whether this has a break or continue that can be reached, and that belongs to the
+// loop around it.
+function meets(expr: Expr, jump: "break" | "continue"): boolean {
+  if (expr.kind === jump) return true;
+  if (expr.kind === "loop" || expr.kind === "while" || expr.kind === "for") return false;
+  if (expr.kind === "if") {
+    const { condition, then, otherwise } = expr;
+    if (meets(condition, jump)) return true;
+    if (jumpsAway(condition)) return false;
+    return meets(then, jump) || (otherwise !== null && meets(otherwise, jump));
+  }
+  let found = false;
+  let gone = false;
+  forEachChild(expr, (child) => {
+    if (gone) return;
+    found ||= meets(child, jump);
+    gone = jumpsAway(child);
+  });
+  return found;
+}
+
+// Whether the body can lead back to its start.
+const goesRound = (body: BlockExpr) => !jumpsAway(body) || meets(body, "continue");
 
 type Loop = { isLoop: boolean; changing: Variable[]; exits: Values[] };
 
@@ -188,6 +237,12 @@ class Constants {
     const test = this.follow(condition);
     const yes = this.branch(() => this.follow(then));
     const no = this.branch(() => (otherwise ? this.follow(otherwise) : undefined));
+    // When only one part leads on, what follows comes from it. rustc does not always
+    // know which part runs, so this holds even when we do.
+    const thenJumps = jumpsAway(then);
+    if (thenJumps !== (otherwise !== null && jumpsAway(otherwise))) {
+      return this.keep(thenJumps ? no : yes);
+    }
     if (test === true) return this.keep(yes);
     if (test === false) return this.keep(no);
     this.merge(yes.changed, no.changed);
@@ -241,7 +296,8 @@ class Constants {
     const decides = operator === "||";
     const first = this.follow(left);
     const second = this.branch(() => this.follow(right));
-    if (first === decides) return decides;
+    // Only the left side can lead on, past a right side that jumps away.
+    if (jumpsAway(right) || first === decides) return decides;
     if (first === !decides) return this.keep(second);
     this.merge(second.changed, new Map());
     return second.value === decides ? decides : undefined;
