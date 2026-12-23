@@ -41,10 +41,13 @@ const add = (set: Uint32Array, at: number) => {
 // An access that clashes with a loan.
 export type Clash = { at: At; access: Access; loan: Loan };
 
+// A later use of a reference. stored: it is only that the reference is put into a variable.
+export type Use = { local: Local; span: Span; stored: boolean };
+
 // What the words of an error need to know about a loan.
 export type About = {
   // The next use of the loan's reference from a place on, and the value used.
-  laterUse(loan: Loan, after: At): { local: Local; span: Span } | null;
+  laterUse(loan: Loan, after: At): Use | null;
   returnSpan(loan: Loan): Span; // where rustc says it gets into the result
   escapes(loan: Loan): boolean; // the result can hold its reference
 };
@@ -90,7 +93,10 @@ class Borrows {
   private readonly liveSets = new Map<Local, Uint32Array>();
   private work = 0;
 
-  constructor(private readonly flow: Flow) {
+  constructor(
+    private readonly flow: Flow,
+    private readonly withoutMut: Set<number>, // where an E0596 starts
+  ) {
     let size = 0;
     for (const block of flow.blocks) {
       this.start[block] = size;
@@ -299,7 +305,7 @@ class Borrows {
   }
 
   // The next use of the reference of a loan after a place, and the value it is used from.
-  private laterUse(loan: Loan, after: At): { local: Local; span: Span } | null {
+  private laterUse(loan: Loan, after: At): Use | null {
     const holders = this.holders(loan.point.to, loan.point.span);
     const { result } = this.flow.graph;
     const passed = new Set<number>();
@@ -315,7 +321,9 @@ class Borrows {
         const local = used(point).find(
           (value) => value !== result && holders.has(value) && (value.name !== null || call),
         );
-        if (local) return { local, span: local.name === null ? (call ?? point.span) : point.span };
+        if (!local) continue;
+        const span = local.name === null ? (call ?? point.span) : point.span;
+        return { local, span, stored: point.kind === "use" && point.stored === true };
       }
       for (const next of this.flow.next(block)) {
         if (passed.has(next)) continue;
@@ -355,6 +363,14 @@ class Borrows {
     return best?.span ?? span;
   }
 
+  // Whether there is an error where the loan is made. rustc then says nothing of how long
+  // the value lasts.
+  private spoiled({ point, at }: Loan): boolean {
+    if (point.deref) return false;
+    if (point.mutable && this.withoutMut.has(point.span.start)) return true;
+    return (this.accesses.get(this.id(at)) ?? []).some((access) => this.clashes.has(access));
+  }
+
   check(): Diagnostic[] {
     this.gather();
     if (this.loans.length === 0) return [];
@@ -372,7 +388,8 @@ class Borrows {
       });
     }
     const escaped = this.loans.filter((loan) => this.escaped.has(loan));
-    return borrowErrors(clashes, escaped, {
+    const spoiled = this.loans.filter((loan) => this.spoiled(loan));
+    return borrowErrors(clashes, escaped, spoiled, {
       laterUse: (loan, after) => this.laterUse(loan, after),
       returnSpan: (loan) => this.returnSpan(loan),
       escapes: (loan) => this.region(loan.point.to, loan.point.span) === "everywhere",
@@ -380,7 +397,12 @@ class Borrows {
   }
 }
 
-// The errors of one body, in the order that rustc finds them.
-export function checkBorrows(flow: Flow): Diagnostic[] {
-  return new Borrows(flow).check();
+// The errors of one body, in the order that rustc finds them. moves holds the errors that
+// moves.ts found in it.
+export function checkBorrows(flow: Flow, moves: Diagnostic[]): Diagnostic[] {
+  // It marks each place that lends the variable out for changes.
+  const withoutMut = moves
+    .filter(({ code }) => code === "E0596")
+    .flatMap(({ related }) => related.map(({ span }) => span.start));
+  return new Borrows(flow, new Set(withoutMut)).check();
 }

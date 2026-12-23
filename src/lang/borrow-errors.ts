@@ -1,8 +1,8 @@
 // Turns each clash that borrows.ts found into rustc's error, with words for the player.
-import type { About, Access, Clash, Loan } from "./borrows";
+import type { About, Access, Clash, Loan, Use } from "./borrows";
 import type { Local } from "./cfg";
 import { Unsupported } from "./lexer";
-import type { Diagnostic, Span } from "./types";
+import type { Diagnostic } from "./types";
 
 // What the player wrote, or what the access or the loan is of: x, or *x behind x.
 const place = (local: Local, deref: boolean) => `${deref ? "*" : ""}${local.name ?? ""}`;
@@ -49,7 +49,7 @@ function returns(loan: Loan, about: About): Diagnostic {
 }
 
 // The words for a clash, given the next use of the reference of the loan.
-function words({ access, loan }: Clash, use: { local: Local; span: Span } | null): string {
+function words({ access, loan }: Clash, use: Use | null): string {
   const { local, deref, span } = access;
   const name = local.name ?? "";
   const thing = deref ? `what ${name} refers to` : name;
@@ -65,6 +65,7 @@ function words({ access, loan }: Clash, use: { local: Local; span: Span } | null
     return `${name} is already lent to ${who}, which has not run yet. ${so}`;
   }
   const doing = loan.point.mutable ? "changing" : "looking at";
+  if (use.stored) return `${holder} is still ${doing} ${thing}. ${so}`;
   const again =
     use.span.start < span.start
       ? `the next time round the loop, on line ${use.span.line}`
@@ -82,7 +83,8 @@ function clashError(clash: Clash, about: About): Diagnostic {
     span: loan.point.span,
     label: `\`${place(local, loan.point.deref)}\` is borrowed here`,
   };
-  const later = use ? [{ span: use.span, label: "borrow later used here" }] : [];
+  const label = use?.stored ? "borrow later stored here" : "borrow later used here";
+  const later = use ? [{ span: use.span, label }] : [];
   if (access.kind !== "forget") {
     return { code, message, plain: words(clash, use), span, related: [lent, ...later] };
   }
@@ -90,7 +92,8 @@ function clashError(clash: Clash, about: About): Diagnostic {
   const holder = use?.local.name;
   let still = "but a reference to it is still in use";
   if (holder) {
-    still = `but ${holder} still borrows it. ${holder} is used again on line ${use.span.line}`;
+    still = `but ${holder} still borrows it`;
+    if (!use.stored) still += `. ${holder} is used again on line ${use.span.line}`;
   } else if (use?.local.goes.kind === "argument") {
     still = `but it is still lent to ${use.local.goes.call}, which has not run yet`;
   }
@@ -106,8 +109,13 @@ function clashError(clash: Clash, about: About): Diagnostic {
 
 // escaped holds the loans that last until the function is left, in the order they are
 // written. rustc reports each of those. Of the others it reports one at the end of each
-// variable.
-export function borrowErrors(clashes: Clash[], escaped: Loan[], about: About): Diagnostic[] {
+// variable. spoiled holds the loans that already have an error where they are made.
+export function borrowErrors(
+  clashes: Clash[],
+  escaped: Loan[],
+  spoiled: Loan[],
+  about: About,
+): Diagnostic[] {
   const errors: Diagnostic[] = [];
   const seen = new Map<Local, number>();
   const number = (local: Local) => {
@@ -121,11 +129,7 @@ export function borrowErrors(clashes: Clash[], escaped: Loan[], about: About): D
   // The loans whose value has been said to be gone too soon, by where they are made.
   const gone = new Set<string>();
   const once = (loan: Loan) => `${number(loan.point.from)}:${loan.point.span.start}`;
-  for (const loan of escaped) {
-    if (gone.has(once(loan))) continue;
-    gone.add(once(loan));
-    errors.push(returns(loan, about));
-  }
+  for (const loan of spoiled) gone.add(once(loan));
   // What rustc could say where the curly brackets of each variable end.
   const ended = new Map<Local, Clash[]>();
   for (const clash of clashes) {
@@ -144,18 +148,32 @@ export function borrowErrors(clashes: Clash[], escaped: Loan[], about: About): D
     if (kind === "reserve") reserved.add(where);
     errors.push(clashError(clash, about));
   }
-  // rustc says one of them, at whichever end it comes to first, in an order that we do
-  // not copy. So there must be only one thing that it could say.
+  // The order of what follows matters where two errors mark the same text. rustc comes to
+  // the ends of curly brackets first, then to the end of the function, where the
+  // parameters go.
+  // Where the curly brackets of a variable end, rustc says one thing of it, at whichever
+  // end it comes to first, in an order that we do not copy. So there must be only one thing
+  // that it could say there, unless it goes on to say them all.
+  const all = new Set(escaped.map(once));
   for (const list of ended.values()) {
     const [first] = list;
     if (!first || list.every(({ loan }) => gone.has(once(loan)))) continue;
     const other = list.find(({ loan }) => once(loan) !== once(first.loan));
     if (other) {
+      if (list.every(({ loan }) => all.has(once(loan)))) continue;
       const what = "a reference that outlives its value in more than one way";
       throw new Unsupported(other.loan.point.span, what);
     }
     const { loan } = first;
+    if (gone.has(once(loan))) continue;
+    gone.add(once(loan));
     errors.push(about.escapes(loan) ? returns(loan, about) : clashError(first, about));
+  }
+  const owned = (loan: Loan) => Number(loan.point.from.origin !== "parameter");
+  for (const loan of [...escaped].sort((a, b) => owned(a) - owned(b))) {
+    if (gone.has(once(loan))) continue;
+    gone.add(once(loan));
+    errors.push(returns(loan, about));
   }
   return errors;
 }

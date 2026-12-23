@@ -141,8 +141,9 @@ class Ownership {
   // rustc puts every &mut of one variable into one error.
   private readonly lent = new Map<Local, Diagnostic>();
   private readonly emptyReported = new Set<Local>();
-  // The sets of moves already reported.
-  private readonly movesReported = new Set<string>();
+  // The sets of moves already reported, each with its error, and whether that is about
+  // what the variable refers to.
+  private readonly movesReported = new Map<string, { error: Diagnostic; deref: boolean }>();
   private readonly moves: Moves;
 
   constructor(private readonly flow: Flow) {
@@ -178,10 +179,11 @@ class Ownership {
     // What a reference points to may be changed even though the reference may not.
     const lentToChange = point.kind === "borrow" && point.mutable && !point.deref;
     if (lentToChange && !from.mutable && this.has(state.given, from)) this.lentToChange(from, span);
-    if (this.has(state.empty, from)) this.empty(from, at, span, point.kind === "borrow");
+    if (this.has(state.empty, from)) this.empty(from, at, span, point);
   }
 
-  private empty(local: Local, at: At, span: Span, borrowed: boolean): void {
+  private empty(local: Local, at: At, span: Span, point: Point): void {
+    const borrowed = point.kind === "borrow";
     const sites = this.moves.before(local, at, span, this.flow.graph.parameters);
     // The same moves as before: no error.
     if (sites.length > 0 && this.moves.follows(local, at)) {
@@ -203,8 +205,7 @@ class Ownership {
       return;
     }
     this.moves.note(local, at);
-    if (this.reported(sites, span)) return;
-    this.moved.push({
+    const error: Diagnostic = {
       code: "E0382",
       message: `${borrowed ? "borrow" : "use"} of moved value: \`${name}\``,
       plain: movedWords(this.flow, local, sites, at, span.line),
@@ -216,25 +217,33 @@ class Ownership {
           span: point.span,
           label: back ? "value moved here, in previous iteration of loop" : "value moved here",
         })),
-    });
+    };
+    this.addMoved(error, sites, borrowed && point.deref);
   }
 
-  // rustc reports one error for the same moves found in the same order.
-  private reported(sites: Site[], span: Span): boolean {
+  // rustc reports one error for the same moves. It keeps the first that it comes to, but
+  // a later one about what the variable refers to takes its place.
+  private addMoved(error: Diagnostic, sites: Site[], deref: boolean): void {
     const key = sites
       .map(({ at }) => place(at.block, at.index))
       .sort()
       .join();
-    if (!this.movesReported.has(key)) {
-      this.movesReported.add(key);
-      return false;
+    const first = this.movesReported.get(key);
+    if (!first) {
+      this.movesReported.set(key, { error, deref });
+      this.moved.push(error);
+      return;
     }
     // The order that rustc finds two or more moves in comes from how it numbers its
     // blocks, which we do not copy.
     if (sites.length > 1) {
-      throw new Unsupported(span, "a value given away on more than one path and then used twice");
+      const what = "a value given away on more than one path and then used twice";
+      throw new Unsupported(error.span, what);
     }
-    return true;
+    if (deref && !first.deref) {
+      this.moved[this.moved.indexOf(first.error)] = error;
+      this.movesReported.set(key, { error, deref });
+    }
   }
 
   private assignedTwice(local: Local, span: Span): void {

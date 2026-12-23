@@ -64,12 +64,15 @@ export type BlockExpr = Node & {
   tail: Expr | null; // the last expression, when it has no ";"
   cutShort: boolean; // a syntax error swallowed the rest of the block
   braces: Span; // from "{" to "}". span also takes in any brackets around it.
+  // Set by typecheck.ts where rustc lends on the &mut that the whole of this gives.
+  relent?: true;
 };
 export type IfExpr = Node & {
   kind: "if";
   condition: Expr;
   then: BlockExpr;
   otherwise: BlockExpr | IfExpr | null;
+  relent?: true; // as in BlockExpr
 };
 export type WhileExpr = Node & { kind: "while"; condition: Expr; body: BlockExpr };
 export type LoopExpr = Node & { kind: "loop"; keyword: Span; body: BlockExpr };

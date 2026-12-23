@@ -1621,5 +1621,209 @@
     "name": "accepted: a new value after the loan and a loop for ever",
     "source": "fn h(a: &Crate) -> &Crate {\n  let mut x = pick_up();\n  let r = &x;\n  x = pick_up();\n  loop {}\n  r\n}",
     "expect": []
+  },
+  {
+    "name": "E0597: a new variable is looked at once, so a value that ends too soon is caught",
+    "source": "let b = {\n  let total = pick_up();\n  &total\n};",
+    "expect": [
+      {
+        "code": "E0597",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: no more is said of how long a value lasts when it could not be lent",
+    "source": "let steps = {\n  let x = pick_up();\n  &mut x\n};",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: nor when the same value is lent twice without mut",
+    "source": "fn h(p: &Crate, q: Crate) -> &Crate {\n  &mut q;\n  &mut q\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0381: a value with none yet comes before the reference that outlives it",
+    "source": "fn h(a: &Crate) -> &Crate {\n  let steps;\n  &steps\n}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 3
+      },
+      {
+        "code": "E0515",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0381: a value with none yet is not said to lack mut",
+    "source": "fn h(a: &Crate) -> &Crate {\n  let steps;\n  &mut steps\n}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 3
+      },
+      {
+        "code": "E0515",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0515: a moved value is reported after the reference that outlives it",
+    "source": "fn h(p: &Crate, q: Crate) -> &Crate {\n  give(q);\n  &q\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 3
+      },
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: a use through the reference takes the place of a plain one",
+    "source": "fn h(p: &mut Crate) -> &Crate {\n  loop {\n    if true {\n      break;\n    }\n    p;\n  }\n  p\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0382: a later return moves the reference",
+    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  p;\n  if true {\n    return p;\n  }\n  return p;\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0499: a later return moves a reference that was lent on",
+    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let a: &mut Crate = p;\n  if true {\n    return p;\n  }\n  return a;\n}",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: a &mut tail that is an if is lent on as a whole",
+    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let mut y = pick_up();\n  if false {\n    &mut y\n  } else {\n    p\n  }\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0515: a first return of an if is lent on as a whole",
+    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let mut y = pick_up();\n  return if false {\n    &mut y\n  } else {\n    p\n  };\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0515: a return of a block is not lent on as a whole",
+    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let mut y = pick_up();\n  return { &mut y };\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0515: a block tail after a return is not lent on",
+    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let mut y = pick_up();\n  if true {\n    return p;\n  }\n  { &mut y }\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0515: the tail of an inner block is lent on",
+    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let mut y = pick_up();\n  if true {\n    return p;\n  }\n  { { &mut y } }\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0382: a later return of a local lends it on",
+    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let x = p;\n  x;\n  if true {\n    return p;\n  }\n  return x;\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      },
+      {
+        "code": "E0382",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0382: a later return of a parameter moves it",
+    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let x = p;\n  if true {\n    return x;\n  }\n  return p;\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0596: a second value is not reported when the sum could not read",
+    "source": "let y: u32 = 0;\nlet x = &mut y;\ny += 0;\nx;",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      },
+      {
+        "code": "E0503",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0515: the end of the brackets is reported before the end of the function",
+    "source": "fn h(p: &Crate, q: Crate) -> &Crate {\n  let mut steps = &q;\n  {\n    let count = pick_up();\n    steps = &count;\n  }\n  steps\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 7
+      },
+      {
+        "code": "E0515",
+        "line": 7
+      }
+    ]
   }
 ]

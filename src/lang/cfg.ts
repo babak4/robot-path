@@ -55,8 +55,9 @@ export type Point = { span: Span } &
       }
     // The call that was lent from, with a two-phase borrow, starts to change things.
     | { kind: "activate"; from: Local }
-    // call: the call that takes this argument
-    | { kind: "use"; from: Local; call?: Span }
+    // call: the call that takes this argument. stored: this is the look that rustc takes at
+    // a new variable as soon as its let has given it a value.
+    | { kind: "use"; from: Local; call?: Span; stored?: true }
     | { kind: "storageEnd"; local: Local }
     | { kind: "branch" }
   );
@@ -187,6 +188,17 @@ class Lowering {
 
   // Works out an expression, and puts its value into `to`.
   private lower(expr: Expr, to: Local): void {
+    const { span } = expr;
+    if ((expr.kind === "if" || expr.kind === "block") && expr.relent) {
+      // One more step on the way to the result, which rustc can name in an error.
+      const value = this.temporary(span, NOTHING, expr.type);
+      this.plain(expr, value);
+      return this.add({ kind: "move", from: value, to, span });
+    }
+    this.plain(expr, to);
+  }
+
+  private plain(expr: Expr, to: Local): void {
     const { span } = expr;
     switch (expr.kind) {
       case "number":
@@ -451,7 +463,10 @@ class Lowering {
           continue;
         }
         const local = this.variable(statement.variable, "let");
-        if (statement.value) this.lower(statement.value, local);
+        if (statement.value) {
+          this.lower(statement.value, local);
+          if (local.ref) this.add({ kind: "use", from: local, stored: true, span: local.span });
+        }
         scope.push(local);
       }
       if (tail) this.lower(tail, to);

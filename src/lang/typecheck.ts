@@ -71,6 +71,12 @@ function lastValue(expr: Expr): Span {
 const passesOn = (expr: Expr) =>
   expr.kind === "block" || expr.kind === "if" || expr.kind === "loop";
 
+const isChanging = (ty: Ty) => {
+  const found = resolve(ty);
+  return found.kind === "ref" && found.mutable;
+};
+const sameChanging = (first: Ty, second: Ty) => isChanging(first) && isChanging(second);
+
 class Checker {
   readonly errors: Diagnostic[] = [];
   readonly literals: Literal[] = [];
@@ -90,6 +96,8 @@ class Checker {
   private returnLead = "";
   // As in rustc: after one return that does not fit, no other return is reported.
   private returnFailed = false;
+  private readonly refParameters = new Set<Variable>();
+  private returnedValue = false; // whether a return with a value came before
 
   private report(code: string, message: string, plain: string, span: Span): void {
     this.errors.push({ code, message, plain, span, related: [] });
@@ -159,6 +167,12 @@ class Checker {
         if (expr.operator !== "=") {
           this.sum(target, this.check(expr.value, null), expr.span);
           return UNIT;
+        }
+        // It would have to borrow for as long as the caller's reference lasts, which is a
+        // lifetime that we do not follow.
+        const { variable } = expr.target;
+        if (variable && this.refParameters.has(variable)) {
+          throw new Unsupported(expr.span, "a new reference given to a parameter");
         }
         const wanted = { ty: target, lead: `${expr.target.name} holds` };
         const value = this.check(expr.value, wanted);
@@ -366,6 +380,10 @@ class Checker {
     if (block.cutShort) ty = ERROR;
     else if (block.tail) {
       ty = this.check(block.tail, wanted);
+      const { tail } = block;
+      if (wanted && isChanging(wanted.ty) && (tail.kind === "if" || tail.kind === "block")) {
+        tail.relent = true;
+      }
       if (wanted && !coerce(ty, wanted.ty)) ty = ERROR;
     } else if (this.diverges) ty = NEVER;
     else if (wanted && !coerce(UNIT, wanted.ty)) {
@@ -527,18 +545,41 @@ class Checker {
     const wanted = { ty: this.result, lead: this.returnLead };
     // A block or an if reports its own values, whatever came before.
     const ty = this.typeOf(value, wanted);
-    const failed = resolve(ty).kind === "error";
+    // Where a reference is given back, rustc waits to learn what this one is, and may then
+    // put a mistake somewhere else.
+    if (resolve(wanted.ty).kind === "ref" && resolve(ty).kind === "open") {
+      throw new Unsupported(value.span, "a value given back before its kind is known");
+    }
+    // After a value of the right kind, rustc puts this mistake on the whole function.
+    const given = resolve(ty);
+    if (this.returnedValue && !passesOn(value) && isChanging(wanted.ty)) {
+      if (given.kind === "ref" && !given.mutable) {
+        throw new Unsupported(value.span, "a & given back where a &mut was given before");
+      }
+    }
+    const failed = given.kind === "error";
     if (!failed && !passesOn(value) && !this.returnFailed && !coerce(ty, wanted.ty)) {
       this.mismatch(value.span, wanted, ty);
       this.returnFailed = true;
     }
     this.returnFailed ||= failed;
+    // rustc lends a &mut on for the first return of a value. A later one that already has
+    // the right kind is moved as it is.
+    if (sameChanging(ty, wanted.ty)) {
+      // A later return of a parameter has the very type of the result, so it just moves.
+      if (this.returnedValue && value.kind === "name" && value.variable) {
+        if (this.refParameters.has(value.variable)) delete value.reborrow;
+      }
+      if (!this.returnedValue && value.kind === "if") value.relent = true;
+    }
+    this.returnedValue = true;
   }
 
   private startBody(result: Ty, returnLead: string): void {
     this.result = result;
     this.returnLead = returnLead;
     this.returnFailed = false;
+    this.returnedValue = false;
     this.diverges = false;
     this.loops = [];
   }
@@ -554,6 +595,7 @@ class Checker {
     this.startBody(ty, `${name} gives back`);
     for (const { variable, annotation } of params) {
       this.variables.set(variable, this.fromRust(annotation.type));
+      if (annotation.type.kind === "ref") this.refParameters.add(variable);
     }
     const lead = `${name} says it gives back`;
     // With no last value at all, rustc points at the result type, and we say what to do.
@@ -562,6 +604,8 @@ class Checker {
       plain: `${lead} ${inWords(ty)}, but its last line gives nothing. Write the value on the last line, with no semicolon.`,
     };
     this.block(body, { ty, lead }, empty ?? undefined);
+    // After a return of a value, rustc moves a block that already has the right kind.
+    if (this.returnedValue && body.tail?.kind === "block") delete body.tail.relent;
   }
 
   // Settles what is left open, and writes the types into the tree.
