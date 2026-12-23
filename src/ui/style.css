@@ -92,6 +92,46 @@ button:focus-visible {
   }
 }
 
+.map p.done {
+  color: #17653c;
+  font-weight: 700;
+}
+
+.tick {
+  width: 1em;
+  height: 1em;
+  margin-right: 6px;
+  vertical-align: -0.1em;
+}
+
+/* The signs of success wait for the last slide, 250ms, to end. Then they appear once. */
+@media (prefers-reduced-motion: no-preference) {
+  .reached-fade {
+    animation: reached-fade 300ms ease-out 250ms backwards;
+  }
+
+  .reached-pop {
+    animation: reached-pop 300ms ease-out 250ms backwards;
+  }
+}
+
+@keyframes reached-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes reached-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  70% {
+    transform: scale(1.2);
+  }
+}
+
 .code {
   min-height: 0;
   display: flex;
@@ -142,6 +182,8 @@ button:focus-visible {
 
 .messages {
   flex: none;
+  /* When scrolled into view, leave room for the card's shadow. */
+  scroll-margin-bottom: 4px;
 }
 
 /* A long list of errors takes the room that is left, and scrolls inside its own card,
@@ -205,7 +247,13 @@ button:focus-visible {
 }
 
 .messages .message-success {
+  background: #e6f6ec;
+  border: 2px solid #6cc08b;
   box-shadow: 0 4px 0 #6cc08b;
+}
+
+.message-success h2 {
+  color: #17653c;
 }
 
 .controls {

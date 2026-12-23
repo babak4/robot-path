@@ -7,8 +7,20 @@ import { describeMap, MapView } from "./MapView";
 const { map } = step11.puzzle;
 const facings: Facing[] = ["north", "east", "south", "west"];
 
-function draw(spec: MapSpec, robot: Robot = spec.robot): string {
-  return render(<MapView map={spec} robot={robot} />);
+function draw(spec: MapSpec, robot: Robot = spec.robot, reached?: boolean): string {
+  return render(
+    <MapView map={spec} robot={robot} {...(reached === undefined ? {} : { reached })} />,
+  );
+}
+
+// Where the badge is drawn, and how far it reaches from there.
+function badge(svg: string) {
+  const found =
+    /<g data-part="reached-badge" transform="translate\((\S+) (\S+)\)">(.*?)<\/g>/s.exec(svg);
+  const [, x, y, shapes] = found ?? [];
+  const circle = /<circle r="([\d.]+)"[^>]* stroke-width="([\d.]+)"/.exec(shapes ?? "");
+  if (!circle) throw new Error("No badge was drawn.");
+  return { x: Number(x), y: Number(y), reach: Number(circle[1]) + Number(circle[2]) / 2 };
 }
 
 // Everything drawn for the robot, without the attributes of its group.
@@ -85,6 +97,60 @@ describe("describeMap", () => {
   it("describes where the robot is now, not where it started", () => {
     expect(describeMap(map, { x: 4, y: 0, facing: "west" })).toBe(
       "Map: Ferro is at column 5, row 1, facing west. The beacon is at column 8, row 5.",
+    );
+  });
+
+  it("says when Ferro has reached the beacon", () => {
+    expect(describeMap(map, { ...map.beacon, facing: "east" }, true)).toBe(
+      "Map: Ferro is at column 8, row 5, facing east. The beacon is at column 8, row 5." +
+        " Ferro has reached the beacon.",
+    );
+  });
+});
+
+describe("MapView when the beacon is reached", () => {
+  const there: Robot = { ...map.beacon, facing: "east" };
+
+  it("shows no sign of success unless told to", () => {
+    for (const svg of [draw(map, there), draw(map, there, false)]) {
+      expect(svg).not.toContain("reached-badge");
+      expect(svg).not.toContain("reached-glow");
+      expect(svg).not.toContain("has reached");
+    }
+  });
+
+  it("labels the picture with the success", () => {
+    expect(draw(map, there, true)).toContain(`aria-label="${describeMap(map, there, true)}"`);
+  });
+
+  it("draws the glow on the beacon tile, over the beacon and under the robot", () => {
+    const svg = draw(map, there, true);
+    const at = (part: string) => svg.indexOf(part);
+    expect(at('data-object="beacon"')).toBeLessThan(at('data-part="reached-glow"'));
+    expect(at('data-part="reached-glow"')).toBeLessThan(at('data-testid="robot"'));
+  });
+
+  it("draws the badge over everything, even what stands in front of the robot", () => {
+    const column = mapFromText(["g", "c"], { x: 0, y: 0, facing: "south" }, { x: 0, y: 0 });
+    const svg = draw(column, column.robot, true);
+    expect(svg.indexOf('data-part="reached-badge"')).toBeGreaterThan(
+      svg.indexOf('data-object="crystal"'),
+    );
+  });
+
+  it("floats the badge above the antenna, inside the picture, on every tile", () => {
+    map.tiles.forEach((row, y) =>
+      row.forEach((_, x) => {
+        const svg = draw(map, { x, y, facing: "south" }, true);
+        const spot = /transform:translate\((\S+)px, (\S+)px\)/.exec(svg);
+        const { x: bx, y: by, reach } = badge(svg);
+        expect(bx).toBeCloseTo(Number(spot?.[1]) - 1.3);
+        // The top of the antenna is 97.6 above where the robot stands.
+        expect(by + reach).toBeLessThan(Number(spot?.[2]) - 97.6);
+        expect(by - reach).toBeGreaterThanOrEqual(0);
+        expect(bx - reach).toBeGreaterThanOrEqual(0);
+        expect(bx + reach).toBeLessThanOrEqual(640);
+      }),
     );
   });
 });

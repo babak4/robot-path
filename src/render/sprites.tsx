@@ -28,6 +28,8 @@ const YELLOW: Paint = { left: "#f7bd35", right: "#d99618", top: "#ffdf7a" };
 const NAVY_DARK = "#1c273c";
 const NAVY: Paint = { left: "#2a3852", right: NAVY_DARK, top: "#3b4b68" };
 const SHADOW = "#8a6a2a"; // see-through, so it works on grass and path
+const SUCCESS = "#1f7a4a"; // dark enough for a white tick
+const SUCCESS_LIGHT = "#9df0b8";
 
 const STARS: [number, number, number][] = [
   [586, 56, 2],
@@ -266,6 +268,33 @@ export function Beacon() {
       <path d="M0 -6v-64" stroke={WHITE} stroke-width="5" />
       <path d="M2 -70l34 10l-34 14z" fill={RED} />
     </>
+  );
+}
+
+// Success. A glow round the beacon tile, drawn from the middle of it, under the robot.
+export function ReachedGlow() {
+  return (
+    <g class="reached-fade">
+      <ellipse rx="44" ry="22" fill={SUCCESS_LIGHT} fill-opacity="0.45" />
+      <ellipse rx="36" ry="18" fill="none" stroke={SUCCESS} stroke-width="5" />
+    </g>
+  );
+}
+
+// Success. A round badge with a tick, drawn from its own middle.
+export function ReachedBadge() {
+  return (
+    <g class="reached-pop">
+      <circle r="17" fill={SUCCESS} stroke={WHITE} stroke-width="3" />
+      <path
+        d="M-8 0.5l5.5 5.5 11-12"
+        fill="none"
+        stroke={WHITE}
+        stroke-width="4.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </g>
   );
 }
 

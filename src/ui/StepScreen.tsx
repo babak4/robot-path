@@ -4,6 +4,7 @@ import type { Step } from "../steps";
 import { Editor } from "./Editor";
 import { Messages } from "./Messages";
 import { stepLabel } from "./stepLabel";
+import { Tick } from "./Tick";
 import { usePlayback } from "./usePlayback";
 
 type Props = { step: Step; next: Step | null; onNext: (id: string) => void };
@@ -14,6 +15,7 @@ export function StepScreen({ step, next, onNext }: Props) {
   const { showing, attempt, sliding, run, nextLine, reset } = usePlayback(puzzle);
   const source = useRef(puzzle.starter);
   const runSource = () => run(source.current);
+  const reached = showing.outcome?.reached === true;
 
   return (
     <div class="screen">
@@ -28,8 +30,16 @@ export function StepScreen({ step, next, onNext }: Props) {
       </header>
       <main class="body">
         <section class="map" aria-label="Map">
-          <MapView map={puzzle.map} robot={showing.robot} sliding={sliding} />
-          <p>{step.goalText}</p>
+          <MapView map={puzzle.map} robot={showing.robot} sliding={sliding} reached={reached} />
+          <p class={reached ? "done" : undefined}>
+            {reached && (
+              <>
+                <Tick />
+                Done:{" "}
+              </>
+            )}
+            {step.goalText}
+          </p>
         </section>
         <section class="code" aria-label="Code">
           <div class="code-content">

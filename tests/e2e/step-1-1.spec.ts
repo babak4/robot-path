@@ -132,6 +132,60 @@ test("steps through one line at a time, then starts again", async ({ page }) => 
   await expectRobot(page, 1, 4, "south");
 });
 
+const goalLine = (page: Page) => page.getByRole("region", { name: "Map" }).locator("p");
+const badge = (page: Page) => page.locator("[data-part=reached-badge]");
+const goalText = "Walk along the path to the beacon.";
+
+async function expectNotDone(page: Page) {
+  await expect(badge(page)).toHaveCount(0);
+  await expect(goalLine(page)).toHaveText(goalText);
+  await expect(page.getByRole("heading", { name: "Step complete" })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: /Ferro has reached the beacon/ })).toHaveCount(0);
+}
+
+test("shows success on the map, the goal line and a card", async ({ page }) => {
+  await runCode(page, solution);
+  await expect(page.getByRole("heading", { name: "Step complete" })).toBeVisible();
+  await expect(messages(page)).toContainText("Step complete");
+  await expect(badge(page)).toBeVisible();
+  await expect(page.getByRole("img", { name: /Ferro has reached the beacon\.$/ })).toBeVisible();
+  await expect(goalLine(page)).toHaveText(`Done: ${goalText}`);
+  await expect(goalLine(page).locator("svg[aria-hidden=true]")).toBeVisible();
+});
+
+test("shows no success before the end of playback, and clears it on an edit", async ({ page }) => {
+  await editor(page).fill(solution);
+  await runButton(page).click();
+  // Part of the way along the last walk, with more than a second left to play.
+  await expectRobot(page, 3, 4, "east");
+  await expectNotDone(page);
+  await expect(badge(page)).toBeVisible();
+
+  await editor(page).press("End");
+  await page.keyboard.type(" ");
+  await expectNotDone(page);
+
+  await runButton(page).click();
+  await expect(badge(page)).toBeVisible();
+  await runButton(page).click(); // A new run starts with nothing done.
+  await expectNotDone(page);
+});
+
+test("shows no success when the robot misses the beacon", async ({ page }) => {
+  await runCode(page, "walk(2);");
+  await expect(messages(page)).toContainText("Not there yet");
+  await expectNotDone(page);
+});
+
+test("holds the badge until the robot arrives, and pops it only with motion", async ({ page }) => {
+  await runCode(page, solution);
+  const pop = badge(page).locator(".reached-pop");
+  await expect(pop).toHaveCSS("animation-name", "reached-pop");
+  await expect(pop).toHaveCSS("animation-delay", "0.25s"); // the length of the slide
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(pop).toHaveCSS("animation-name", "none");
+});
+
 test("says what happened when the robot misses the beacon", async ({ page }) => {
   await runCode(page, "walk(2);");
   await expect(messages(page)).toContainText("Not there yet");

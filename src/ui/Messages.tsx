@@ -2,6 +2,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { Diagnostic } from "../lang";
 import type { Step } from "../steps";
 import type { Showing } from "./runState";
+import { Tick } from "./Tick";
 
 // rustc puts an error code in brackets, but not the name of a lint.
 function rustLine({ code, message }: Diagnostic): string {
@@ -52,7 +53,11 @@ function content({ showing, solution, next, onNext }: Props) {
   }
   return (
     <div class="card message-success">
-      <h2>You reached the beacon</h2>
+      <h2>
+        <Tick />
+        Step complete
+      </h2>
+      <p>You reached the beacon.</p>
       <h3>One way to write it</h3>
       <pre>{solution}</pre>
       {next ? (

@@ -115,7 +115,8 @@ describe("Messages", () => {
 
   it("shows the sample solution after success, and says when no step follows", () => {
     const text = html({ outcome: { reached: true } });
-    expect(text).toContain("You reached the beacon");
+    expect(text).toMatch(/<h2><svg[^>]* aria-hidden="true"[^>]*>.*<\/svg>Step complete<\/h2>/s);
+    expect(text).toContain("<p>You reached the beacon.</p>");
     expect(text).toContain("One way to write it");
     expect(text).toContain(step.puzzle.solution);
     expect(text).toContain("That is the last step built so far.");
