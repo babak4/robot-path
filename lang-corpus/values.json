@@ -1904,5 +1904,15 @@
         "line": 2
       }
     ]
+  },
+  {
+    "name": "E0425: an unknown name given as the result says nothing of the assignment",
+    "source": "fn g() -> bool {\n  x = 0\n}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
   }
 ]

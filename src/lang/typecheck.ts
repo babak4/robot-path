@@ -179,8 +179,8 @@ class Checker {
         // Where only true or false will do, rustc reports the assignment and never compares
         // the value with the variable, which so learns nothing from it.
         if (boolean) {
-          this.check(expr.value, null);
-          return UNIT;
+          const value = this.check(expr.value, null);
+          return [target, value].some((ty) => resolve(ty).kind === "error") ? ERROR : UNIT;
         }
         const asked = { ty: target, lead: `${expr.target.name} holds` };
         const value = this.check(expr.value, asked);
