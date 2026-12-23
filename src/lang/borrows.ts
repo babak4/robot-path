@@ -1,0 +1,382 @@
+// The errors that come from lending (E0499, E0502, E0503, E0505, E0506, E0515 and
+// E0597), worked out on the graph from cfg.ts as rustc's borrow checker does it.
+//
+// Each & makes a loan. A loan lasts as long as some variable that may hold its reference
+// can still be used, or for the whole function when the result can hold it. What is done
+// to a variable while a loan of it lasts may clash with the loan.
+import { borrowErrors } from "./borrow-errors";
+import type { Local, Point } from "./cfg";
+import { writes, type At, type Flow } from "./flow";
+import { Unsupported } from "./lexer";
+import type { Diagnostic, Span } from "./types";
+
+type Borrow = Point & { kind: "borrow" };
+export type Loan = { point: Borrow; at: At };
+
+// What a point does to a variable that may be lent. lend and change make a loan, for
+// looking and for changing. reserve makes one for changing that only looks until
+// activate. forget is the end of the variable.
+export type Access = {
+  kind: "read" | "move" | "write" | "lend" | "change" | "reserve" | "activate" | "forget";
+  local: Local;
+  deref: boolean; // it is what the variable refers to that is lent
+  span: Span;
+  loan?: Loan; // the one that activate turns on
+};
+
+// A reference passed on: what `from` holds may be held by `to` from this point.
+type Flowing = { to: Local; span: Span; length: number };
+
+// Past this much work a program takes too long to check. No player writes one.
+const MOST_WORK = 20_000_000;
+
+// A set of points, one bit each.
+type Region = Uint32Array | "everywhere";
+
+const has = (set: Uint32Array, at: number) => ((set[at >>> 5] ?? 0) & (1 << (at & 31))) !== 0;
+const add = (set: Uint32Array, at: number) => {
+  set[at >>> 5] = (set[at >>> 5] ?? 0) | (1 << (at & 31));
+};
+
+// An access that clashes with a loan.
+export type Clash = { at: At; access: Access; loan: Loan };
+
+// What the words of an error need to know about a loan.
+export type About = {
+  // The next use of the loan's reference from a place on, and the value used.
+  laterUse(loan: Loan, after: At): { local: Local; span: Span } | null;
+  returnSpan(loan: Loan): Span; // where rustc says it gets into the result
+  escapes(loan: Loan): boolean; // the result can hold its reference
+};
+
+// What a point reads of the values that hold references.
+function used(point: Point): Local[] {
+  if (point.kind === "assign") return point.from.filter(({ ref }) => ref);
+  if (point.kind === "storageEnd" || point.kind === "branch") return [];
+  return point.from.ref ? [point.from] : [];
+}
+
+// What a point passes on from one value to another.
+function passedOn(point: Point): [Local, Flowing][] {
+  const { span } = point;
+  if (point.kind === "assign") {
+    if (!point.to.ref) return [];
+    // A value written with = was worked out first, and is only handed over here.
+    const length = point.call ? 1 : 0;
+    return used(point).map((from) => [from, { to: point.to, span, length }]);
+  }
+  if (point.kind !== "move" && point.kind !== "copy" && point.kind !== "borrow") return [];
+  if (!point.from.ref || !point.to.ref) return [];
+  // rustc takes two steps to lend a reference on.
+  const length = point.kind === "borrow" ? 2 : 1;
+  return [[point.from, { to: point.to, span, length }]];
+}
+
+class Borrows {
+  private readonly start: number[] = []; // the number of each block's first point
+  private readonly size: number; // the number of points
+  private readonly loans: Loan[] = [];
+  private readonly flows = new Map<Local, Flowing[]>();
+  private readonly uses = new Map<Local, At[]>();
+  private readonly accesses = new Map<number, Access[]>(); // by point
+  // For each access of each point, the first written of the loans that it clashes with.
+  private readonly clashes = new Map<Access, Loan>();
+  // The points at which the function may be left: by returning, or because a call or a
+  // checked sum stops the program. And the loans of its own variables that last to one.
+  private readonly exits = new Set<number>();
+  private readonly escaped = new Set<Loan>();
+  private readonly holderSets = new Map<Local, Set<Local>>();
+  private readonly regions = new Map<Local, Region>();
+  private readonly liveSets = new Map<Local, Uint32Array>();
+  private work = 0;
+
+  constructor(private readonly flow: Flow) {
+    let size = 0;
+    for (const block of flow.blocks) {
+      this.start[block] = size;
+      // One more than there are points, for the way out of the block.
+      size += flow.points(block).length + 1;
+    }
+    this.size = size;
+  }
+
+  private count(work: number, span: Span): void {
+    this.work += work;
+    if (this.work > MOST_WORK) throw new Unsupported(span, "this much lending in one program");
+  }
+
+  private id({ block, index }: At): number {
+    return (this.start[block] ?? 0) + index;
+  }
+
+  private point({ block, index }: At): Point | undefined {
+    return this.flow.points(block)[index];
+  }
+
+  private gather(): void {
+    for (const block of this.flow.blocks) {
+      this.flow.points(block).forEach((point, index) => {
+        const at = { block, index };
+        if (point.kind === "borrow") this.loans.push({ point, at });
+        for (const local of used(point)) this.listOf(this.uses, local).push(at);
+        for (const [from, flowing] of passedOn(point)) this.listOf(this.flows, from).push(flowing);
+      });
+    }
+  }
+
+  private listOf<K, V>(map: Map<K, V[]>, key: K): V[] {
+    let list = map.get(key);
+    if (!list) map.set(key, (list = []));
+    return list;
+  }
+
+  private findAccesses(): void {
+    const { blocks, result } = this.flow.graph;
+    const reserved = new Map<Local, Loan>();
+    for (const loan of this.loans) if (loan.point.twoPhase) reserved.set(loan.point.to, loan);
+    for (const block of this.flow.blocks) {
+      this.flow.points(block).forEach((point, index) => {
+        const list = this.accessesOf(point, reserved);
+        // The last block uses the result, and then returns.
+        if (point.kind === "use" && point.from === result) {
+          this.exits.add(this.id({ block, index }));
+        }
+        if (list.length > 0) this.accesses.set(this.id({ block, index }), list);
+      });
+      const index = this.flow.points(block).length;
+      if (blocks[block]?.called) this.exits.add(this.id({ block, index }));
+    }
+  }
+
+  private accessesOf(point: Point, reserved: Map<Local, Loan>): Access[] {
+    const list: Access[] = [];
+    const { span } = point;
+    const note = (kind: Access["kind"], local: Local, at = span, deref = false) => {
+      // A value with no name is never lent.
+      if (local.name !== null) list.push({ kind, local, deref, span: at });
+    };
+    if (point.kind === "move") note("move", point.from);
+    if (point.kind === "copy") note("read", point.from, point.whole);
+    if (point.kind === "borrow") {
+      let kind: Access["kind"] = point.mutable ? "change" : "lend";
+      if (point.twoPhase) kind = "reserve";
+      note(kind, point.from, span, point.deref);
+    }
+    if (point.kind === "activate") {
+      const loan = reserved.get(point.from);
+      if (loan) {
+        const { from: local, deref } = loan.point;
+        list.push({ kind: "activate", local, deref, span, loan });
+      }
+    }
+    if (point.kind === "storageEnd") note("forget", point.local);
+    const written = writes(point);
+    if (written) note("write", written);
+    return list;
+  }
+
+  // The values that may hold the reference of a loan that starts in this one.
+  private holders(first: Local, span: Span): Set<Local> {
+    let found = this.holderSets.get(first);
+    if (found) return found;
+    found = new Set([first]);
+    for (const local of found) {
+      for (const { to } of this.flows.get(local) ?? []) found.add(to);
+    }
+    this.count(found.size, span);
+    this.holderSets.set(first, found);
+    return found;
+  }
+
+  // The points from which the value may still be used before it is given a new one.
+  private live(local: Local, span: Span): Uint32Array {
+    let live = this.liveSets.get(local);
+    if (live) return live;
+    live = new Uint32Array((this.size >>> 5) + 1);
+    this.count(live.length, span);
+    const stack = [...(this.uses.get(local) ?? [])];
+    for (let at = stack.pop(); at; at = stack.pop()) {
+      const id = this.id(at);
+      if (has(live, id)) continue;
+      add(live, id);
+      this.count(1, span);
+      const { block, index } = at;
+      if (index > 0) {
+        const before = this.flow.points(block)[index - 1];
+        if (before && this.forgets(before, local)) continue;
+        stack.push({ block, index: index - 1 });
+      } else {
+        for (const from of this.flow.previous(block)) {
+          stack.push({ block: from, index: this.flow.points(from).length });
+        }
+      }
+    }
+    this.liveSets.set(local, live);
+    return live;
+  }
+
+  // Whether what the value held before this point is gone after it.
+  private forgets(point: Point, local: Local): boolean {
+    return writes(point) === local || (point.kind === "storageEnd" && point.local === local);
+  }
+
+  // The points at which a loan that starts in this value still lasts.
+  private region(first: Local, span: Span): Region {
+    let region = this.regions.get(first);
+    if (region) return region;
+    const holders = this.holders(first, span);
+    const { result } = this.flow.graph;
+    if (result.ref && holders.has(result)) region = "everywhere";
+    else {
+      const union = new Uint32Array((this.size >>> 5) + 1);
+      for (const holder of holders) {
+        const live = this.live(holder, span);
+        this.count(union.length, span);
+        live.forEach((bits, word) => (union[word] = (union[word] ?? 0) | bits));
+      }
+      region = union;
+    }
+    this.regions.set(first, region);
+    return region;
+  }
+
+  private clashesWith(loan: Loan, access: Access, active: boolean): boolean {
+    const { mutable } = loan.point;
+    switch (access.kind) {
+      case "read":
+      case "lend":
+        return mutable && active;
+      case "move":
+      case "change":
+        return true;
+      case "write":
+      case "forget":
+        // A new value for a reference leaves what it referred to as it was.
+        return !loan.point.deref;
+      case "reserve":
+        return mutable;
+      case "activate":
+        return access.loan !== loan;
+    }
+  }
+
+  // Follows one loan from where it is made, for as long as it lasts.
+  private follow(loan: Loan): void {
+    const { from, to, twoPhase, span } = loan.point;
+    const region = this.region(to, span);
+    const passed = new Set<number>();
+    const stack = [{ block: loan.at.block, index: loan.at.index + 1, active: !twoPhase }];
+    for (let way = stack.pop(); way; way = stack.pop()) {
+      const { block } = way;
+      let { index, active } = way;
+      const points = this.flow.points(block);
+      let ended = false;
+      for (; index <= points.length && !ended; index++) {
+        const id = this.id({ block, index });
+        if (region !== "everywhere" && !has(region, id)) break;
+        this.count(1, span);
+        // What the result can hold must still be there when the function is left.
+        if (region === "everywhere" && !loan.point.deref && this.exits.has(id)) {
+          this.escaped.add(loan);
+        }
+        const point = points[index];
+        if (!point) continue;
+        for (const access of this.accesses.get(id) ?? []) {
+          if (access.local !== from || !this.clashesWith(loan, access, active)) continue;
+          const first = this.clashes.get(access);
+          if (!first || span.start < first.point.span.start) this.clashes.set(access, loan);
+        }
+        if (point.kind === "activate" && point.from === to) active = true;
+        ended = this.forgets(point, from);
+      }
+      if (ended || index <= points.length) continue;
+      for (const next of this.flow.next(block)) {
+        if (passed.has(next)) continue;
+        passed.add(next);
+        stack.push({ block: next, index: 0, active });
+      }
+    }
+  }
+
+  // The next use of the reference of a loan after a place, and the value it is used from.
+  private laterUse(loan: Loan, after: At): { local: Local; span: Span } | null {
+    const holders = this.holders(loan.point.to, loan.point.span);
+    const { result } = this.flow.graph;
+    const passed = new Set<number>();
+    const queue = [after];
+    for (const { block, index } of queue) {
+      const points = this.flow.points(block);
+      for (let i = index; i < points.length; i++) {
+        this.count(1, loan.point.span);
+        const point = points[i];
+        if (!point) continue;
+        const local = used(point).find((value) => value !== result && holders.has(value));
+        if (local) return { local, span: point.span };
+      }
+      for (const next of this.flow.next(block)) {
+        if (passed.has(next)) continue;
+        passed.add(next);
+        queue.push({ block: next, index: 0 });
+      }
+    }
+    return null;
+  }
+
+  // Where rustc says that a loan gets into the result: the last step of the shortest way
+  // there, and the first written of the shortest ways.
+  private returnSpan(loan: Loan): Span {
+    const { result } = this.flow.graph;
+    const { to, span } = loan.point;
+    if (to === result) return span;
+    const holders = this.holders(to, span);
+    const length = new Map<Local, number>([[to, 0]]);
+    let best = null as { span: Span; length: number } | null;
+    const queue = [to];
+    for (const local of queue) {
+      const here = length.get(local) ?? 0;
+      this.count(holders.size, span);
+      for (const step of this.flows.get(local) ?? []) {
+        const total = here + step.length;
+        if (step.to === result) {
+          const shorter = !best || total < best.length;
+          if (shorter || (total === best?.length && step.span.start < best.span.start)) {
+            best = { span: step.span, length: total };
+          }
+        } else if (total < (length.get(step.to) ?? Infinity)) {
+          length.set(step.to, total);
+          queue.push(step.to);
+        }
+      }
+    }
+    return best?.span ?? span;
+  }
+
+  check(): Diagnostic[] {
+    this.gather();
+    if (this.loans.length === 0) return [];
+    this.findAccesses();
+    for (const loan of this.loans) this.follow(loan);
+    // The points are numbered in the order that rustc looks at them.
+    const clashes: Clash[] = [];
+    for (const block of this.flow.blocks) {
+      this.flow.points(block).forEach((_, index) => {
+        const at = { block, index };
+        for (const access of this.accesses.get(this.id(at)) ?? []) {
+          const loan = this.clashes.get(access);
+          if (loan) clashes.push({ at, access, loan });
+        }
+      });
+    }
+    const escaped = this.loans.filter((loan) => this.escaped.has(loan));
+    return borrowErrors(clashes, escaped, {
+      laterUse: (loan, after) => this.laterUse(loan, after),
+      returnSpan: (loan) => this.returnSpan(loan),
+      escapes: (loan) => this.region(loan.point.to, loan.point.span) === "everywhere",
+    });
+  }
+}
+
+// The errors of one body, in the order that rustc finds them.
+export function checkBorrows(flow: Flow): Diagnostic[] {
+  return new Borrows(flow).check();
+}

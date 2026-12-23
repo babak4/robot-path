@@ -87,6 +87,32 @@ function similar(name: string, names: string[], furthest: number): string | unde
 const isCapital = (name: string) => /^[A-Z]/.test(name);
 const isRustName = (name: string) => RUST_NAMES.has(name) || name.startsWith("rustc_");
 
+// Whether the result is a reference with nothing to say what it borrows from. rustc
+// lets the lifetime be left out only when exactly one reference goes in.
+export const lacksLifetime = ({ params, result }: FunctionItem) =>
+  result?.type.kind === "ref" &&
+  params.filter(({ annotation }) => annotation.type.kind === "ref").length !== 1;
+
+function missingLifetime({ name, params, result }: FunctionItem): Diagnostic {
+  const span = result?.span ?? { start: 0, end: 0, line: 1 };
+  const refs = params.filter(({ annotation }) => annotation.type.kind === "ref");
+  const why =
+    refs.length === 0
+      ? "but no reference goes into its brackets. So Rust cannot tell what the result borrows from. Give back the value itself, without &."
+      : `but ${refs.length} references go into its brackets. So Rust cannot tell which one the result borrows from. Take only one reference.`;
+  return {
+    code: "E0106",
+    message: "missing lifetime specifier",
+    plain: `${name} gives back a reference, ${why}`,
+    // rustc marks the & alone.
+    span: { start: span.start, end: span.start + 1, line: span.line },
+    related: refs.map(({ annotation }) => ({
+      span: annotation.span,
+      label: "a reference goes in",
+    })),
+  };
+}
+
 // The variables that can be seen at one place.
 class Scope {
   private readonly variables = new Map<string, Variable[]>();
@@ -298,9 +324,11 @@ class Resolver {
   }
 }
 
-// Gives the unknown values, which rustc lists before everything that is about types.
+// Gives the lifetimes that are missing and then the unknown values, in the order that
+// rustc lists them, before everything that is about types.
 export function checkNames(program: Program, commands: CommandSignature[]): Diagnostic[] {
   const resolver = new Resolver(program, commands);
   resolver.run();
-  return resolver.unknownValues.sort((a, b) => a.span.start - b.span.start);
+  const lifetimes = program.functions.filter(lacksLifetime).map(missingLifetime);
+  return [...lifetimes, ...resolver.unknownValues.sort((a, b) => a.span.start - b.span.start)];
 }

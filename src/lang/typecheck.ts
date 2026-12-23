@@ -12,6 +12,7 @@ import type {
   IfExpr,
   JumpExpr,
   LoopExpr,
+  NameExpr,
   NumberExpr,
   Program,
   ReturnExpr,
@@ -20,6 +21,7 @@ import type {
   UnaryExpr,
   Variable,
 } from "./ast";
+import { lacksLifetime } from "./check";
 import { count, wants } from "./commands";
 import {
   BOOL,
@@ -75,6 +77,10 @@ class Checker {
   private readonly variables = new Map<Variable, Ty>();
   // Made by a let with no value and no type, so that later lines must tell their type.
   private readonly untyped: Variable[] = [];
+  private readonly lent: { ty: Ty; span: Span }[] = []; // what each & points to
+  // Set when the body calls a function that rustc could not give a type, after which it
+  // does not check the body for ownership.
+  tainted = false;
   private readonly expressions: [Expr, Ty][] = [];
   private negations: { span: Span; ty: Ty }[] = [];
   private loops: (Loop | null)[] = []; // null stands for the condition of a while
@@ -98,16 +104,12 @@ class Checker {
     this.report("E0308", "mismatched types", plain, span);
   }
 
-  private fromRust(type: RustType, span: Span): Ty {
+  private fromRust(type: RustType): Ty {
     if (type.kind === "named") return { kind: "named", name: type.name };
-    if (type.kind === "ref") throw new Unsupported(span, "a type that starts with &");
+    if (type.kind === "ref") {
+      return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to) };
+    }
     return { u32: U32, i32: I32, bool: BOOL, unit: UNIT }[type.kind];
-  }
-
-  // Only a command may want a borrowed value: it keeps it no longer than the call.
-  private param(type: RustType, span: Span): Ty {
-    if (type.kind !== "ref") return this.fromRust(type, span);
-    return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to, span) };
   }
 
   // Checks an expression. When something is wanted of it, says if it does not fit.
@@ -123,9 +125,17 @@ class Checker {
 
   private typeOf(expr: Expr, wanted: Wanted): Ty {
     const ty = this.compute(expr, wanted);
+    if (wanted && expr.kind === "name") this.reborrow(expr, ty, wanted.ty);
     this.expressions.push([expr, ty]);
     if (resolve(ty).kind === "never") this.diverges = true;
     return ty;
+  }
+
+  // Where a reference is wanted, and known to be, rustc lends it on.
+  private reborrow(expr: NameExpr, actual: Ty, wanted: Ty): void {
+    const to = resolve(wanted);
+    if (to.kind !== "ref" || resolve(actual).kind !== "ref") return;
+    expr.reborrow = to.mutable ? "mutable" : "shared";
   }
 
   private compute(expr: Expr, wanted: Wanted): Ty {
@@ -158,10 +168,8 @@ class Checker {
         if (open.kind === "open" && resolve(value).kind === "error") open.settled = ERROR;
         return [target, value].some((ty) => resolve(ty).kind === "error") ? ERROR : UNIT;
       }
-      case "borrow": {
-        const advice = "For now, write & only inside the brackets of a call.";
-        throw new Unsupported(expr.span, "lending a value with & here", advice);
-      }
+      case "borrow":
+        return this.borrow(expr);
       case "block":
         return this.block(expr, wanted);
       case "if":
@@ -263,12 +271,12 @@ class Checker {
   private call(expr: CallExpr): Ty {
     const { target } = expr;
     if (target?.kind !== "command" && target?.kind !== "function") {
-      for (const arg of expr.args) this.argument(arg, null);
+      for (const arg of expr.args) this.typeOf(arg, null);
       // check.ts found that there is no such function.
       if (target) this.errors.push(target.error);
       return ERROR;
     }
-    const called = this.called(target, expr.nameSpan);
+    const called = this.called(target);
     const { signature, params, result } = called;
     const given = expr.args.length;
     const wrong: { span: Span; wanted: NonNullable<Wanted>; ty: Ty }[] = [];
@@ -276,7 +284,7 @@ class Checker {
       const ty = params[index];
       const name = signature.params[index]?.name;
       if (!ty) {
-        this.argument(arg, null);
+        this.typeOf(arg, null);
         return;
       }
       const wanted = { ty, lead: `${expr.name} needs ${name} to be` };
@@ -285,7 +293,7 @@ class Checker {
         return;
       }
       // rustc gathers these, and reports them together.
-      const actual = this.argument(arg, wanted);
+      const actual = this.typeOf(arg, wanted);
       const literal = this.literals.at(-1);
       if (literal?.expr === arg) literal.givenTo = expr.name;
       if (!coerce(actual, ty)) wrong.push({ span: arg.span, wanted, ty: actual });
@@ -313,27 +321,21 @@ class Checker {
     return result;
   }
 
-  // A value in the brackets of a call, where it may be lent with &.
-  private argument(arg: Expr, wanted: Wanted): Ty {
-    if (arg.kind !== "borrow") return this.typeOf(arg, wanted);
-    const ty = this.borrow(arg);
-    this.expressions.push([arg, ty]);
-    return ty;
-  }
-
-  private borrow({ mutable, target }: BorrowExpr): Ty {
+  private borrow({ mutable, target, span }: BorrowExpr): Ty {
     const to = this.typeOf(target, null);
     // rustc says no more about a value that it could not type.
-    return resolve(to).kind === "error" ? ERROR : { kind: "ref", mutable, to };
+    if (resolve(to).kind === "error") return ERROR;
+    this.lent.push({ ty: to, span });
+    return { kind: "ref", mutable, to };
   }
 
-  private called(target: Exclude<Target, { kind: "unknown" }>, nameSpan: Span): Called {
+  private called(target: Exclude<Target, { kind: "unknown" }>): Called {
     if (target.kind === "command") {
       const { command } = target;
       return {
         signature: command,
-        params: command.params.map((param) => this.param(param.type, nameSpan)),
-        result: this.fromRust(command.result, nameSpan),
+        params: command.params.map((param) => this.fromRust(param.type)),
+        result: this.fromRust(command.result),
       };
     }
     const { item } = target;
@@ -342,11 +344,18 @@ class Checker {
       type: annotation.type,
     }));
     const result = item.result?.type ?? { kind: "unit" };
+    this.tainted ||= lacksLifetime(item);
     return {
       signature: { name: item.name, params, result },
-      params: item.params.map(({ annotation }) => this.fromRust(annotation.type, annotation.span)),
-      result: item.result ? this.fromRust(item.result.type, item.result.span) : UNIT,
+      params: item.params.map(({ annotation }) => this.fromRust(annotation.type)),
+      result: this.resultOf(item),
     };
+  }
+
+  // To rustc a result with a lifetime missing has no type, and it says no more about it.
+  private resultOf(item: FunctionItem): Ty {
+    if (lacksLifetime(item)) return ERROR;
+    return item.result ? this.fromRust(item.result.type) : UNIT;
   }
 
   private block(block: BlockExpr, wanted: Wanted, empty: Empty = { span: block.braces }): Ty {
@@ -374,7 +383,7 @@ class Checker {
       return;
     }
     const { variable, annotation, value } = statement;
-    const declared = annotation && this.fromRust(annotation.type, annotation.span);
+    const declared = annotation && this.fromRust(annotation.type);
     const wanted = declared && { ty: declared, lead: `${variable.name} is declared as` };
     // With no value, the type is what later lines make of it.
     let ty: Ty = declared ?? { kind: "open", settled: null };
@@ -436,6 +445,12 @@ class Checker {
   private either(first: Ty, second: Ty, span: Span): Ty {
     if (resolve(first).kind === "never") return second;
     if (resolve(second).kind === "never") return first;
+    const a = resolve(first);
+    const b = resolve(second);
+    // rustc settles on &, in a way that we do not copy.
+    if (a.kind === "ref" && b.kind === "ref" && a.mutable !== b.mutable && unify(a.to, b.to)) {
+      throw new Unsupported(span, "an if and else that give & and &mut");
+    }
     if (!unify(first, second)) {
       this.report(
         "E0308",
@@ -533,11 +548,12 @@ class Checker {
     this.block(body, { ty: UNIT, lead: "the last line of the program must give" });
   }
 
-  functionBody({ name, params, result, body }: FunctionItem): void {
-    const ty = result ? this.fromRust(result.type, result.span) : UNIT;
+  functionBody(item: FunctionItem): void {
+    const { name, params, result, body } = item;
+    const ty = this.resultOf(item);
     this.startBody(ty, `${name} gives back`);
     for (const { variable, annotation } of params) {
-      this.variables.set(variable, this.fromRust(annotation.type, annotation.span));
+      this.variables.set(variable, this.fromRust(annotation.type));
     }
     const lead = `${name} says it gives back`;
     // With no last value at all, rustc points at the result type, and we say what to do.
@@ -552,6 +568,10 @@ class Checker {
   finish(): void {
     for (const { span, ty } of this.negations) {
       if (resolve(ty).kind === "u32") throw new Unsupported(span, "a negative number");
+    }
+    // The type of what a & points to may have been settled only later.
+    for (const { ty, span } of this.lent) {
+      if (resolve(ty).kind === "ref") throw new Unsupported(span, "a reference to a reference");
     }
     // rustc asks for the type to be written. We have not checked when it says so.
     for (const variable of this.untyped) {
@@ -569,7 +589,7 @@ class Checker {
 export type Checked = {
   errors: Diagnostic[]; // in rustc's order: the main program, then each function
   tooBig: Diagnostic[]; // shown only when there is nothing else to report
-  failed: Set<BlockExpr>; // the bodies with errors, which rustc takes no further
+  failed: Set<BlockExpr>; // the bodies that rustc takes no further
 };
 
 export function typecheck(program: Program): Checked {
@@ -577,8 +597,9 @@ export function typecheck(program: Program): Checked {
   const failed = new Set<BlockExpr>();
   const judge = (body: BlockExpr, check: () => void) => {
     const before = checker.errors.length;
+    checker.tainted = false;
     check();
-    if (checker.errors.length > before) failed.add(body);
+    if (checker.errors.length > before || checker.tainted) failed.add(body);
   };
   judge(program.body, () => checker.main(program.body));
   for (const item of program.functions) judge(item.body, () => checker.functionBody(item));

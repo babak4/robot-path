@@ -3,7 +3,7 @@
 // that is not mut (E0384) and a &mut of one (E0596). It does this as rustc's borrow
 // checker does, on the graph from cfg.ts.
 import { forEachChild, type Expr } from "./ast";
-import type { Choice, Graph, Local, Point } from "./cfg";
+import type { Choice, Local, Point } from "./cfg";
 import { Flow, writes, type At } from "./flow";
 import { Unsupported } from "./lexer";
 import { Moves, type Site } from "./reaching";
@@ -135,7 +135,6 @@ function emptyWords(flow: Flow, local: Local, use: At, span: Span, choices: Choi
 }
 
 class Ownership {
-  private readonly flow: Flow;
   private readonly bit = new Map<Local, bigint>();
   private readonly other: Diagnostic[] = [];
   private readonly moved: Diagnostic[] = [];
@@ -146,10 +145,9 @@ class Ownership {
   private readonly movesReported = new Set<string>();
   private readonly moves: Moves;
 
-  constructor(graph: Graph) {
-    this.flow = new Flow(graph);
-    this.moves = new Moves(this.flow);
-    graph.variables.forEach((local, index) => this.bit.set(local, 1n << BigInt(index)));
+  constructor(private readonly flow: Flow) {
+    this.moves = new Moves(flow);
+    flow.graph.variables.forEach((local, index) => this.bit.set(local, 1n << BigInt(index)));
   }
 
   check(): Diagnostic[] {
@@ -175,9 +173,10 @@ class Ownership {
       if (!to.mutable && this.has(state.given, to)) this.assignedTwice(to, span);
       return;
     }
-    if (point.kind === "storageEnd" || point.kind === "branch") return;
+    if (point.kind === "storageEnd" || point.kind === "branch" || point.kind === "activate") return;
     const { from, span } = point;
-    const lentToChange = point.kind === "borrow" && point.mutable;
+    // What a reference points to may be changed even though the reference may not.
+    const lentToChange = point.kind === "borrow" && point.mutable && !point.deref;
     if (lentToChange && !from.mutable && this.has(state.given, from)) this.lentToChange(from, span);
     if (this.has(state.empty, from)) this.empty(from, at, span, point.kind === "borrow");
   }
@@ -283,6 +282,6 @@ class Ownership {
 }
 
 // The errors of one body, in the order rustc gives them.
-export function checkMoves(graph: Graph): Diagnostic[] {
-  return new Ownership(graph).check();
+export function checkMoves(flow: Flow): Diagnostic[] {
+  return new Ownership(flow).check();
 }

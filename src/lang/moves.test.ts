@@ -204,9 +204,6 @@ describe("what a run does with crates", () => {
 
 describe("what is not judged yet", () => {
   it.each([
-    ["let c = pick_up();\nlet r = &c;"],
-    ["let c = pick_up();\nif true { scan(if true { &c } else { &c }); }"],
-    ["fn f(c: &Crate) {}\nlet c = pick_up();\nf(&c);"],
     ["let x;"],
     ["let x;\nlet y = x;"],
     // rustc finds the two moves in an order that we do not copy.
@@ -220,19 +217,5 @@ describe("what is not judged yet", () => {
     ["let z = 0\nfor i in 0..0 { continue; z = 0 }\nwalk(z - 1);"],
   ])("%j", (source) => {
     expect(run(source, commands).kind).toBe("unsupported");
-  });
-
-  it("refuses one value used twice in a call that borrows it", () => {
-    const swap = { name: "swap", params: [], result: { kind: "unit" } as const };
-    const crate = { kind: "named", name: "Crate" } as const;
-    const both = {
-      ...swap,
-      params: [
-        { name: "a", type: { kind: "ref", mutable: true, to: crate } as const },
-        { name: "b", type: { kind: "ref", mutable: true, to: crate } as const },
-      ],
-    };
-    const source = "let mut c = pick_up();\nswap(&mut c, &mut c);";
-    expect(run(source, [...commands, both]).kind).toBe("unsupported");
   });
 });

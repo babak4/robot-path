@@ -1,34 +1,55 @@
 import type { BlockExpr, Program, Variable } from "./ast";
+import { checkBorrows } from "./borrows";
 import { lower } from "./cfg";
 import { checkNames } from "./check";
 import { checkConstants, checkReach } from "./constants";
+import { Flow } from "./flow";
 import { interpret } from "./interpret";
 import { checkBrackets, lex, Unsupported } from "./lexer";
 import { checkMoves } from "./moves";
 import { parse } from "./parser";
-import type { CommandSignature, Diagnostic, RunResult, Span } from "./types";
+import type { CommandSignature, Diagnostic, RunResult, RustType, Span } from "./types";
 import { typecheck } from "./typecheck";
 
-// rustc looks at moves only in a body that has no other error, and takes the main program
-// first and then each function. notJudged holds the places of the errors found before the
-// type checker ran, and failed the bodies that the type checker found errors in.
-// clean gets the bodies that were looked at and had nothing wrong.
+// Where two errors mark the same text, rustc gives them in this order: a second value,
+// then a clash with a loan, then a value that is not there, then a lack of mut.
+function order({ code }: Diagnostic): number {
+  if (code === "E0384") return 0;
+  if (code === "E0381" || code === "E0382") return 2;
+  return code === "E0596" ? 3 : 1;
+}
+
+// The ownership errors of one body, sorted by where they are, as rustc sorts them.
+function ownershipErrors(body: BlockExpr, parameters: Variable[], result: RustType) {
+  const flow = new Flow(lower(body, parameters, result));
+  return [...checkMoves(flow), ...checkBorrows(flow)].sort(
+    (a, b) => a.span.start - b.span.start || a.span.end - b.span.end || order(a) - order(b),
+  );
+}
+
+// rustc looks at moves and loans only in a body that has no other error, and takes the
+// main program first and then each function. notJudged holds the places of the errors
+// found before the type checker ran, and failed the bodies that the type checker found
+// errors in. clean gets the bodies that were looked at and had nothing wrong.
 function checkOwnership(program: Program, failed: Set<BlockExpr>, notJudged: Span[]) {
-  const functions = program.functions.map(({ nameSpan, body, params }) => ({
+  const unit: RustType = { kind: "unit" };
+  const functions = program.functions.map(({ nameSpan, body, params, result }) => ({
     body,
+    result: result?.type ?? unit,
     parameters: params.map(({ variable }): Variable => variable),
     holds: (span: Span) => span.start >= nameSpan.start && span.start < body.span.end,
   }));
   const main = {
     body: program.body,
+    result: unit,
     parameters: [],
     holds: (span: Span) => !functions.some(({ holds }) => holds(span)),
   };
   const errors: Diagnostic[] = [];
   const clean: BlockExpr[] = [];
-  for (const { body, parameters, holds } of [main, ...functions]) {
+  for (const { body, parameters, result, holds } of [main, ...functions]) {
     if (failed.has(body) || notJudged.some(holds)) continue;
-    const found = checkMoves(lower(body, parameters));
+    const found = ownershipErrors(body, parameters, result);
     if (found.length === 0) clean.push(body);
     errors.push(...found);
   }
@@ -40,7 +61,7 @@ function judge(source: string, commands: CommandSignature[]): RunResult {
   checkBrackets(tokens);
   const { program, syntax } = parse(source, tokens, commands);
 
-  // Syntax first, then names, then types, then moves, then lints: rustc's order.
+  // Syntax first, then names, then types, then ownership, then lints: rustc's order.
   const names = checkNames(program, commands);
   const { errors, tooBig, failed } = typecheck(program);
   checkConstants(program);

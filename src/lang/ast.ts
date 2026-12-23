@@ -33,6 +33,9 @@ export type NameExpr = Node & {
   name: string;
   token: Span;
   variable: Variable | null;
+  // Set by typecheck.ts where rustc lends on what the reference in this variable points
+  // to, rather than hand over the reference itself.
+  reborrow?: "shared" | "mutable";
 };
 export type CallExpr = Node & {
   kind: "call";

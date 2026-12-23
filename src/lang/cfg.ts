@@ -7,7 +7,6 @@
 // errors rustc reports, and what it says of a value with nothing in it, follow from both.
 import { isSum } from "./arithmetic";
 import {
-  forEachChild,
   type BinaryExpr,
   type BlockExpr,
   type CallExpr,
@@ -17,8 +16,7 @@ import {
   type ReturnExpr,
   type Variable,
 } from "./ast";
-import { Unsupported } from "./lexer";
-import type { Span } from "./types";
+import type { RustType, Span } from "./types";
 
 // Where a value goes that is moved into a local, so that an error can say it.
 export type Destination =
@@ -31,20 +29,35 @@ export type Local = {
   span: Span; // where it is made
   mutable: boolean;
   copy: boolean; // it can still be used after it is given to something else
+  ref: boolean; // it holds a reference
   origin: "let" | "parameter" | "for" | null;
   goes: Destination;
 };
 
 // from is read and to is written.
-export type Point = { span: Span } & (
-  | { kind: "assign"; to: Local; from: Local[] } // from: the values it is made of
-  | { kind: "move"; from: Local; to: Local }
-  | { kind: "copy"; from: Local; to: Local }
-  | { kind: "borrow"; from: Local; mutable: boolean; to: Local }
-  | { kind: "use"; from: Local }
-  | { kind: "storageEnd"; local: Local }
-  | { kind: "branch" }
-);
+export type Point = { span: Span } &
+  // from: the values whose references the new one may hold on to
+  (
+    | { kind: "assign"; to: Local; from: Local[]; call: boolean }
+    | { kind: "move"; from: Local; to: Local }
+    // whole: the whole of a += or the like, which is where rustc reads the variable
+    | { kind: "copy"; from: Local; to: Local; whole?: Span }
+    // deref: the reference that from holds is lent again, as &*from. twoPhase: it counts as
+    // lent for changes only from the activate that follows.
+    | {
+        kind: "borrow";
+        from: Local;
+        mutable: boolean;
+        deref: boolean;
+        twoPhase: boolean;
+        to: Local;
+      }
+    // The call that was lent from, with a two-phase borrow, starts to change things.
+    | { kind: "activate"; from: Local }
+    | { kind: "use"; from: Local }
+    | { kind: "storageEnd"; local: Local }
+    | { kind: "branch" }
+  );
 
 // called: the way on is a call or a check, and not a plain jump.
 export type Block = { points: Point[]; next: number[]; called?: boolean };
@@ -63,6 +76,7 @@ export type Graph = {
   blocks: Block[]; // the program starts at the first
   variables: Local[]; // the locals with names
   parameters: Local[]; // those that have a value from the start
+  result: Local; // what the body gives back, which is used in the last block
   choices: Choice[];
 };
 
@@ -71,25 +85,29 @@ const NOTHING: Destination = { kind: "nothing" };
 type Loop = { head: number; exit: number; depth: number };
 
 class Lowering {
-  private readonly graph: Graph = {
-    blocks: [{ points: [], next: [] }],
-    variables: [],
-    parameters: [],
-    choices: [],
-  };
+  private readonly graph: Graph;
   private at = 0; // the block that new points go into
   private readonly locals = new Map<Variable, Local>();
   private readonly scopes: Local[][] = []; // the variables to forget at the end of each
   private readonly loops: Loop[] = [];
   private returnTo = 0;
-  private result!: Local;
+
+  constructor(body: BlockExpr, result: RustType) {
+    this.graph = {
+      blocks: [{ points: [], next: [] }],
+      variables: [],
+      parameters: [],
+      result: this.temporary(body.span, NOTHING, result),
+      choices: [],
+    };
+  }
 
   private add(point: Point): void {
     this.graph.blocks[this.at]?.points.push(point);
   }
 
-  private assign(to: Local, span: Span, from: Local[] = []): void {
-    this.add({ kind: "assign", to, from, span });
+  private assign(to: Local, span: Span, from: Local[] = [], call = false): void {
+    this.add({ kind: "assign", to, from, call, span });
   }
 
   private use(from: Local, span: Span): void {
@@ -136,7 +154,7 @@ class Lowering {
     const { name, span, mutable, type } = variable;
     const copy = type?.kind !== "named" && !(type?.kind === "ref" && type.mutable);
     const goes: Destination = { kind: "variable", name };
-    const local = { name, span, mutable, copy, origin, goes };
+    const local = { name, span, mutable, copy, ref: type?.kind === "ref", origin, goes };
     this.locals.set(variable, local);
     this.graph.variables.push(local);
     return local;
@@ -149,12 +167,13 @@ class Lowering {
     return local;
   }
 
-  private temporary(span: Span, goes: Destination = NOTHING): Local {
-    return { name: null, span, mutable: true, copy: true, origin: null, goes };
+  private temporary(span: Span, goes: Destination = NOTHING, type: RustType | null = null): Local {
+    const ref = type?.kind === "ref";
+    return { name: null, span, mutable: true, copy: true, ref, origin: null, goes };
   }
 
   private operand(expr: Expr, goes: Destination = NOTHING): Local {
-    const to = this.temporary(expr.span, goes);
+    const to = this.temporary(expr.span, goes, expr.type);
     this.lower(expr, to);
     return to;
   }
@@ -169,11 +188,12 @@ class Lowering {
         return this.assign(to, span);
       case "name": {
         const from = this.find(expr.variable);
+        if (expr.reborrow) return this.borrow(from, expr.reborrow === "mutable", true, to, span);
         return this.add({ kind: from.copy ? "copy" : "move", from, to, span });
       }
       case "borrow": {
         const from = this.find(expr.target.variable);
-        return this.add({ kind: "borrow", from, mutable: expr.mutable, to, span });
+        return this.borrow(from, expr.mutable, false, to, span);
       }
       case "call":
         return this.call(expr, to);
@@ -196,7 +216,8 @@ class Lowering {
           const divides = expr.operator === "/=" || expr.operator === "%=";
           if (divides) this.cut();
           const before = this.temporary(expr.target.span);
-          this.add({ kind: "copy", from: target, to: before, span: expr.target.span });
+          const at = expr.target.span;
+          this.add({ kind: "copy", from: target, to: before, span: at, whole: span });
           // A signed division has a second check, which looks at the variable first.
           if (divides && expr.target.variable?.type?.kind === "i32") this.cut();
           this.use(before, expr.target.span);
@@ -237,15 +258,36 @@ class Lowering {
     }
   }
 
+  private borrow(
+    from: Local,
+    mutable: boolean,
+    deref: boolean,
+    to: Local,
+    span: Span,
+    twoPhase = false,
+  ): void {
+    this.add({ kind: "borrow", from, mutable, deref, twoPhase, to, span });
+  }
+
   private call({ name, args, target, span }: CallExpr, to: Local): void {
-    refuseSharedUse(args);
     const params = target?.kind === "command" ? target.command.params : [];
-    const values = args.map((arg, index) =>
-      this.operand(arg, { kind: "argument", call: name, givenTo: params[index]?.givenTo }),
-    );
+    const changing: Local[] = [];
+    const values = args.map((arg, index) => {
+      const goes: Destination = { kind: "argument", call: name, givenTo: params[index]?.givenTo };
+      // rustc lets the arguments that follow look at what a &mut variable given here
+      // holds, until the call itself.
+      if (arg.kind !== "name" || arg.reborrow !== "mutable") return this.operand(arg, goes);
+      const value = this.temporary(arg.span, goes, arg.type);
+      this.borrow(this.find(arg.variable), true, true, value, arg.span, true);
+      changing.push(value);
+      return value;
+    });
+    for (const value of changing) this.add({ kind: "activate", from: value, span });
     for (const value of values) this.use(value, value.span);
     this.cut();
-    this.assign(to, span, values);
+    // By the rules for leaving lifetimes out, a result that is a reference borrows from
+    // the one reference that goes in.
+    this.assign(to, span, to.ref ? values.filter(({ ref }) => ref) : [], true);
   }
 
   private binary(expr: BinaryExpr, to: Local): void {
@@ -365,8 +407,8 @@ class Lowering {
   }
 
   private return({ value, span }: ReturnExpr): void {
-    if (value) this.lower(value, this.result);
-    else this.assign(this.result, span);
+    if (value) this.lower(value, this.graph.result);
+    else this.assign(this.graph.result, span);
     this.forget(0, span);
     this.leave(this.returnTo);
   }
@@ -408,35 +450,21 @@ class Lowering {
     for (const parameter of parameters) {
       this.graph.parameters.push(this.variable(parameter, "parameter"));
     }
-    this.result = this.temporary(body.span);
+    const { result } = this.graph;
     this.returnTo = this.newBlock();
-    this.lower(body, this.result);
+    this.lower(body, result);
     this.link(this.at, [this.returnTo]);
     this.at = this.returnTo;
-    this.use(this.result, body.span);
+    this.use(result, body.span);
     return this.graph;
   }
 }
 
-function mentions(expr: Expr, variable: Variable | null): boolean {
-  if (expr.kind === "name") return expr.variable === variable;
-  let found = false;
-  forEachChild(expr, (child) => (found ||= mentions(child, variable)));
-  return found;
-}
-
-// A value lent to a call and used by it again would clash, which is not judged yet.
-function refuseSharedUse(args: Expr[]): void {
-  for (const arg of args) {
-    if (arg.kind !== "borrow") continue;
-    const { variable } = arg.target;
-    if (args.some((other) => other !== arg && mentions(other, variable))) {
-      throw new Unsupported(arg.span, "a call that lends a value and uses it again");
-    }
-  }
-}
-
 // The graph of the main program, or of one of its functions.
-export function lower(body: BlockExpr, parameters: Variable[] = []): Graph {
-  return new Lowering().body(body, parameters);
+export function lower(
+  body: BlockExpr,
+  parameters: Variable[] = [],
+  result: RustType = { kind: "unit" },
+): Graph {
+  return new Lowering(body, result).body(body, parameters);
 }

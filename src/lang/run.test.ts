@@ -531,9 +531,6 @@ describe("what a variable or a value gets wrong", () => {
 describe("what M2 does not cover yet", () => {
   it.each([
     "let x;",
-    "let a = 1;\nlet r = &a;",
-    "let mut a = 1;\nlet r = &mut a;",
-    "fn f(a: &u32) {}",
     "let a: u8 = 1;",
     "for i in 0..3 { break i; }",
     "break;",
