@@ -75,7 +75,8 @@ export const values = {
   literal: (g, type) => (type === "bool" ? g.pick(["true", "false"]) : number(g, type)),
   values(g, type, depth) {
     if (type === "bool") return truths(g, depth);
-    return NUMBERS.includes(type) ? sums(g, type, depth) : nothing(g, depth);
+    if (NUMBERS.includes(type)) return sums(g, type, depth);
+    return type === "()" ? nothing(g, depth) : [];
   },
   statements(g, depth) {
     const declare = () => declaration(g, depth);

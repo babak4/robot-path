@@ -3,7 +3,7 @@
 const KEYWORDS = new Set(
   "as break continue else false fn for if in let loop mut return true while".split(" "),
 );
-const TYPES = ["u32", "i32", "bool"];
+const TYPES = ["u32", "i32", "bool", "Crate"];
 const TOKEN = /\s+|[A-Za-z_]\w*|\d\w*|->|\.\.=|\.\.|&&|\|\||[=!<>+\-*/%]=|./g;
 
 export const tokens = (source) => source.match(TOKEN) ?? [];
@@ -33,7 +33,7 @@ function place(g, list, test) {
 }
 
 // A change that swaps one token for what give returns.
-const replace = (test, give) => (g, list) => {
+export const replace = (test, give) => (g, list) => {
   const at = place(g, list, test);
   return at < 0 ? null : list.with(at, give(g, list[at], list));
 };

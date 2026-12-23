@@ -18,6 +18,7 @@
 import { CHANGES, pairs, relaid, tokens } from "./changes.mjs";
 import { control } from "./control.mjs";
 import { functions } from "./functions.mjs";
+import { moves } from "./moves.mjs";
 import { traps } from "./traps.mjs";
 import { values } from "./values.mjs";
 import { Writer } from "./writer.mjs";
@@ -35,7 +36,7 @@ export function seeded(seed, index) {
   };
 }
 
-export const FEATURE_SETS = { values, control, functions, traps };
+export const FEATURE_SETS = { values, control, functions, traps, moves };
 export const FEATURES = Object.keys(FEATURE_SETS);
 
 export function generate(random, features) {
