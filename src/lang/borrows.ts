@@ -310,8 +310,12 @@ class Borrows {
         this.count(1, loan.point.span);
         const point = points[i];
         if (!point) continue;
-        const local = used(point).find((value) => value !== result && holders.has(value));
-        if (local) return { local, span: point.span };
+        // A value with no name that is handed on is not a use that a player would see.
+        const call = point.kind === "use" ? point.call : undefined;
+        const local = used(point).find(
+          (value) => value !== result && holders.has(value) && (value.name !== null || call),
+        );
+        if (local) return { local, span: local.name === null ? (call ?? point.span) : point.span };
       }
       for (const next of this.flow.next(block)) {
         if (passed.has(next)) continue;

@@ -86,12 +86,18 @@ function clashError(clash: Clash, about: About): Diagnostic {
   if (access.kind !== "forget") {
     return { code, message, plain: words(clash, use), span, related: [lent, ...later] };
   }
-  const holder = use?.local.name ?? "a reference";
-  const again = use ? ` ${holder} is used again on line ${use.span.line}.` : "";
+  const gone = `${name} is gone when its curly brackets end`;
+  const holder = use?.local.name;
+  let still = "but a reference to it is still in use";
+  if (holder) {
+    still = `but ${holder} still borrows it. ${holder} is used again on line ${use.span.line}`;
+  } else if (use?.local.goes.kind === "argument") {
+    still = `but it is still lent to ${use.local.goes.call}, which has not run yet`;
+  }
   return {
     code,
     message,
-    plain: `${name} is gone when its curly brackets end, but ${holder} still borrows it.${again} Make ${name} outside those brackets.`,
+    plain: `${gone}, ${still}. Make ${name} outside those brackets.`,
     // rustc marks the & that made the loan.
     span: loan.point.span,
     related: [{ span, label: `\`${name}\` dropped here while still borrowed` }, ...later],
