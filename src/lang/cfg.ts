@@ -81,6 +81,7 @@ export type Graph = {
   parameters: Local[]; // those that have a value from the start
   result: Local; // what the body gives back, which is used in the last block
   choices: Choice[];
+  negated: boolean; // a condition has a ! in it
 };
 
 const NOTHING: Destination = { kind: "nothing" };
@@ -107,6 +108,7 @@ class Lowering {
       parameters: [],
       result: this.temporary(body.span, NOTHING, result),
       choices: [],
+      negated: false,
     };
   }
 
@@ -336,6 +338,7 @@ class Lowering {
   // does not. rustc takes &&, || and ! apart here, and does not work out their value.
   private test(condition: Expr): [number, number] {
     if (condition.kind === "unary" && condition.operator === "!") {
+      this.graph.negated = true;
       const [then, otherwise] = this.test(condition.operand);
       return [otherwise, then];
     }

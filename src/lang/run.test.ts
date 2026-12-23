@@ -568,6 +568,10 @@ describe("what M2 does not cover yet", () => {
     "fn f()->u32{let k1=0;if return k1{}0}",
     "fn h(a:u32)->u32{if return a{}0}",
     "while return x{}",
+    // The order of these two errors hangs on how rustc shares the code that leaves.
+    "fn f(p: &u32, c: bool) -> &u32 { let a: u32 = 1; let y; if c { y = &a; } return y; }",
+    // rustc blames one of the two returns by how it numbers its blocks.
+    "fn f(p: &u32, q: u32, c: bool) -> &u32 { let t = &q;\nif !c {\nreturn t; }\nt }",
   ])("%s", (source) => {
     const result = run(source, corpusCommands);
     expect(result.kind).toBe("unsupported");

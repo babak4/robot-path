@@ -11,23 +11,39 @@ import { parse } from "./parser";
 import type { CommandSignature, Diagnostic, RunResult, RustType, Span } from "./types";
 import { typecheck } from "./typecheck";
 
-// Where two errors mark the same text, rustc gives them in this order: a second value,
-// then a clash with a loan, then a value that has none yet, then a reference that outlives
-// its value, which it finds later. It keeps the values that moved, and then a lack of mut,
-// until all of those are given.
-function order({ code }: Diagnostic): number {
-  if (code === "E0384") return 0;
-  if (code === "E0381") return 2;
-  if (code === "E0515" || code === "E0597") return 3;
-  if (code === "E0382") return 4;
-  return code === "E0596" ? 5 : 1;
+// rustc holds back the errors of values that moved, and then those of a lack of mut,
+// until it has given all the others.
+const held = ({ code }: Diagnostic) => (code === "E0382" ? 1 : code === "E0596" ? 2 : 0);
+
+// Of errors that it comes to at once: a second value, then a clash with a loan, then a
+// value that has none yet.
+const rank = ({ code }: Diagnostic) => (code === "E0384" ? 0 : code === "E0381" ? 2 : 1);
+
+// A variable given back that may have no value, and whose reference may point to something
+// of the function's own, gets two errors at one place. Their order hangs on how rustc
+// shares the code that leaves a function, which we do not follow.
+function unordered(moves: Diagnostic[], borrows: Diagnostic[]): void {
+  const returned = new Set(
+    borrows
+      // Borrowed somewhere else, and so held in a variable.
+      .filter(
+        ({ code, span, related }) => code === "E0515" && related[0]?.span.start !== span.start,
+      )
+      .map(({ span }) => `${span.start}:${span.end}`),
+  );
+  const both = moves.find(
+    ({ code, span }) => code === "E0381" && returned.has(`${span.start}:${span.end}`),
+  );
+  if (both) throw new Unsupported(both.span, "a reference given back that may have no value");
 }
 
-// The ownership errors of one body, sorted by where they are, as rustc sorts them.
+// The ownership errors of one body, sorted by where they are, as rustc sorts them. Two
+// that mark the same text stay in the order that rustc comes to them.
 function ownershipErrors(body: BlockExpr, parameters: Variable[], result: RustType) {
   const flow = new Flow(lower(body, parameters, result));
-  const moves = checkMoves(flow);
-  const borrows = checkBorrows(flow, moves);
+  const found = new Map<Diagnostic, number>();
+  const moves = checkMoves(flow, found);
+  const borrows = checkBorrows(flow, moves, found);
   // A += reads before it writes. When the read may not happen, rustc says no more of it.
   const unread = new Set(
     borrows.filter(({ code }) => code === "E0503").map(({ span }) => `${span.start}:${span.end}`),
@@ -35,8 +51,15 @@ function ownershipErrors(body: BlockExpr, parameters: Variable[], result: RustTy
   const kept = moves.filter(
     ({ code, span }) => code !== "E0384" || !unread.has(`${span.start}:${span.end}`),
   );
+  unordered(moves, borrows);
+  const at = (error: Diagnostic) => found.get(error) ?? Number.MAX_SAFE_INTEGER;
   return [...kept, ...borrows].sort(
-    (a, b) => a.span.start - b.span.start || a.span.end - b.span.end || order(a) - order(b),
+    (a, b) =>
+      a.span.start - b.span.start ||
+      a.span.end - b.span.end ||
+      held(a) - held(b) ||
+      at(a) - at(b) ||
+      rank(a) - rank(b),
   );
 }
 

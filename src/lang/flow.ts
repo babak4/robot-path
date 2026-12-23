@@ -35,6 +35,7 @@ export class Flow {
   private readonly entered: number[] = [];
   private readonly left: number[] = [];
   private readonly starts = new Map<number, number>();
+  private readonly ranks = new Map<number, number>();
 
   constructor(readonly graph: Graph) {
     this.blocks = order(graph);
@@ -43,6 +44,12 @@ export class Flow {
       for (const next of this.next(block)) this.before[next]?.push(block);
     }
     this.number(this.dominators());
+  }
+
+  // Where rustc comes to a place as it walks through the body.
+  position({ block, index }: At): number {
+    if (this.ranks.size === 0) this.blocks.forEach((of, rank) => this.ranks.set(of, rank));
+    return (this.ranks.get(block) ?? 0) * 0x100000 + index;
   }
 
   next(block: number): number[] {

@@ -1825,5 +1825,35 @@
         "line": 7
       }
     ]
+  },
+  {
+    "name": "E0515: two returns as short as each other blame the first that is written",
+    "source": "fn h(a: &u32, q: u32, c: bool) -> &u32 {\n  let t = &q;\n  if c {\n    return t;\n  }\n  t\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: two tails of an if blame the first",
+    "source": "fn h(a: &u32, q: u32, c: bool) -> &u32 {\n  let t = &q;\n  if c {\n    t\n  } else {\n    t\n  }\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: a return behind a call still blames the first that is written",
+    "source": "fn h(a: &u32, q: u32, c: bool) -> &u32 {\n  let t = &q;\n  if c {\n    walk(1);\n    return t;\n  }\n  t\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 5
+      }
+    ]
   }
 ]

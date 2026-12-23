@@ -1,6 +1,8 @@
 // Turns each clash that borrows.ts found into rustc's error, with words for the player.
 import type { About, Access, Clash, Loan, Use } from "./borrows";
 import type { Local } from "./cfg";
+import type { At } from "./flow";
+import type { Found } from "./moves";
 import { Unsupported } from "./lexer";
 import type { Diagnostic } from "./types";
 
@@ -115,8 +117,14 @@ export function borrowErrors(
   escaped: Loan[],
   spoiled: Loan[],
   about: About,
+  found: Found,
 ): Diagnostic[] {
   const errors: Diagnostic[] = [];
+  const add = (at: At | null, error: Diagnostic) => {
+    errors.push(error);
+    // Where the function is left comes after all else.
+    if (at) found.set(error, about.position(at));
+  };
   const seen = new Map<Local, number>();
   const number = (local: Local) => {
     let found = seen.get(local);
@@ -146,7 +154,7 @@ export function borrowErrors(
     if (reported.has(key)) continue;
     reported.add(key);
     if (kind === "reserve") reserved.add(where);
-    errors.push(clashError(clash, about));
+    add(clash.at, clashError(clash, about));
   }
   // The order of what follows matters where two errors mark the same text. rustc comes to
   // the ends of curly brackets first, then to the end of the function, where the
@@ -167,13 +175,13 @@ export function borrowErrors(
     const { loan } = first;
     if (gone.has(once(loan))) continue;
     gone.add(once(loan));
-    errors.push(about.escapes(loan) ? returns(loan, about) : clashError(first, about));
+    add(first.at, about.escapes(loan) ? returns(loan, about) : clashError(first, about));
   }
   const owned = (loan: Loan) => Number(loan.point.from.origin !== "parameter");
   for (const loan of [...escaped].sort((a, b) => owned(a) - owned(b))) {
     if (gone.has(once(loan))) continue;
     gone.add(once(loan));
-    errors.push(returns(loan, about));
+    add(null, returns(loan, about));
   }
   return errors;
 }

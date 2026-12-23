@@ -134,6 +134,9 @@ function emptyWords(flow: Flow, local: Local, use: At, span: Span, choices: Choi
     : "isn't initialized";
 }
 
+// Where rustc comes to each error, as it walks through the body.
+export type Found = Map<Diagnostic, number>;
+
 class Ownership {
   private readonly bit = new Map<Local, bigint>();
   private readonly other: Diagnostic[] = [];
@@ -146,7 +149,10 @@ class Ownership {
   private readonly movesReported = new Map<string, { error: Diagnostic; deref: boolean }>();
   private readonly moves: Moves;
 
-  constructor(private readonly flow: Flow) {
+  constructor(
+    private readonly flow: Flow,
+    private readonly found: Found,
+  ) {
     this.moves = new Moves(flow);
     flow.graph.variables.forEach((local, index) => this.bit.set(local, 1n << BigInt(index)));
   }
@@ -171,7 +177,7 @@ class Ownership {
   private point(point: Point, at: At, state: State): void {
     if (point.kind === "assign") {
       const { to, span } = point;
-      if (!to.mutable && this.has(state.given, to)) this.assignedTwice(to, span);
+      if (!to.mutable && this.has(state.given, to)) this.assignedTwice(to, at, span);
       return;
     }
     if (point.kind === "storageEnd" || point.kind === "branch" || point.kind === "activate") return;
@@ -195,7 +201,7 @@ class Ownership {
       if (this.emptyReported.has(local)) return;
       this.emptyReported.add(local);
       const how = emptyWords(this.flow, local, at, span, this.flow.graph.choices);
-      this.other.push({
+      this.add(at, {
         code: "E0381",
         message: `used binding \`${name}\` ${how}`,
         plain: `${name} has no value yet on line ${span.line}. Give it one before you use it.`,
@@ -246,7 +252,12 @@ class Ownership {
     }
   }
 
-  private assignedTwice(local: Local, span: Span): void {
+  private add(at: At, error: Diagnostic): void {
+    this.other.push(error);
+    this.found.set(error, this.flow.position(at));
+  }
+
+  private assignedTwice(local: Local, at: At, span: Span): void {
     const name = local.name ?? "";
     const line = local.span.line;
     const advice =
@@ -257,7 +268,7 @@ class Ownership {
       local.origin === "parameter"
         ? "cannot assign to immutable argument"
         : "cannot assign twice to immutable variable";
-    this.other.push({
+    this.add(at, {
       code: "E0384",
       message: `${what} \`${name}\``,
       plain: `${name} was made without mut, so its value cannot change on line ${span.line}. ${advice}`,
@@ -291,6 +302,7 @@ class Ownership {
 }
 
 // The errors of one body, in the order rustc gives them.
-export function checkMoves(flow: Flow): Diagnostic[] {
-  return new Ownership(flow).check();
+// found is given where rustc comes to each.
+export function checkMoves(flow: Flow, found: Found): Diagnostic[] {
+  return new Ownership(flow, found).check();
 }

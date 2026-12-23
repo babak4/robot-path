@@ -8,6 +8,7 @@ import { borrowErrors } from "./borrow-errors";
 import type { Local, Point } from "./cfg";
 import { writes, type At, type Flow } from "./flow";
 import { Unsupported } from "./lexer";
+import type { Found } from "./moves";
 import type { Diagnostic, Span } from "./types";
 
 type Borrow = Point & { kind: "borrow" };
@@ -50,6 +51,7 @@ export type About = {
   laterUse(loan: Loan, after: At): Use | null;
   returnSpan(loan: Loan): Span; // where rustc says it gets into the result
   escapes(loan: Loan): boolean; // the result can hold its reference
+  position(at: At): number; // where rustc comes to a place
 };
 
 // What a point reads of the values that hold references.
@@ -335,14 +337,15 @@ class Borrows {
   }
 
   // Where rustc says that a loan gets into the result: the last step of the shortest way
-  // there, and the first written of the shortest ways.
+  // there.
   private returnSpan(loan: Loan): Span {
     const { result } = this.flow.graph;
     const { to, span } = loan.point;
     if (to === result) return span;
     const holders = this.holders(to, span);
     const length = new Map<Local, number>([[to, 0]]);
-    let best = null as { span: Span; length: number } | null;
+    let shortest = Infinity;
+    let last: Flowing[] = [];
     const queue = [to];
     for (const local of queue) {
       const here = length.get(local) ?? 0;
@@ -350,17 +353,35 @@ class Borrows {
       for (const step of this.flows.get(local) ?? []) {
         const total = here + step.length;
         if (step.to === result) {
-          const shorter = !best || total < best.length;
-          if (shorter || (total === best?.length && step.span.start < best.span.start)) {
-            best = { span: step.span, length: total };
-          }
+          if (total < shortest) [shortest, last] = [total, []];
+          if (total === shortest) last.push(step);
         } else if (total < (length.get(step.to) ?? Infinity)) {
           length.set(step.to, total);
           queue.push(step.to);
         }
       }
     }
-    return best?.span ?? span;
+    return this.firstWritten(last, span) ?? span;
+  }
+
+  // Of ways that are as short as each other, rustc takes one by how it numbers its blocks.
+  // That is mostly the first that is written. Where it is not, we cannot tell.
+  private firstWritten(steps: Flowing[], lent: Span): Span | undefined {
+    const [first] = steps.map(({ span }) => span).sort((a, b) => a.start - b.start);
+    if (!first) return undefined;
+    // What rustc says of them: the line, and whether it is the & itself.
+    const said = ({ line, start }: Span) => `${line} ${start === lent.start}`;
+    if (steps.every(({ span }) => said(span) === said(first))) return first;
+    // The code after an if may come before what is in its else.
+    const { negated, choices } = this.flow.graph;
+    const inElse = choices.some(
+      ({ second }) => second && second.span.start <= first.start && first.end <= second.span.end,
+    );
+    if (negated || inElse) {
+      const what = "a reference given back in more than one place, with a ! or an else before it";
+      throw new Unsupported(first, what);
+    }
+    return first;
   }
 
   // Whether there is an error where the loan is made. rustc then says nothing of how long
@@ -371,7 +392,7 @@ class Borrows {
     return (this.accesses.get(this.id(at)) ?? []).some((access) => this.clashes.has(access));
   }
 
-  check(): Diagnostic[] {
+  check(found: Found): Diagnostic[] {
     this.gather();
     if (this.loans.length === 0) return [];
     this.findAccesses();
@@ -389,20 +410,22 @@ class Borrows {
     }
     const escaped = this.loans.filter((loan) => this.escaped.has(loan));
     const spoiled = this.loans.filter((loan) => this.spoiled(loan));
-    return borrowErrors(clashes, escaped, spoiled, {
+    const about: About = {
+      position: (at) => this.flow.position(at),
       laterUse: (loan, after) => this.laterUse(loan, after),
       returnSpan: (loan) => this.returnSpan(loan),
       escapes: (loan) => this.region(loan.point.to, loan.point.span) === "everywhere",
-    });
+    };
+    return borrowErrors(clashes, escaped, spoiled, about, found);
   }
 }
 
 // The errors of one body, in the order that rustc finds them. moves holds the errors that
 // moves.ts found in it.
-export function checkBorrows(flow: Flow, moves: Diagnostic[]): Diagnostic[] {
+export function checkBorrows(flow: Flow, moves: Diagnostic[], found: Found): Diagnostic[] {
   // It marks each place that lends the variable out for changes.
   const withoutMut = moves
     .filter(({ code }) => code === "E0596")
     .flatMap(({ related }) => related.map(({ span }) => span.start));
-  return new Borrows(flow, new Set(withoutMut)).check();
+  return new Borrows(flow, new Set(withoutMut)).check(found);
 }
