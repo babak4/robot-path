@@ -152,7 +152,10 @@ class Checker {
         }
         const wanted = { ty: target, lead: `${expr.target.name} holds` };
         const value = this.check(expr.value, wanted);
-        // rustc says no more about an assignment that it could not type.
+        // rustc says no more about an assignment that it could not type, nor about a
+        // variable that had no type yet.
+        const open = resolve(target);
+        if (open.kind === "open" && resolve(value).kind === "error") open.settled = ERROR;
         return [target, value].some((ty) => resolve(ty).kind === "error") ? ERROR : UNIT;
       }
       case "borrow": {
@@ -392,17 +395,24 @@ class Checker {
       this.diverges = before;
       return lost ? ERROR : alone;
     }
+    // A type that nothing has settled yet asks nothing of the two parts, as in rustc.
+    const asked = wanted && resolve(wanted.ty).kind !== "open" ? wanted : null;
     this.diverges = false;
-    const first = this.check(then, wanted);
+    const first = this.check(then, asked);
     const firstDiverges = this.diverges;
     this.diverges = false;
-    const second = this.check(otherwise, wanted);
+    const second = this.check(otherwise, asked);
     // As in rustc, two parts that both leave early must still give the same kind.
     this.diverges = before || (firstDiverges && this.diverges);
-    const result = wanted
-      ? this.all(wanted.ty, first, second)
+    const result = asked
+      ? this.all(asked.ty, first, second)
       : this.either(first, second, lastValue(otherwise));
-    return lost ? ERROR : result;
+    if (lost) return ERROR;
+    if (wanted && !asked && !coerce(result, wanted.ty)) {
+      this.mismatch(span, wanted, result);
+      return ERROR;
+    }
+    return result;
   }
 
   private all(wanted: Ty, ...branches: Ty[]): Ty {

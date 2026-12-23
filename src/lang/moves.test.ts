@@ -209,6 +209,12 @@ describe("what is not judged yet", () => {
     ["fn f(c: &Crate) {}\nlet c = pick_up();\nf(&c);"],
     ["let x;"],
     ["let x;\nlet y = x;"],
+    // rustc finds the two moves in an order that we do not copy.
+    [
+      "let c = pick_up();\nlet x = 0;\nif x > 0 { give(c); } else { give(c); }\nif x > 0 { scan(&c); }\nscan(&c);",
+    ],
+    // rustc lints after this mistake in the syntax, and sees that z never changes.
+    ["let z = 0\nfor i in 0..0 { continue; z = 0 }\nwalk(z - 1);"],
   ])("%j", (source) => {
     expect(run(source, commands).kind).toBe("unsupported");
   });

@@ -12,8 +12,9 @@ import { typecheck } from "./typecheck";
 // rustc looks at moves only in a body that has no other error, and takes the main program
 // first and then each function. notJudged holds the places of the errors found before the
 // type checker ran, and failed the bodies that the type checker found errors in.
-function checkOwnership(program: Program, failed: Set<BlockExpr>, notJudged: Span[]): Diagnostic[] {
-  const bodies = program.functions.map(({ nameSpan, body, params }) => ({
+// clean gets the bodies that were looked at and had nothing wrong.
+function checkOwnership(program: Program, failed: Set<BlockExpr>, notJudged: Span[]) {
+  const functions = program.functions.map(({ nameSpan, body, params }) => ({
     body,
     parameters: params.map(({ variable }): Variable => variable),
     holds: (span: Span) => span.start >= nameSpan.start && span.start < body.span.end,
@@ -21,11 +22,17 @@ function checkOwnership(program: Program, failed: Set<BlockExpr>, notJudged: Spa
   const main = {
     body: program.body,
     parameters: [],
-    holds: (span: Span) => !bodies.some(({ holds }) => holds(span)),
+    holds: (span: Span) => !functions.some(({ holds }) => holds(span)),
   };
-  return [main, ...bodies].flatMap(({ body, parameters, holds }) =>
-    failed.has(body) || notJudged.some(holds) ? [] : checkMoves(lower(body, parameters)),
-  );
+  const errors: Diagnostic[] = [];
+  const clean: BlockExpr[] = [];
+  for (const { body, parameters, holds } of [main, ...functions]) {
+    if (failed.has(body) || notJudged.some(holds)) continue;
+    const found = checkMoves(lower(body, parameters));
+    if (found.length === 0) clean.push(body);
+    errors.push(...found);
+  }
+  return { errors, clean };
 }
 
 function judge(source: string, commands: CommandSignature[]): RunResult {
@@ -39,12 +46,11 @@ function judge(source: string, commands: CommandSignature[]): RunResult {
   checkConstants(program);
   const skipped = [...names.map(({ span }) => span), ...program.dropped];
   const ownership = checkOwnership(program, failed, skipped);
-  let diagnostics = [...syntax, ...names, ...errors, ...ownership];
-  if (diagnostics.length === 0) {
-    // rustc goes on to its lints, which see only what can be reached.
-    checkReach(program);
-    diagnostics = tooBig;
-  }
+  let diagnostics = [...syntax, ...names, ...errors, ...ownership.errors];
+  // rustc goes on to its lints, which see only what can be reached. It can do this even
+  // after a mistake in the syntax, or one in the moves of another body.
+  if (names.length === 0 && errors.length === 0) checkReach(ownership.clean);
+  if (diagnostics.length === 0) diagnostics = tooBig;
   if (diagnostics.length > 0) return { kind: "error", diagnostics };
 
   return { kind: "trace", ...interpret(program) };

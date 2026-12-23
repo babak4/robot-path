@@ -343,7 +343,7 @@ export function checkConstants({ body, functions }: Program): void {
   for (const block of [body, ...functions.map((item) => item.body)]) new Constants().follow(block);
 }
 
-// For a program that rustc goes on to lint. See "What rustc can reach" above.
-export function checkReach({ body, functions }: Program): void {
-  for (const block of [body, ...functions.map((item) => item.body)]) refuseOutOfReach(block, false);
+// For the bodies that rustc goes on to lint. See "What rustc can reach" above.
+export function checkReach(bodies: BlockExpr[]): void {
+  for (const block of bodies) refuseOutOfReach(block, false);
 }

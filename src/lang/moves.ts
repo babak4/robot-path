@@ -189,7 +189,7 @@ function states(flow: Flow, bit: Map<Local, bigint>): State[] {
 // The moves that may be why a variable has no value at a place: a walk back from there
 // that stops at each move and each new value. As in rustc, the steps back round a loop are
 // taken only if no other way shows a move, and the value was there on every way in.
-function movesBefore(flow: Flow, local: Local, use: At, reverse: boolean): Site[] {
+function movesBefore(flow: Flow, local: Local, use: At): Site[] {
   const found: Site[] = [];
   const seen = new Set<string>();
   const forward: At[] = [];
@@ -197,11 +197,7 @@ function movesBefore(flow: Flow, local: Local, use: At, reverse: boolean): Site[
 
   const previous = ({ block, index }: At): At[] => {
     if (index > 0) return [{ block, index: index - 1 }];
-    const blocks = flow.previous(block).map((from) => ({
-      block: from,
-      index: flow.points(from).length,
-    }));
-    return reverse ? blocks.reverse() : blocks;
+    return flow.previous(block).map((from) => ({ block: from, index: flow.points(from).length }));
   };
 
   // Whether the walk goes no further back from here.
@@ -219,7 +215,8 @@ function movesBefore(flow: Flow, local: Local, use: At, reverse: boolean): Site[
   };
 
   const sort = (from: At) => {
-    for (const at of previous(from)) (flow.dominates(use, at) ? backward : forward).push(at);
+    // A step back to a place that the one we are at always comes before goes round a loop.
+    for (const at of previous(from)) (flow.dominates(from, at) ? backward : forward).push(at);
   };
 
   let reachedStart = false;
@@ -235,6 +232,22 @@ function movesBefore(flow: Flow, local: Local, use: At, reverse: boolean): Site[
     }
   }
   return found;
+}
+
+// Whether the only way to a place leads through an earlier one, with no other way in
+// anywhere between them. Then a walk back from either finds the same moves in the same
+// order.
+function onlyThrough(flow: Flow, place: At, earlier: At): boolean {
+  const seen = new Set<number>();
+  let { block, index } = place;
+  while (block !== earlier.block || index < earlier.index) {
+    const [from, ...others] = flow.previous(block);
+    if (from === undefined || others.length > 0 || seen.has(from)) return false;
+    seen.add(from);
+    block = from;
+    index = flow.points(from).length;
+  }
+  return true;
 }
 
 // Where and how a moved value left, in words for the player.
@@ -269,6 +282,11 @@ function assigns(expr: Expr, places: Set<string>): boolean {
         statement.kind === "expr" && statement.semicolon && places.has(place(statement.expr.span)),
     );
     return found || (expr.tail !== null && assigns(expr.tail, places));
+  }
+  // To rustc a for is a loop around one instruction that holds the body, so seen from
+  // outside only its range is looked into.
+  if (expr.kind === "for") {
+    return assigns(expr.start, places) || (expr.end !== null && assigns(expr.end, places));
   }
   let found = false;
   forEachChild(expr, (child) => (found ||= assigns(child, places)));
@@ -312,8 +330,8 @@ class Ownership {
   // rustc puts every &mut of one variable into one error.
   private readonly lent = new Map<Local, Diagnostic>();
   private readonly emptyReported = new Set<Local>();
-  // The sets of moves already reported, in the two orders that rustc might find them in.
-  private readonly movesReported = [new Set<string>(), new Set<string>()];
+  // The sets of moves already reported, and the places of the uses they were reported at.
+  private readonly movesReported = new Map<string, At[]>();
 
   constructor(graph: Graph) {
     this.flow = new Flow(graph);
@@ -351,7 +369,7 @@ class Ownership {
   }
 
   private empty(local: Local, at: At, span: Span, borrowed: boolean): void {
-    const sites = movesBefore(this.flow, local, at, false);
+    const sites = movesBefore(this.flow, local, at);
     const name = local.name ?? "";
     if (sites.length === 0) {
       if (this.emptyReported.has(local)) return;
@@ -366,7 +384,7 @@ class Ownership {
       });
       return;
     }
-    if (this.reported(local, at, sites, span)) return;
+    if (this.reported(at, sites, span)) return;
     this.moved.push({
       code: "E0382",
       message: `${borrowed ? "borrow" : "use"} of moved value: \`${name}\``,
@@ -382,17 +400,23 @@ class Ownership {
     });
   }
 
-  // rustc reports one error for the same moves, found in the same order.
-  private reported(local: Local, at: At, sites: Site[], span: Span): boolean {
-    const key = (list: Site[]) => list.map(({ at }) => `${at.block}:${at.index}`).join();
-    const orders = [sites, sites.length > 1 ? movesBefore(this.flow, local, at, true) : sites];
-    const [first, second] = orders.map((list, i) => this.movesReported[i]?.has(key(list)) ?? false);
-    // We do not know the order that rustc has, only that it is one of these two.
-    if (first !== second) {
+  // rustc reports one error for the same moves found in the same order.
+  private reported(at: At, sites: Site[], span: Span): boolean {
+    const key = sites
+      .map(({ at }) => `${at.block}:${at.index}`)
+      .sort()
+      .join();
+    const earlier = this.movesReported.get(key);
+    if (!earlier) {
+      this.movesReported.set(key, [at]);
+      return false;
+    }
+    // The order that rustc finds two or more moves in comes from how it numbers its
+    // blocks, which we do not copy.
+    if (sites.length > 1 && !earlier.some((use) => onlyThrough(this.flow, at, use))) {
       throw new Unsupported(span, "a value given away on more than one path and then used twice");
     }
-    orders.forEach((list, i) => this.movesReported[i]?.add(key(list)));
-    return first ?? false;
+    return true;
   }
 
   private assignedTwice(local: Local, span: Span): void {

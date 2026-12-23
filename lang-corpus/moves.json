@@ -1274,5 +1274,79 @@
         "line": 1
       }
     ]
+  },
+  {
+    "name": "a value that is never set and is moved in a loop is not reported twice",
+    "source": "let steps;\nloop {\n    if 0 > 0 {\n        break;\n    }\n    steps;\n}\ngive(steps);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "a for loop inside an if does not mark the if",
+    "source": "let k1;\nif false {\n    for i in 0..=0 {\n        let steps;\n        steps;\n        steps = 0;\n    }\n}\nk1",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 5
+      },
+      {
+        "code": "E0381",
+        "line": 9
+      }
+    ]
+  },
+  {
+    "name": "two moves reported once for two uses in a row",
+    "source": "let c = pick_up();\nlet x = 0;\nif x > 0 {\n    give(c);\n} else {\n    give(c);\n}\nscan(&c);\nscan(&c);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "an if gives its value to a variable whose type it settled itself",
+    "source": "let n;\nif false {\n    n = if false { 0 } else { 0 };\n} else {\n    n = false;\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "a variable lent before its type is known, then given a number",
+    "source": "let y;\ny = if true {\n    0\n} else {\n    scan(y);\n    0\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "an if that sets the variable it is assigned to",
+    "source": "let n;\nn = if true {\n    n = 1;\n    false\n} else {\n    true\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "both parts of an if disagree with each other",
+    "source": "let n;\nn = {\n    if true {\n        1\n    } else {\n        false\n    }\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 6
+      }
+    ]
   }
 ]
