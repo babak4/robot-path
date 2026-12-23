@@ -34,6 +34,7 @@ export class Flow {
   // When a walk of the dominator tree enters and leaves each block.
   private readonly entered: number[] = [];
   private readonly left: number[] = [];
+  private readonly starts = new Map<number, number>();
 
   constructor(readonly graph: Graph) {
     this.blocks = order(graph);
@@ -114,6 +115,19 @@ export class Flow {
     return this.blockDominates(first.block, second.block);
   }
 
+  // The blocks from whose end some path leads to the start of this one.
+  leadingTo(block: number): Set<number> {
+    const found = new Set<number>();
+    const stack = [block];
+    for (let at = stack.pop(); at !== undefined; at = stack.pop()) {
+      for (const from of this.previous(at)) {
+        if (!found.has(from)) stack.push(from);
+        found.add(from);
+      }
+    }
+    return found;
+  }
+
   // Whether two blocks are one to rustc, which joins a block to the only one that leads
   // to it by a plain jump.
   joined(first: number, second: number): boolean {
@@ -122,15 +136,21 @@ export class Flow {
 
   private start(block: number): number {
     let at = block;
-    const seen = new Set([at]);
-    for (;;) {
+    const passed = new Set([at]);
+    let start = this.starts.get(at);
+    while (start === undefined) {
       const [from, ...others] = this.previous(at);
-      if (from === undefined || others.length > 0 || seen.has(from)) return at;
-      const before = this.graph.blocks[from];
-      if (before?.called || before?.next.length !== 1) return at;
-      at = from;
-      seen.add(at);
+      const before = from === undefined ? undefined : this.graph.blocks[from];
+      const alone = from !== undefined && others.length === 0 && !passed.has(from);
+      if (!alone || before?.called || before?.next.length !== 1) start = at;
+      else {
+        at = from;
+        passed.add(at);
+        start = this.starts.get(at);
+      }
     }
+    for (const found of passed) this.starts.set(found, start);
+    return start;
   }
 
   // Whether some path leads from the end of one block to the start of another. onward

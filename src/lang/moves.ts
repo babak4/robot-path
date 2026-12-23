@@ -6,9 +6,8 @@ import { forEachChild, type Expr } from "./ast";
 import type { Choice, Graph, Local, Point } from "./cfg";
 import { Flow, writes, type At } from "./flow";
 import { Unsupported } from "./lexer";
+import { Moves, type Site } from "./reaching";
 import type { Diagnostic, Span } from "./types";
-
-type Site = { point: Point & { kind: "move" }; at: At; back: boolean };
 
 // One bit for each variable.
 type State = { empty: bigint; given: bigint }; // may have no value; may have had one
@@ -61,76 +60,6 @@ function states(flow: Flow, bit: Map<Local, bigint>): State[] {
 
 // A point, as a key for sets.
 const place = (block: number, index: number) => `${block}:${index}`;
-
-// The moves that may be why a variable has no value at a place: a walk back from there
-// that stops at each move and each new value. As in rustc, the steps back round a loop are
-// taken only if no other way shows a move, and the value was there on every way in.
-function movesBefore(flow: Flow, local: Local, use: At): Site[] {
-  const found: Site[] = [];
-  const seen = new Set<string>();
-  const forward: At[] = [];
-  const backward: At[] = [];
-
-  const previous = ({ block, index }: At): At[] => {
-    if (index > 0) return [{ block, index: index - 1 }];
-    return flow.previous(block).map((from) => ({ block: from, index: flow.points(from).length }));
-  };
-
-  // Whether the walk goes no further back from here.
-  const stops = (at: At, back: boolean): boolean => {
-    const key = place(at.block, at.index);
-    if (seen.has(key)) return true;
-    seen.add(key);
-    const point = flow.points(at.block)[at.index];
-    if (!point) return false;
-    if (point.kind === "move" && point.from === local) {
-      found.push({ point, at, back });
-      return true;
-    }
-    return writes(point) === local;
-  };
-
-  const sort = (from: At) => {
-    // A step back to a place that the one we are at always comes before goes round a loop.
-    for (const at of previous(from)) (flow.dominates(from, at) ? backward : forward).push(at);
-  };
-
-  let reachedStart = false;
-  sort(use);
-  for (let at = forward.pop(); at; at = forward.pop()) {
-    if (stops(at, false)) continue;
-    if (previous(at).length === 0) reachedStart = true;
-    sort(at);
-  }
-  if ((flow.graph.parameters.includes(local) || !reachedStart) && found.length === 0) {
-    for (let at = backward.pop(); at; at = backward.pop()) {
-      if (!stops(at, true)) backward.push(...previous(at));
-    }
-  }
-  return found;
-}
-
-// Whether the only way to a use leads from one of the places in seen, with nothing done
-// to the variable and no other way in between. Then a walk back from either finds the
-// same moves in the same order.
-function follows(flow: Flow, local: Local, use: At, seen: Set<string>): boolean {
-  const passed = new Set<number>();
-  let { block, index } = use;
-  for (;;) {
-    while (index > 0) {
-      index -= 1;
-      const point = flow.points(block)[index];
-      if (!point || writes(point) === local) return false;
-      if (point.kind === "move" && point.from === local) return false;
-      if (seen.has(place(block, index))) return true;
-    }
-    const [from, ...others] = flow.previous(block);
-    if (from === undefined || others.length > 0 || passed.has(from)) return false;
-    passed.add(from);
-    block = from;
-    index = flow.points(from).length;
-  }
-}
 
 // Where and how a moved value left, in words for the player.
 function movedWords(flow: Flow, local: Local, sites: Site[], use: At, line: number): string {
@@ -186,9 +115,8 @@ function emptyWords(flow: Flow, local: Local, use: At, span: Span, choices: Choi
   const given = flow.blocks.flatMap((block) =>
     flow.points(block).flatMap((point) => (writes(point) === local ? [{ point, block }] : [])),
   );
-  const reaching = given.filter(
-    ({ block }) => flow.joined(block, use.block) || flow.leads(block, use.block),
-  );
+  const before = flow.leadingTo(use.block);
+  const reaching = given.filter(({ block }) => flow.joined(block, use.block) || before.has(block));
   const places = new Set(given.map(({ point }) => range(point.span)));
   const marked = choices.some(({ first, second, onlyFirst, onlySecond }) => {
     const inFirst = assigns(first, places);
@@ -214,12 +142,13 @@ class Ownership {
   // rustc puts every &mut of one variable into one error.
   private readonly lent = new Map<Local, Diagnostic>();
   private readonly emptyReported = new Set<Local>();
-  // The sets of moves already reported, and the places of the uses of moved values.
+  // The sets of moves already reported.
   private readonly movesReported = new Set<string>();
-  private readonly movedUses = new Map<Local, Set<string>>();
+  private readonly moves: Moves;
 
   constructor(graph: Graph) {
     this.flow = new Flow(graph);
+    this.moves = new Moves(this.flow);
     graph.variables.forEach((local, index) => this.bit.set(local, 1n << BigInt(index)));
   }
 
@@ -254,14 +183,12 @@ class Ownership {
   }
 
   private empty(local: Local, at: At, span: Span, borrowed: boolean): void {
-    // The same moves as before: no error, and no need to look for them again.
-    const uses = this.movedUses.get(local) ?? new Set<string>();
-    this.movedUses.set(local, uses);
-    if (follows(this.flow, local, at, uses)) {
-      uses.add(place(at.block, at.index));
+    const sites = this.moves.before(local, at, span, this.flow.graph.parameters);
+    // The same moves as before: no error.
+    if (sites.length > 0 && this.moves.follows(local, at)) {
+      this.moves.note(local, at);
       return;
     }
-    const sites = movesBefore(this.flow, local, at);
     const name = local.name ?? "";
     if (sites.length === 0) {
       if (this.emptyReported.has(local)) return;
@@ -276,7 +203,7 @@ class Ownership {
       });
       return;
     }
-    uses.add(place(at.block, at.index));
+    this.moves.note(local, at);
     if (this.reported(sites, span)) return;
     this.moved.push({
       code: "E0382",

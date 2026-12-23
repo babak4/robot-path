@@ -744,6 +744,35 @@ describe("how long checking takes", () => {
   const lines = (count: number, line: (index: number) => string) =>
     Array.from({ length: count }, (_, index) => line(index)).join("\n");
 
+  const given = "let a = pick_up();\ngive(a);\n";
+
+  it.each([
+    ["uses in branches of a value given away", given + lines(4000, () => "if true { scan(&a); }")],
+    [
+      "uses in a loop of a value given away later in it",
+      "let a = pick_up();\nloop {\n" + lines(4000, () => "if true { scan(&a); }") + "\ngive(a);\n}",
+    ],
+    ["uses one after another of a value given away", given + lines(4000, () => "scan(&a);")],
+    ["moves in branches", given + lines(4000, () => "if true { give(a); }")],
+    [
+      "uses of a value that has none yet",
+      "let a: u32;\n" + lines(4000, () => "if true { walk(a); }") + "\na = 1;",
+    ],
+    [
+      "values given away, each used much later",
+      lines(1000, (i) => `let a${i} = pick_up();\ngive(a${i});`) +
+        "\n" +
+        lines(1000, (i) => `scan(&a${i});\nscan(&a${i});`),
+    ],
+  ])(
+    "copes with many %s",
+    (_, source) => {
+      expect(["error", "unsupported"]).toContain(run(source, commands).kind);
+      expect(milliseconds(source)).toBeLessThan(3000);
+    },
+    30_000,
+  );
+
   it.each([
     ["sums of one variable", "let a = 1;\n" + lines(20000, () => "let b = a + 1;")],
     ["a chain of variables", "let a0 = 1;\n" + lines(20000, (i) => `let a${i + 1} = a${i} + 1;`)],
