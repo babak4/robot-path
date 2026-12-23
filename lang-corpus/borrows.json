@@ -1060,16 +1060,6 @@
     ]
   },
   {
-    "name": "E0515: the first of two returns",
-    "source": "fn h(a: &Crate) -> &Crate {\n  let x = pick_up();\n  let r = &x;\n  if true {\n    return r;\n  }\n  r\n}",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 5
-      }
-    ]
-  },
-  {
     "name": "E0515: the shorter way to the result",
     "source": "fn h(a: &Crate) -> &Crate {\n  let x = pick_up();\n  let r = &x;\n  let s = r;\n  if true {\n    return s;\n  }\n  r\n}",
     "expect": [
@@ -1827,36 +1817,6 @@
     ]
   },
   {
-    "name": "E0515: two returns as short as each other blame the first that is written",
-    "source": "fn h(a: &u32, q: u32, c: bool) -> &u32 {\n  let t = &q;\n  if c {\n    return t;\n  }\n  t\n}",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 4
-      }
-    ]
-  },
-  {
-    "name": "E0515: two tails of an if blame the first",
-    "source": "fn h(a: &u32, q: u32, c: bool) -> &u32 {\n  let t = &q;\n  if c {\n    t\n  } else {\n    t\n  }\n}",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 4
-      }
-    ]
-  },
-  {
-    "name": "E0515: a return behind a call still blames the first that is written",
-    "source": "fn h(a: &u32, q: u32, c: bool) -> &u32 {\n  let t = &q;\n  if c {\n    walk(1);\n    return t;\n  }\n  t\n}",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 5
-      }
-    ]
-  },
-  {
     "name": "E0502: of two loans, the one in the first arm of the if is blamed",
     "source": "let mut c=pick_up();let mut d=pick_up();let mut e=pick_up();let mut r1=&d;let mut r2=&mut e;let k=true;\nif k{r1=&c}else{r2=&mut c}\nlet t=&mut c;\nscan(r1);repair(r2);scan(t);",
     "expect": [
@@ -2111,16 +2071,6 @@
     ]
   },
   {
-    "name": "E0515: given back before it is lent again",
-    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nwhile c {\nif c { return r; }\nr = &mut q;\n}\nr\n}\n",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 5
-      }
-    ]
-  },
-  {
     "name": "E0381: a new let has nothing from the time round before",
     "source": "let mut d = pick_up();\nwhile true {\nlet t;\nt = &d;\nlet s;\ns = {\nlet mut r;\nif !(1 > 2) { r = &mut d; }\nview(r)\n};\n}\nfn view(a: &mut Crate) -> &Crate { a }",
     "expect": [
@@ -2151,26 +2101,6 @@
       {
         "code": "E0597",
         "line": 4
-      }
-    ]
-  },
-  {
-    "name": "E0515: given back after a ! of a name",
-    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x = 1;\nlet r = &x;\nif !c {\nreturn r;\n}\nr\n}",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 5
-      }
-    ]
-  },
-  {
-    "name": "E0515: given back after a ! of a call",
-    "source": "fn f(p: &u32) -> &u32 {\nlet x = 1;\nlet r = &x;\nif !is_dark() {\nreturn r;\n}\nr\n}\nfn is_dark() -> bool { false }",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 5
       }
     ]
   },
@@ -2240,5 +2170,111 @@
     "name": "accepted: a block gives a & to a call that is never made",
     "source": "take({ let mut x = pick_up(); &x }, loop {});\nfn take(a: &Crate, b: u32) {}",
     "expect": []
+  },
+  {
+    "name": "E0515: an early return of a parameter, then a reference to a local",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nif c { return p; }\n&x\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: an early return of a parameter, then a local that a variable borrowed",
+    "source": "fn f(p: &Crate, c: bool) -> &Crate {\nlet x = pick_up();\nlet r = &x;\nif !c { return p; }\nr\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0515: a reference to a local given back early, then a parameter",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nif !c {\nreturn &x;\n}\np\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: a return of a variable that borrows a local",
+    "source": "fn f(p: &Crate) -> &Crate {\nlet x = pick_up();\nlet r = &x;\nreturn r;\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0499, E0515: a returned local beside a mistake with another",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet mut y = pick_up();\nlet a = &mut y;\nlet b = &mut y;\nrepair(a);\nrepair(b);\nif c { return p; }\nlet x: u32 = 1;\n&x\n}",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 4
+      },
+      {
+        "code": "E0515",
+        "line": 9
+      }
+    ]
+  },
+  {
+    "name": "E0515: two locals given back from two places",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nlet y: u32 = 2;\nif c { return &x; }\n&y\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      },
+      {
+        "code": "E0515",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0515: two locals that may be the one given back",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nlet y: u32 = 2;\nlet r = if c { &x } else { &y };\nr\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 5
+      },
+      {
+        "code": "E0515",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0515: the same after a return that comes before them",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nif c { return p; }\nlet x: u32 = 1;\nlet y: u32 = 2;\nlet r = if c { &x } else { &y };\nr\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 6
+      },
+      {
+        "code": "E0515",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0515: two returns of one reference, each on the same line",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nlet r = &x;\nif c { return r; } r\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
   }
 ]

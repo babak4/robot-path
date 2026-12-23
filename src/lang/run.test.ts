@@ -586,6 +586,26 @@ describe("what M2 does not cover yet", () => {
     "fn f(p: &u32, q: u32, c: bool) -> &u32 { let t = &q;\nloop {\nif c { break; }\nreturn t; }\nt }",
     // After two returns, rustc may speak of all the curly brackets that the body ends with.
     "fn f(p: &u32, q: u32, c: bool) -> &u32 {\nif c { return p; }\nif c { return k(p); }\n{\n&q\n}\n}\nfn k(a: &u32) -> &u32 { a }",
+    // Where one reference is given back in two places, rustc blames one of them by how it
+    // numbers its blocks.
+    "fn f(p: &u32, q: u32, c: bool) -> &u32 { let t = &q;\nif c {\nreturn t; }\nt }",
+    "fn h(a: &Crate) -> &Crate {\n  let x = pick_up();\n  let r = &x;\n  if true {\n    return r;\n  }\n  r\n}",
+    "fn h(a: &u32, q: u32, c: bool) -> &u32 {\n  let t = &q;\n  if c {\n    return t;\n  }\n  t\n}",
+    "fn h(a: &u32, q: u32, c: bool) -> &u32 {\n  let t = &q;\n  if c {\n    t\n  } else {\n    t\n  }\n}",
+    "fn h(a: &u32, q: u32, c: bool) -> &u32 {\n  let t = &q;\n  if c {\n    walk(1);\n    return t;\n  }\n  t\n}",
+    "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nwhile c {\nif c { return r; }\nr = &mut q;\n}\nr\n}\n",
+    "fn f(p: &u32, c: bool) -> &u32 {\nlet x = 1;\nlet r = &x;\nif !c {\nreturn r;\n}\nr\n}",
+    "fn f(p: &u32) -> &u32 {\nlet x = 1;\nlet r = &x;\nif !is_dark() {\nreturn r;\n}\nr\n}\nfn is_dark() -> bool { false }",
+    "fn f(p: &u32, c: bool, d: bool) -> &u32 {\nlet x = 1;\nlet r = &x;\nif d { return p; }\nif !c {\nreturn r;\n}\nreturn r;\n}",
+    "fn f(p: &u32, c: bool, d: bool) -> &u32 {\nlet x = 1;\nlet r = &x;\nif d { return p; }\nif !c {\nreturn r;\n}\n{ return r; }\n}",
+    // The order of errors on one line hangs on how rustc shares the code that leaves.
+    "fn f(p: &Crate, c: bool, d: bool, n: u32) -> &Crate {\nlet q = pick_up();\nlet mut t = pick_up();\nlet mut r = p;\nr = &q;\nlet s = &q;\nif !c { return s; }\nwhile c {\nloop {\nif !c { return s; }\nbreak;\n}\nr = &t;\n}\nr\n}",
+    "fn f(p: &Crate, c: bool, d: bool, n: u32) -> &Crate {\nlet mut q = pick_up();\nlet mut t = pick_up();\nlet mut r = p;\nr = &q;\nlet s = &q;\nif c { return s; }\nif c && d {\nif !c { return p; }\n} else {\nr = &t;\n}\nr\n}",
+    "fn f(p: &u32, c: bool) -> &u32 { let a: u32 = 1; let b: u32 = 2; let r = if c { &a } else { &b };\nif c { return p; }\nr }",
+    "fn f(p: &u32, c: bool) -> &u32 { let r;\nif c { let a: u32 = 1; r = &a; } else { let b: u32 = 2; r = &b; }\nr }",
+    "fn f(p: &Crate, a: Crate, b: Crate, c: bool) -> &Crate { let r = if c { &a } else { &b };\nr }",
+    // A variable lent twice in loops, where rustc may come to an end of it before either &.
+    "fn f(p: &mut Crate, c: bool, d: bool, n: u32) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nif !(1 > 2) {\nfor i in 0..2 {\nlet s = &mut q;\nif c && d { return s; }\n}\n}\nloop {\nwhile c {\nr = &mut q;\n}\nif c { break; }\n}\nreturn r;\n}",
   ])("%s", (source) => {
     const result = run(source, corpusCommands);
     expect(result.kind).toBe("unsupported");

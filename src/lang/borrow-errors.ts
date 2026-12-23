@@ -116,9 +116,38 @@ function clashError(clash: Clash, about: About): Diagnostic {
   };
 }
 
+function grouped<K, V>(list: V[], key: (item: V) => K): Map<K, V[]> {
+  const groups = new Map<K, V[]>();
+  for (const item of list) {
+    const group = groups.get(key(item));
+    if (group) group.push(item);
+    else groups.set(key(item), [item]);
+  }
+  return groups;
+}
+
+// What a function gives back: the error, and the variable that it says is gone.
+type Returned = { error: Diagnostic; local: Local };
+
+// rustc puts its errors in the order of the text that they mark, and those of one text stay
+// in the order that it comes to them. So where two values that are given back are said to be
+// gone at one place, it must be sure which of the two it comes to first.
+function inOrder(returned: Returned[], about: About): void {
+  const places = grouped(returned, ({ error }) => `${error.span.start}:${error.span.end}`);
+  for (const list of places.values()) {
+    const said = new Map(list.map(({ error, local }) => [local, error.message]));
+    if (new Set(said.values()).size < 2) continue;
+    if (said.size < list.length || !about.goInTurn([...said.keys()])) {
+      const [first] = list as [Returned, ...Returned[]];
+      const what = "two references given back at once, in an order that cannot be told";
+      throw new Unsupported(first.error.span, what);
+    }
+  }
+}
+
 // Which loans rustc comes to the end of before it comes to the & that made them. ended
-// holds, for each variable, the clashes with the end of it. rustc marks the & as dealt
-// with, so it says nothing of what is wrong there.
+// holds, for each loan, the clashes with the end of the variable that it lends. rustc marks
+// the & as dealt with, so it says nothing of what is wrong there.
 function endedFirst(ended: Iterable<Clash[]>, about: About): Set<Loan> {
   const early = new Set<Loan>();
   for (const list of ended) {
@@ -153,6 +182,12 @@ export function borrowErrors(
     // Where the function is left comes after all else.
     if (at) found.set(error, about.position(at));
   };
+  const returned: Returned[] = [];
+  const giveBack = (at: At | null, loan: Loan) => {
+    const error = returns(loan, about);
+    returned.push({ error, local: loan.point.from });
+    add(at, error);
+  };
   const seen = new Map<Local, number>();
   const number = (local: Local) => {
     let found = seen.get(local);
@@ -166,15 +201,10 @@ export function borrowErrors(
   const gone = new Set<string>();
   const once = (loan: Loan) => `${number(loan.point.from)}:${loan.point.span.start}`;
   // What rustc could say where the curly brackets of each variable end.
-  const ended = new Map<Local, Clash[]>();
-  for (const clash of clashes) {
-    const { kind, local } = clash.access;
-    if (kind !== "forget") continue;
-    const list = ended.get(local);
-    if (list) list.push(clash);
-    else ended.set(local, [clash]);
-  }
-  const early = endedFirst(ended.values(), about);
+  const forgets = clashes.filter(({ access }) => access.kind === "forget");
+  const ended = grouped(forgets, ({ access }) => access.local);
+  // A variable may be lent more than once, and each of those & is looked at on its own.
+  const early = endedFirst(grouped(forgets, ({ loan }) => loan).values(), about);
   // A function that returns from inside a loop may come before what is in the loop.
   for (const loan of escaped) {
     const at = about.returned(loan);
@@ -214,13 +244,15 @@ export function borrowErrors(
     const { loan } = first;
     if (gone.has(once(loan))) continue;
     gone.add(once(loan));
-    add(first.at, about.escapes(loan) ? returns(loan, about) : clashError(first, about));
+    if (about.escapes(loan)) giveBack(first.at, loan);
+    else add(first.at, clashError(first, about));
   }
   const owned = (loan: Loan) => Number(loan.point.from.origin !== "parameter");
   for (const loan of [...escaped].sort((a, b) => owned(a) - owned(b))) {
     if (gone.has(once(loan))) continue;
     gone.add(once(loan));
-    add(about.returned(loan), returns(loan, about));
+    giveBack(about.returned(loan), loan);
   }
+  inOrder(returned, about);
   return { errors, silenced };
 }

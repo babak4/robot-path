@@ -86,10 +86,6 @@ export type Graph = {
   parameters: Local[]; // those that have a value from the start
   result: Local; // what the body gives back, which is used in the last block
   choices: Choice[];
-  denied: boolean; // a condition has a ! in it
-  negated: boolean; // and a ! of more than a name, or a call that is given no variable
-  loops: { span: Span; kind: "for" | "while" | "loop" }[];
-  breaks: Span[];
   returns: boolean[]; // for each return, whether it gives back just a parameter
   wholes: Span[]; // what the body ends with or returns, when that is more than a name or a &
 };
@@ -101,16 +97,6 @@ const NOTHING: Destination = { kind: "nothing" };
 const MOST_FORGOTTEN = 200_000;
 
 type Loop = { head: number; exit: number; depth: number };
-
-// Whether rustc works a condition out into one value: a name, a call that is given no
-// variable, or these joined by && and ||.
-function isSimple(expr: Expr): boolean {
-  if (expr.kind === "name") return true;
-  if (expr.kind === "call") return expr.args.every((arg) => arg.kind === "number");
-  if (expr.kind === "unary") return expr.operator === "!" && isSimple(expr.operand);
-  if (expr.kind !== "binary" || (expr.operator !== "&&" && expr.operator !== "||")) return false;
-  return isSimple(expr.left) && isSimple(expr.right);
-}
 
 class Lowering {
   private readonly graph: Graph;
@@ -128,10 +114,6 @@ class Lowering {
       parameters: [],
       result: this.temporary(body.span, NOTHING, result),
       choices: [],
-      denied: false,
-      negated: false,
-      loops: [],
-      breaks: [],
       returns: [],
       wholes: [],
     };
@@ -278,7 +260,6 @@ class Lowering {
       case "if":
         return this.if(expr, to);
       case "while":
-        this.graph.loops.push({ span, kind: "while" });
         this.loop((exit) => {
           const [then, otherwise] = this.test(expr.condition);
           this.link(otherwise, [exit]);
@@ -288,18 +269,15 @@ class Lowering {
         this.choice(expr.body, null, [expr.condition.span]);
         return this.assign(to, span);
       case "loop":
-        this.graph.loops.push({ span, kind: "loop" });
         this.loop(() => this.lower(expr.body, this.temporary(expr.body.span)));
         return this.assign(to, span);
       case "for":
-        this.graph.loops.push({ span, kind: "for" });
         this.for(expr);
         return this.assign(to, span);
       case "break":
       case "continue": {
         const loop = this.loops.at(-1);
         if (!loop) throw new Error(`A ${expr.kind} was outside every loop.`);
-        if (expr.kind === "break") this.graph.breaks.push(span);
         this.forget(loop.depth, span, true);
         return this.leave(expr.kind === "break" ? loop.exit : loop.head);
       }
@@ -367,8 +345,6 @@ class Lowering {
   // does not. rustc takes &&, || and ! apart here, and does not work out their value.
   private test(condition: Expr): [number, number] {
     if (condition.kind === "unary" && condition.operator === "!") {
-      this.graph.denied = true;
-      if (!isSimple(condition.operand)) this.graph.negated = true;
       const [then, otherwise] = this.test(condition.operand);
       return [otherwise, then];
     }
