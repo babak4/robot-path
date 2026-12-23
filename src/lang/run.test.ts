@@ -632,6 +632,50 @@ describe("a sum that Rust would stop at", () => {
   });
 });
 
+// Changes to n that no run can reach. rustc drops them, so it still knows that n is 0.
+describe("a change that can never run", () => {
+  it.each([
+    "for i in 0..3 { continue; n = 1; }\nwalk(n - 1);",
+    "while c { break; n = 1; }\nwalk(n - 1);",
+    "while c { loop {} n = 1; }\nwalk(n - 1);",
+    "while c { if c { break; n = 1; } }\nwalk(n - 1);",
+    "for i in 0..3 { walk(n - 1); if c { break; n = 1; } }",
+    "while c { walk(n - 1); if c { return; n = 1; } }",
+    "loop { walk(n - 1); if c { break; n = 1; } }",
+    "loop { if c { break; n = 1; } }\nwalk(n - 1);",
+    "loop { walk(n - 1); if c { break; } continue; n = 1; }",
+    "loop { (break) || { n = 1; break }; }\nwalk(n - 1);",
+    "loop { (break) && { n = 1; break }; }\nwalk(n - 1);",
+    "loop { let a = (break) || { n = 1; break }; }\nwalk(n - 1);",
+    "while c { for i in 0..3 { continue; n = 1; } }\nwalk(n - 1);",
+    "for i in 0..3 { loop { break; n = 1; } }\nwalk(n - 1);",
+    "while c { loop {} while c { n = 1; } }\nwalk(n - 1);",
+    "while c { loop { continue; n = 1; } }\nwalk(n - 1);",
+    "for i in 0..3 { n = continue; }\nwalk(n - 1);",
+    "while c { loop { if c {} } n = 1; }\nwalk(n - 1);",
+    "while c { loop { for i in 0..3 { break; } } n = 1; }\nwalk(n - 1);",
+  ])("%s does not hide a value from us", (body) => {
+    const source = `fn g(c: bool) { let mut n: u32 = 0;\n${body} }`;
+    expect(run(source, commands).kind).toBe("unsupported");
+  });
+
+  it.each([
+    "while c { if true { return; } n = 1; }\nwalk(n + 1);",
+    "loop { walk(n); n = 1; if c { continue; } return; }",
+    "return; walk(n);",
+  ])("%s still runs, as every change and jump in it can happen", (body) => {
+    const source = `fn g(c: bool) { let mut n: u32 = 0;\n${body} }`;
+    expect(run(source, commands).kind).toBe("trace");
+  });
+  // As the fuzzer shrank them.
+  it.each([
+    "fn trap(c:bool){let mut z=0;while!c{(break)&&{z=0;true};}walk(z-1)}",
+    "fn trap(c:bool){let mut z=0;while c{for i in 0..(continue){}z=0}walk(z-1)}",
+  ])("%s is unsupported", (source) => {
+    expect(run(source, commands).kind).toBe("unsupported");
+  });
+});
+
 describe("very deep code", () => {
   it.each([
     ["open brackets", "(".repeat(1000)],

@@ -22,7 +22,7 @@ import {
   type UnaryExpr,
   type Variable,
 } from "./ast";
-import { digits, U32_MAX } from "./lexer";
+import { digits, U32_MAX, Unsupported } from "./lexer";
 import type { Span } from "./types";
 
 // A number that does not fit its type. rustc cuts it short in a way we do not copy.
@@ -34,13 +34,11 @@ type Values = Map<Variable, Value>;
 
 type Branch = { value: Value; changed: Values };
 
-// The variables that the expression gives a new value.
-function assigned(expr: Expr, found = new Set<Variable>()): Set<Variable> {
-  if (expr.kind === "assign" && expr.target.variable) found.add(expr.target.variable);
-  forEachChild(expr, (child) => assigned(child, found));
-  return found;
-}
-
+// What rustc can reach decides what it knows. It throws away code that no run can get
+// to, and then knows more about a variable with fewer changes left. A jump or an endless
+// loop is what puts code out of reach, so everything here asks jumpsAway about that.
+// Rather than copy what rustc makes of a change, a break or a continue that is out of
+// reach, we do not judge a program that has one. So every one that is left can happen.
 const jumping = new WeakMap<Expr, boolean>();
 
 // Whether the end of this is never reached: it always jumps away, or loops for ever.
@@ -57,7 +55,7 @@ function alwaysJumps(expr: Expr): boolean {
     case "return":
       return true;
     case "loop":
-      return !meets(expr.body, "break");
+      return !jumpsOut(expr.body, "break");
     case "while":
       return jumpsAway(expr.condition);
     case "for":
@@ -79,29 +77,53 @@ function alwaysJumps(expr: Expr): boolean {
   }
 }
 
-// Whether this has a break or continue that can be reached, and that belongs to the
-// loop around it.
-function meets(expr: Expr, jump: "break" | "continue"): boolean {
+// Whether this has a break or continue for the loop around it.
+function jumpsOut(expr: Expr, jump: "break" | "continue"): boolean {
   if (expr.kind === jump) return true;
-  if (expr.kind === "loop" || expr.kind === "while" || expr.kind === "for") return false;
-  if (expr.kind === "if") {
-    const { condition, then, otherwise } = expr;
-    if (meets(condition, jump)) return true;
-    if (jumpsAway(condition)) return false;
-    return meets(then, jump) || (otherwise !== null && meets(otherwise, jump));
+  // The jumps in a loop are that loop's own, but not those in the range of a for.
+  if (expr.kind === "loop" || expr.kind === "while") return false;
+  if (expr.kind === "for") {
+    return jumpsOut(expr.start, jump) || (expr.end !== null && jumpsOut(expr.end, jump));
   }
   let found = false;
-  let gone = false;
+  forEachChild(expr, (child) => (found ||= jumpsOut(child, jump)));
+  return found;
+}
+
+// Refuses a change or a jump that no run can reach. gone means that this is such a place.
+function refuseOutOfReach(expr: Expr, gone: boolean): void {
+  if (expr.kind === "if") {
+    // Neither part runs after the other.
+    refuseOutOfReach(expr.condition, gone);
+    const never = gone || jumpsAway(expr.condition);
+    refuseOutOfReach(expr.then, never);
+    if (expr.otherwise) refuseOutOfReach(expr.otherwise, never);
+    return;
+  }
+  // The parts run in this order, so nothing runs after one that jumps away.
+  let never = gone;
   forEachChild(expr, (child) => {
-    if (gone) return;
-    found ||= meets(child, jump);
-    gone = jumpsAway(child);
+    refuseOutOfReach(child, never);
+    never ||= jumpsAway(child);
   });
+  // An assignment is made after its value is worked out, so the value can jump past it.
+  const jump = expr.kind === "break" || expr.kind === "continue";
+  if ((jump && gone) || (expr.kind === "assign" && never)) {
+    const advice =
+      "Nothing reaches this line, as a jump or an endless loop always comes before it.";
+    throw new Unsupported(expr.span, "an instruction that can never run", advice);
+  }
+}
+
+// The variables that the expression gives a new value.
+function assigned(expr: Expr, found = new Set<Variable>()): Set<Variable> {
+  if (expr.kind === "assign" && expr.target.variable) found.add(expr.target.variable);
+  forEachChild(expr, (child) => assigned(child, found));
   return found;
 }
 
 // Whether the body can lead back to its start.
-const goesRound = (body: BlockExpr) => !jumpsAway(body) || meets(body, "continue");
+const goesRound = (body: BlockExpr) => !jumpsAway(body) || jumpsOut(body, "continue");
 
 type Loop = { isLoop: boolean; changing: Variable[]; exits: Values[] };
 
@@ -226,17 +248,11 @@ class Constants {
   }
 
   private block({ statements, tail }: BlockExpr): Value {
-    const { loops } = this;
     for (const statement of statements) {
       if (statement.kind === "expr") this.follow(statement.expr);
       else if (statement.value) this.set(statement.variable, this.follow(statement.value));
-      // What comes after a jump is still looked at, but a break there leaves no loop.
-      const expr = statement.kind === "expr" ? statement.expr : statement.value;
-      if (expr && jumpsAway(expr)) this.loops = [];
     }
-    const value = tail ? this.follow(tail) : undefined;
-    this.loops = loops;
-    return value;
+    return tail ? this.follow(tail) : undefined;
   }
 
   private if({ condition, then, otherwise }: IfExpr): Value {
@@ -325,4 +341,9 @@ class Constants {
 
 export function checkConstants({ body, functions }: Program): void {
   for (const block of [body, ...functions.map((item) => item.body)]) new Constants().follow(block);
+}
+
+// For a program that rustc goes on to lint. See "What rustc can reach" above.
+export function checkReach({ body, functions }: Program): void {
+  for (const block of [body, ...functions.map((item) => item.body)]) refuseOutOfReach(block, false);
 }

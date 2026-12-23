@@ -42,6 +42,7 @@ class Writer {
   result = "()"; // what return has to give here
   made = 0; // for names that are used only once
   slip = 0; // how often a value of the wrong kind is written
+  stray = false; // whether instructions are written where no run can reach them
 
   constructor(random, features) {
     this.random = random;
@@ -136,12 +137,25 @@ class Writer {
     return `return ${this.value(this.result, depth + 1)};`;
   }
 
+  // Now and then an instruction to write after a jump, where no run can reach it. Most of
+  // them change a variable, as rustc knows more about one that is never changed.
+  leftovers(depth) {
+    return this.scoped(() => {
+      if (!this.stray || !this.chance(0.5)) return [];
+      const variable = this.find((candidate) => candidate.mutable && !candidate.locked);
+      if (variable && this.chance(0.8)) return [assignment(this, variable, depth)];
+      return [this.statement(depth + 1)];
+    });
+  }
+
   // A block in curly brackets that gives a value of the type.
   block(depth, type = "()") {
     return this.scoped(() => {
       const lines = this.statements(depth, depth > 1 ? 1 : 2);
-      if (this.chance(0.05)) lines.push(this.jump(depth));
-      else if (type !== "()") lines.push(this.value(type, depth));
+      // A block of () that always jumps mostly leaves code after it out of reach.
+      if ((this.stray || type !== "()") && this.chance(this.stray ? 0.05 : 0.02)) {
+        lines.push(this.jump(depth), ...this.leftovers(depth));
+      } else if (type !== "()") lines.push(this.value(type, depth));
       if (lines.length === 1 && !lines[0].includes("\n") && this.chance(0.5)) {
         return `{ ${lines[0]} }`;
       }
@@ -320,7 +334,7 @@ const control = {
       );
     }
     // Now and then a value that never arrives.
-    if (g.chance(0.03)) {
+    if (g.chance(g.stray ? 0.1 : 0.005)) {
       const jump = () => g.jump(depth).slice(0, -1);
       ways.push(
         jump,
@@ -333,8 +347,10 @@ const control = {
   statements(g, depth) {
     const branch = () => branches(g, depth, "()", false);
     const jump = () => {
-      const jumping = g.jump(depth);
-      return g.chance(0.85) ? `if ${condition(g, depth)} ${braces([jumping])}` : jumping;
+      // An endless loop leaves what follows it as much out of reach as a jump does.
+      const jumping = [g.chance(0.04) ? "loop {}" : g.jump(depth), ...g.leftovers(depth)];
+      if (!g.stray || g.chance(0.7)) return `if ${condition(g, depth)} ${braces(jumping)}`;
+      return jumping.join("\n");
     };
     if (depth > 2) return g.loops > 0 ? [jump] : [];
     const loop = () => counted(g, depth, g.chance(0.4));
@@ -346,7 +362,10 @@ const control = {
     // Now and then a loop that may never end, up to the tick limit.
     const forever = () => {
       const head = g.chance(0.5) ? "loop" : `while ${condition(g, depth)}`;
-      return `${head} ${g.inLoop(() => g.block(depth + 1))}`;
+      const text = `${head} ${g.inLoop(() => g.block(depth + 1))}`;
+      // What follows an endless "loop" is out of reach, unless it stays behind an if.
+      if (head !== "loop" || g.stray) return text;
+      return `if ${condition(g, depth)} ${braces([text])}`;
     };
     const ways = [branch, branch, branch, loop, loop, () => range(g, depth), () => range(g, depth)];
     ways.push(once, () => g.block(depth + 1), jump);
@@ -422,6 +441,54 @@ const functions = {
     const use = () => `${call(g, g.pick(g.functions), depth)};`;
     return [use, use];
   },
+};
+
+// Traps for the check on fixed values. A function that nobody calls holds a variable that
+// starts at 0, and sums that overflow or divide by zero only while rustc still knows that
+// it is 0. rustc reads every function, so it then rejects the program. Loops, jumps and
+// changes that no run can reach are what may mislead us about what rustc knows.
+function trap(g) {
+  const change = () => g.pick(["z = 1;", "z += 1;", "z = z + 1;"]);
+  const test = () => g.pick(["c", "c", "c", "!c", "true", "false", "z > 0"]);
+  const jump = (inLoop) => g.pick(inLoop ? ["break", "break", "continue", "return"] : ["return"]);
+  const block = (depth, inLoop) => {
+    const lines = [];
+    for (let left = 1 + g.int(3); left > 0; left--) lines.push(part(depth + 1, inLoop));
+    return braces(lines);
+  };
+  const part = (depth, inLoop) => {
+    const plain = [
+      change,
+      () => g.pick(["walk(z - 1);", "walk(6 / z);"]),
+      () => `${jump(inLoop)};`,
+      () => `${g.chance(0.2) ? "loop {}" : `${jump(inLoop)};`}\n${change()}`,
+    ];
+    if (depth > 2 || g.chance(0.5)) return g.pick(plain)();
+    const nested = [
+      () => `if ${test()} ${block(depth, inLoop)}`,
+      () => `if ${test()} ${block(depth, inLoop)} else ${block(depth, inLoop)}`,
+      () => `loop ${block(depth, true)}`,
+      () => `while ${test()} ${block(depth, true)}`,
+      () => `for i in 0..3 ${block(depth, true)}`,
+      // Jumps in the middle of an expression.
+      () => `let a = (${jump(inLoop)}) ${g.pick(["||", "&&"])} { ${change()} true };`,
+      () => `let a = ${test()} || { ${jump(inLoop)}; ${change()} true };`,
+      () => `walk({ ${jump(inLoop)}; ${change()} 1 });`,
+      () => `for i in 0..(${jump(inLoop)}) ${g.chance(0.5) ? "{}" : `{ ${change()} }`}`,
+      () => `if (${jump(inLoop)}) { ${change()} }`,
+      () => `z ${g.pick(["=", "+="])} { ${jump(inLoop)}; 1 };`,
+    ];
+    return g.pick(nested)();
+  };
+  const lines = ["let mut z: u32 = 0;"];
+  for (let left = 1 + g.int(2); left > 0; left--) lines.push(part(0, false));
+  if (g.chance(0.7)) lines.push("walk(z - 1);");
+  return `fn trap(c: bool) ${braces(lines)}`;
+}
+
+const traps = {
+  // Few of these, as the interpreter does not judge most of them.
+  items: (g) => (g.chance(0.02) ? [trap(g)] : []),
 };
 
 // Small changes that break a program.
@@ -606,7 +673,16 @@ const CHANGES = [
   }),
   lines((g, all, at) => all.splice(g.int(all.length + 1), 0, all[at])),
   lines((g, all, at) => all.splice(at, 1)),
-  lines((g, all, at) => all.splice(at, 0, g.pick(["return;", "return 1;", "x = 1;", "walk(x);"]))),
+  lines((g, all, at) => {
+    // A return that always happens leaves the rest of its block out of reach.
+    const leave = g.stray ? ["return;", "return 1;"] : [];
+    all.splice(at, 0, g.pick([...leave, "x = 1;", "walk(x);"]));
+  }),
+];
+
+// A return added behind an if, which leaves what follows it in reach.
+control.changes = [
+  lines((g, all, at) => all.splice(at, 0, g.pick(["if true { return; }", "if x { return 1; }"]))),
 ];
 
 // Comments, and instructions that share a line, change where rustc finds things.
@@ -626,7 +702,7 @@ function relaid(g, list) {
   return changed;
 }
 
-export const FEATURE_SETS = { values, control, functions };
+export const FEATURE_SETS = { values, control, functions, traps };
 export const FEATURES = Object.keys(FEATURE_SETS);
 
 export function generate(random, features) {
@@ -635,6 +711,7 @@ export function generate(random, features) {
     return FEATURE_SETS[name];
   });
   const g = new Writer(random, chosen);
+  g.stray = g.chance(0.1);
   // Most are broken: by one small change, by a few, or by wrong values here and there.
   const size = g.random();
   if (size >= 0.9) g.slip = 0.03;

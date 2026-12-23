@@ -1,5 +1,5 @@
 import { checkNames } from "./check";
-import { checkConstants } from "./constants";
+import { checkConstants, checkReach } from "./constants";
 import { interpret } from "./interpret";
 import { checkBrackets, lex, Unsupported } from "./lexer";
 import { parse } from "./parser";
@@ -16,7 +16,11 @@ function judge(source: string, commands: CommandSignature[]): RunResult {
   const { errors, tooBig } = typecheck(program);
   checkConstants(program);
   let diagnostics = [...syntax, ...names, ...errors];
-  if (diagnostics.length === 0) diagnostics = tooBig;
+  if (diagnostics.length === 0) {
+    // rustc goes on to its lints, which see only what can be reached.
+    checkReach(program);
+    diagnostics = tooBig;
+  }
   if (diagnostics.length > 0) return { kind: "error", diagnostics };
 
   return { kind: "trace", ...interpret(program) };
