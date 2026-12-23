@@ -1426,5 +1426,55 @@
         "line": 7
       }
     ]
+  },
+  {
+    "name": "a second variable that was never set is reported after a moved one",
+    "source": "let steps;\nsteps;\ngive(steps);\nlet x;\nx",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      },
+      {
+        "code": "E0382",
+        "line": 3
+      },
+      {
+        "code": "E0381",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "moves of two variables are each reported",
+    "source": "let a = pick_up();\nlet b = pick_up();\ngive(a);\ngive(b);\ngive(a);\ngive(b);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      },
+      {
+        "code": "E0382",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "two values used again in one block",
+    "source": "fn keep(x: Crate) -> Crate {\n    x;\n    x;\n    if {\n        let a;\n        a\n    } {\n        x\n    } else {\n        x\n    }\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      },
+      {
+        "code": "E0381",
+        "line": 6
+      },
+      {
+        "code": "E0382",
+        "line": 10
+      }
+    ]
   }
 ]

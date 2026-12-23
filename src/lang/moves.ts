@@ -362,7 +362,7 @@ class Ownership {
   private readonly emptyReported = new Set<Local>();
   // The sets of moves already reported, and the places of the uses of moved values.
   private readonly movesReported = new Set<string>();
-  private readonly movedUses = new Set<string>();
+  private readonly movedUses = new Map<Local, Set<string>>();
 
   constructor(graph: Graph) {
     this.flow = new Flow(graph);
@@ -401,8 +401,10 @@ class Ownership {
 
   private empty(local: Local, at: At, span: Span, borrowed: boolean): void {
     // The same moves as before: no error, and no need to look for them again.
-    if (follows(this.flow, local, at, this.movedUses)) {
-      this.movedUses.add(place(at.block, at.index));
+    const uses = this.movedUses.get(local) ?? new Set<string>();
+    this.movedUses.set(local, uses);
+    if (follows(this.flow, local, at, uses)) {
+      uses.add(place(at.block, at.index));
       return;
     }
     const sites = movesBefore(this.flow, local, at);
@@ -420,7 +422,7 @@ class Ownership {
       });
       return;
     }
-    this.movedUses.add(place(at.block, at.index));
+    uses.add(place(at.block, at.index));
     if (this.reported(sites, span)) return;
     this.moved.push({
       code: "E0382",
