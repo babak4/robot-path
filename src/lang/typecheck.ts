@@ -39,10 +39,21 @@ const ERROR: Ty = { kind: "error" };
 
 const newInt = (): Ty => ({ kind: "int", settled: null });
 
+const settledAs = (ty: Ty): Ty | null =>
+  ty.kind === "int" || ty.kind === "open" ? ty.settled : null;
+
 function resolve(ty: Ty): Ty {
-  let at = ty;
-  while ((at.kind === "int" || at.kind === "open") && at.settled) at = at.settled;
-  return at;
+  let end = ty;
+  for (let next = settledAs(end); next; next = settledAs(end)) end = next;
+  // Points every link on the way straight at the end, or a long program would walk an
+  // ever longer chain.
+  let link = ty;
+  while (link !== end && (link.kind === "int" || link.kind === "open") && link.settled) {
+    const next: Ty = link.settled;
+    link.settled = end;
+    link = next;
+  }
+  return end;
 }
 
 const isNumber = (ty: Ty) => ["u32", "i32", "int"].includes(resolve(ty).kind);
@@ -77,6 +88,10 @@ function inWords(ty: Ty): string {
 type Wanted = { ty: Ty; lead: string } | null;
 
 const condition = (lead: string): Wanted => ({ ty: BOOL, lead });
+
+// Where rustc points when a block should give a value and gives none, and what to say
+// if the usual words will not do.
+type Empty = { span: Span; plain?: string };
 
 type Loop = { isLoop: boolean; broken: boolean; wanted: Wanted; reported: boolean };
 
@@ -125,8 +140,12 @@ class Checker {
     this.errors.push({ code, message, plain, span, related: [] });
   }
 
-  private mismatch(span: Span, wanted: NonNullable<Wanted>, actual: Ty): void {
-    const plain = `${wanted.lead} ${inWords(wanted.ty)}, but this is ${inWords(actual)}.`;
+  private mismatch(
+    span: Span,
+    wanted: NonNullable<Wanted>,
+    actual: Ty,
+    plain = `${wanted.lead} ${inWords(wanted.ty)}, but this is ${inWords(actual)}.`,
+  ): void {
     this.report("E0308", "mismatched types", plain, span);
   }
 
@@ -356,8 +375,7 @@ class Checker {
     };
   }
 
-  // emptySpan is where rustc points when a value is wanted and there is none.
-  private block(block: BlockExpr, wanted: Wanted, emptySpan = block.braces): Ty {
+  private block(block: BlockExpr, wanted: Wanted, empty: Empty = { span: block.braces }): Ty {
     const before = this.diverges;
     this.diverges = false;
     for (const statement of block.statements) this.statement(statement);
@@ -368,7 +386,7 @@ class Checker {
       if (wanted && !coerce(ty, wanted.ty)) ty = ERROR;
     } else if (this.diverges) ty = NEVER;
     else if (wanted && !coerce(UNIT, wanted.ty)) {
-      this.mismatch(emptySpan, wanted, UNIT);
+      this.mismatch(empty.span, wanted, UNIT, empty.plain);
       ty = ERROR;
     }
     this.diverges ||= before;
@@ -539,13 +557,12 @@ class Checker {
       this.variables.set(variable, this.fromRust(annotation.type, annotation.span));
     }
     const lead = `${name} says it gives back`;
-    const errors = this.errors.length;
-    this.block(body, { ty, lead }, result?.span);
-    // With no last value at all, say what to do about it.
-    const missing = this.errors.at(-1);
-    if (this.errors.length > errors && missing && missing.span === result?.span) {
-      missing.plain = `${lead} ${inWords(ty)}, but its last line gives nothing. Write the value on the last line, with no semicolon.`;
-    }
+    // With no last value at all, rustc points at the result type, and we say what to do.
+    const empty = result && {
+      span: result.span,
+      plain: `${lead} ${inWords(ty)}, but its last line gives nothing. Write the value on the last line, with no semicolon.`,
+    };
+    this.block(body, { ty, lead }, empty ?? undefined);
   }
 
   // Settles what is left open, and writes the types into the tree.

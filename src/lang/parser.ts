@@ -331,13 +331,19 @@ class Parser {
         type: null,
       });
     }
-    const condition = this.expression(true);
+    const condition = this.condition(first);
     const body = this.block();
     return this.node({ kind: "while", condition, body, span: this.spanFrom(first), type: null });
   }
 
+  // The test of an if or a while, or what a for goes over. These nest like brackets do,
+  // and here "name {" opens a body.
+  private condition(keyword: Span): Expr {
+    return this.nested(keyword, () => this.expression(true));
+  }
+
   private ifFrom(first: Span): IfExpr {
-    const condition = this.expression(true);
+    const condition = this.condition(first);
     const then = this.block();
     let otherwise: IfExpr["otherwise"] = null;
     if (this.take("else")) {
@@ -354,11 +360,12 @@ class Parser {
   private forFrom(first: Span): ForExpr {
     const variable = this.variable(this.name(), false);
     this.expect("in");
-    const start = this.expression(true);
+    const start = this.condition(first);
     const range = this.take("..") ?? this.take("..=");
     // Here rustc reads no end, and takes the "{" for the body.
     if (range && this.is("{")) this.refuse(range, "a range with no end");
-    const end = range ? this.expression(true) : null;
+    // rustc reads the end only down to "||": an "=" after it is not part of the range.
+    const end = range ? this.nested(first, () => this.binary(1, true)) : null;
     const header = this.spanFrom(first);
     const body = this.block();
     return this.node({

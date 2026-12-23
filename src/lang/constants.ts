@@ -121,10 +121,13 @@ class Constants {
       case "if":
         return this.if(expr);
       case "while": {
-        // "while false" leaves everything as it was.
-        const entry = this.branch(() => this.follow(expr.condition)).value;
-        this.loop(expr, expr.body, false, () => this.follow(expr.condition));
-        if (entry !== false) this.forget([...assigned(expr)]);
+        // The test is followed once, with the values from before the loop: a later go
+        // knows less, so it would find nothing new. Following it again would double
+        // the work at each while inside a test.
+        const test = this.branch(() => this.follow(expr.condition));
+        this.loop(expr, expr.body, false, () => this.keep(test));
+        // It runs at least once, and "while false" changes nothing else.
+        if (this.keep(test) !== false) this.forget([...assigned(expr)]);
         return undefined;
       }
       case "loop": {

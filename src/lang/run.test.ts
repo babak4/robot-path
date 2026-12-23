@@ -516,6 +516,14 @@ describe("what a variable or a value gets wrong", () => {
   ])("explains %s", (source, plain) => {
     expect(first(source)?.plain).toBe(plain);
   });
+
+  it("says what to do about a missing last value only where that is what is wrong", () => {
+    const plains = diagnostics("fn f() -> u32 {\n  let done: bool = 1;\n}").map((d) => d.plain);
+    expect(plains).toEqual([
+      "done is declared as true or false, but this is a whole number.",
+      "f says it gives back a u32, but its last line gives nothing. Write the value on the last line, with no semicolon.",
+    ]);
+  });
 });
 
 describe("what M2 does not cover yet", () => {
@@ -547,6 +555,10 @@ describe("what M2 does not cover yet", () => {
     "let c = 1\n* 2 }",
     "{ let c = 1\n* 2 }",
     "for i in 6..={}",
+    // For rustc the range ends before "=", and what follows is a syntax error.
+    "let mut x = 1;\nfor i in 0..x = 3 {}",
+    "let mut x = 1;\nfor i in 0..x += 3 {}",
+    "let mut x = 1;\nfor i in x = 0..3 {}",
     "for i in 0..4294967296 { walk(i); }",
     "for i in {4}..f(1) {}",
     "loop { while break {} }",
@@ -601,11 +613,72 @@ describe("very deep code", () => {
     ["assignments", "let mut a = ();\n" + "a = ".repeat(5000) + "();"],
     ["returns", "return ".repeat(5000) + ";"],
     ["borrows", "let a: " + "&".repeat(5000) + "u32;"],
+    ["borrows apart", "let a: " + "& ".repeat(100000) + "u32;"],
+    // The test of an if or a while, and the ends of a range, also nest.
+    ["ifs", "if ".repeat(1000)],
+    ["whiles", "while ".repeat(100000)],
+    ["fors", "for a in ".repeat(100000)],
+    ["range ends", "for a in 0..".repeat(100000)],
+    ["ifs in sums", "let x = " + "1 + if ".repeat(5000)],
+    ["ifs after signs", "if -".repeat(100000)],
+    ["ifs after comparisons", "if 1 == ".repeat(100000)],
+    ["ifs in returns", "return if ".repeat(100000)],
+    ["ifs in let values", "let x = if ".repeat(100000)],
+    ["ifs in assignments", "a = if ".repeat(100000)],
+    ["whiles in brackets", "while (".repeat(100000) + ")".repeat(100000)],
+    ["ifs in calls", "walk(if ".repeat(100000) + ")".repeat(100000)],
+    ["ifs in blocks", "if { ".repeat(100000) + "}".repeat(100000)],
+    ["calls", "walk(".repeat(100000) + ")".repeat(100000)],
+    ["loop bodies", "loop { ".repeat(100000) + "}".repeat(100000)],
+    ["while bodies", "while true { ".repeat(100000) + "}".repeat(100000)],
   ])("gives unsupported for %s, and does not crash", (_, source) => {
     expect(run(source, commands).kind).toBe("unsupported");
   });
 
   it("copes with a long program that is not deep", () => {
     expect(trace("let a = 1;\nif a > 0 {}\n".repeat(5000)).stopped).toBe("tickLimit");
+  });
+});
+
+describe("how long checking takes", () => {
+  const nest = (levels: number, start: string, wrap: (inner: string) => string): string =>
+    Array.from({ length: levels }).reduce<string>(wrap, start);
+  const milliseconds = (source: string) => {
+    const before = performance.now();
+    run(source, commands);
+    return performance.now() - before;
+  };
+
+  it.each([
+    [
+      "whiles in the tests of whiles",
+      `while ${nest(22, "true", (test) => `{ while ${test} { break; } true }`)} { break; }`,
+    ],
+    [
+      "loops in the tests of ifs",
+      `if ${nest(22, "true", (test) => `{ loop { if ${test} { break; } } true }`)} {}`,
+    ],
+    [
+      "fors in the ends of ranges",
+      `for i in 0..${nest(22, "1", (end) => `({ for i in 0..${end} {} 1 })`)} {}`,
+    ],
+    ["whiles in whiles", nest(40, "", (body) => `while true { ${body} break; }`)],
+    ["loops in loops", nest(40, "", (body) => `loop { ${body} break; }`)],
+    ["fors in fors", nest(40, "", (body) => `for i in 0..1 { ${body} }`)],
+  ])("does not double with each level of %s", (_, source) => {
+    expect(run(source, commands).kind).toBe("trace");
+    expect(milliseconds(source)).toBeLessThan(500);
+  });
+
+  // Each of these once took time that grew with the square of the length.
+  const lines = (count: number, line: (index: number) => string) =>
+    Array.from({ length: count }, (_, index) => line(index)).join("\n");
+
+  it.each([
+    ["sums of one variable", "let a = 1;\n" + lines(20000, () => "let b = a + 1;")],
+    ["a chain of variables", "let a0 = 1;\n" + lines(20000, (i) => `let a${i + 1} = a${i} + 1;`)],
+    ["changes to one variable", "let mut a = 1;\n" + lines(20000, () => "a = a + 1;")],
+  ])("copes with a long run of %s", (_, source) => {
+    expect(milliseconds(source)).toBeLessThan(2000);
   });
 });
