@@ -74,6 +74,20 @@ function lend(g) {
   return `let ${mutWord(mutable)}${name}${annotation} = ${value};`;
 }
 
+// The lines in a loop of one of the kinds that the player may write. rustc numbers and walks
+// each kind in its own way.
+function looped(g, depth, inside) {
+  const test = () => condition(g, depth);
+  return g.pick([
+    () => [`for i in 0..2 ${braces(inside)}`],
+    () => [`for i in 0..2 ${braces(inside)}`],
+    () => [`while ${test()} ${braces(inside)}`],
+    () => ["let mut n = 0;", `while n < 2 ${braces([...inside, "n += 1;"])}`],
+    () => [`loop ${braces([...inside, "break;"])}`],
+    () => [`loop ${braces([...inside, `if ${test()} { break; }`])}`],
+  ])();
+}
+
 // A variable that gets its reference later, in one branch or another, or in a loop.
 function lendLater(g, depth) {
   const type = g.pick(["&Crate", "&mut Crate", "&u32"]);
@@ -90,8 +104,17 @@ function lendLater(g, depth) {
       `if ${test()} ${braces([`${name} = ${value};`])} else ${braces([`${name} = ${other};`])}`,
     ],
     () => [`if ${test()} ${braces([`${name} = ${value};`])} else ${braces([g.jump(depth)])}`],
-    () => [`loop ${braces([`${name} = ${value};`, "break;"])}`],
+    () => looped(g, depth, [`${name} = ${value};`]),
+    () => [`${name} = ${value};`, ...looped(g, depth, [`${name} = ${other};`])],
+    () => looped(g, depth, [`${name} = if ${test()} { ${value} } else { ${name} };`]),
   ];
+  // To a value made anew each time round.
+  if (type !== "&u32") {
+    const local = g.pick(NAMES.filter((candidate) => candidate !== name));
+    const lent = isMutRef(type) ? `&mut ${local}` : `&${local}`;
+    const made = `let ${g.chance(0.8) ? "mut " : ""}${local} = pick_up();`;
+    shapes.push(() => looped(g, depth, [made, `${name} = ${lent};`]));
+  }
   const after = g.pick(shapes)();
   const mutable = g.chance(0.3);
   g.declare(name, type, { mutable });
@@ -278,6 +301,46 @@ function ending(g, result) {
   return lines;
 }
 
+// The end of a body which lends a variable of its own inside a loop, to a reference that
+// the function then gives back.
+function pickedUp(g, depth, type) {
+  const wanted = pointee(type);
+  const [local, holder] = NAMES.filter((name) => name !== "p" && name !== "q");
+  const mutable = g.chance(0.85);
+  const made = wanted === "Crate" ? "pick_up()" : "1";
+  const start = `let ${mutWord(mutable)}${local}: ${wanted} = ${made};`;
+  const lent = isMutRef(type) ? `&mut ${local}` : `&${local}`;
+  // Mostly mut with a value, and at times not mut or with none.
+  const declared = g.pick([
+    `let mut ${holder} = p;`,
+    `let mut ${holder} = p;`,
+    `let mut ${holder} = p;`,
+    `let ${holder} = p;`,
+    `let ${holder}: ${type};`,
+  ]);
+  g.declare(local, wanted, { mutable });
+  g.declare(holder, type, { mutable: declared.startsWith("let mut") });
+  const leave = (value) => `if ${condition(g, depth)} ${braces([`return ${value};`])}`;
+  const touched =
+    wanted === "Crate" && isMutRef(type) ? `repair(&mut ${local});` : `let w = &${local};`;
+  const inside = [`${holder} = ${lent};`];
+  if (g.chance(0.2)) inside.unshift(touched);
+  if (g.chance(0.15)) inside.unshift(leave(g.pick([holder, "p"])));
+  if (g.chance(0.1)) inside.unshift(`if ${condition(g, depth)} { continue; }`);
+  if (g.chance(0.2)) inside.push(leave(holder));
+  if (g.chance(0.2)) inside.push(...g.statements(1, 2));
+  let body = inside;
+  // Or a reference of the loop's own, given back from inside it.
+  if (g.chance(0.2)) body = [`let s = ${lent};`, leave("s")];
+  const lines = [start, declared];
+  if (g.chance(0.15)) lines.push(touched);
+  lines.push(...looped(g, depth, body));
+  if (g.chance(0.15)) lines.push(`if ${condition(g, depth)} { ${touched} }`);
+  if (g.chance(0.15)) lines.push(leave(holder));
+  lines.push(g.pick([holder, holder, holder, "p"]));
+  return lines;
+}
+
 // A function with a random body, which takes one reference and gives one back.
 function finder(g, name, type) {
   g.variables = [];
@@ -289,7 +352,9 @@ function finder(g, name, type) {
     params.push({ name: "q", type: other });
   }
   g.result = type;
-  const body = braces([...g.statements(1, 4), ...ending(g, type)]);
+  const body = g.chance(0.4)
+    ? braces([...g.statements(0, 2), ...pickedUp(g, 2, type)])
+    : braces([...g.statements(1, 4), ...ending(g, type)]);
   g.result = "()";
   g.functions.push({ name, params: params.map((param) => param.type), result: type });
   const list = params.map((p) => `${p.name}: ${p.type}`).join(", ");
@@ -318,7 +383,7 @@ export const borrows = {
       if (g.chance(0.2)) items.push(text);
       else g.fixed.push(text);
     }
-    if (g.chance(0.25)) items.push(finder(g, "find", g.pick(["&Crate", "&mut Crate", "&u32"])));
+    if (g.chance(0.3)) items.push(finder(g, "find", g.pick(["&Crate", "&mut Crate", "&u32"])));
     if (g.chance(0.1)) items.push(finder(g, "seek", g.pick(["&Crate", "&mut Crate", "&u32"])));
     if (g.chance(0.02)) items.push(lost(g));
     return items;
