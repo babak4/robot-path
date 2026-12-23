@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { compile, errorsOf, findRustc, inParallel, load } from "../verify-rust/rustc.mjs";
 import { FEATURES, generate, seeded, tokens } from "./generate.mjs";
+import { startInterpreter } from "./interpreter.mjs";
 
 const lang = await load("src/lang/index.ts");
 const { commands } = await load("lang-corpus/commands.ts");
@@ -49,19 +50,24 @@ const printed = (events) =>
     .map(({ command, args }) => [command, ...args.filter((arg) => typeof arg !== "object")])
     .map((words) => words.join(" "));
 
+const HANGS = "the interpreter does not return";
+
 // Compares the errors of one program. Gives unsupported, or a disagreement (kind, ours,
 // theirs), or what the program has to print when it is run (expected).
 async function judge(rustc, dir, source) {
-  let result;
-  try {
-    result = lang.run(source, commands);
-  } catch (error) {
-    return { source, kind: "the interpreter crashes", ours: [error.stack], theirs: [] };
-  }
+  const { result, crash, hung } = await interpreter.run(source);
+  if (hung) return { source, kind: HANGS, ours: [], theirs: [] };
+  if (crash) return { source, kind: "the interpreter crashes", ours: [crash], theirs: [] };
   if (result.kind === "unsupported") return { source, unsupported: result.what };
 
   const { program, lineOffset } = lang.wrapForRustc(source, commands);
-  const theirs = show(errorsOf(await compile(rustc, dir, program, "obj"), lineOffset));
+  let theirs;
+  try {
+    theirs = show(errorsOf(await compile(rustc, dir, program, "obj"), lineOffset));
+  } catch (error) {
+    const kind = "rustc gives no answer that we can read";
+    return { source, kind, ours: [], theirs: [error.message] };
+  }
   const found = result.kind === "error" ? result.diagnostics : [];
   const ours = show(found.map(({ code, span, message }) => ({ code, line: span.line, message })));
   if (ours.join("\n") !== theirs.join("\n")) {
@@ -224,7 +230,7 @@ const indented = (lines) => (lines.length === 0 ? ["nothing"] : lines).map((line
 
 function report({ source, kind, ours, theirs }, original) {
   return [
-    `\n--- shrunk program: ${kind} ---`,
+    `\n--- ${source === original ? "program" : "shrunk program"}: ${kind} ---`,
     source,
     "--- rustc ---",
     ...indented(theirs),
@@ -275,7 +281,9 @@ async function fuzz(rustc, dir, { seed, count }) {
   const [first] = wrong.toSorted((a, b) => a.source.length - b.source.length);
   const number = sources.indexOf(first.source);
   console.error(`\nDisagree: ${wrong.length}. Seed ${seed}, program ${number}: ${first.kind}.`);
-  console.error(report(await shrink(rustc, dir, first), first.source));
+  // Each try at shrinking a program that hangs would last the whole time limit.
+  const shrunk = first.kind === HANGS ? first : await shrink(rustc, dir, first);
+  console.error(report(shrunk, first.source));
   return false;
 }
 
@@ -285,6 +293,7 @@ if (rustc.problem) {
   console.error(rustc.problem);
   process.exit(1);
 }
+const interpreter = startInterpreter();
 const dir = mkdtempSync(join(tmpdir(), "fuzz-rust-"));
 const remove = () => rmSync(dir, { recursive: true, force: true });
 // Stopping the fuzzer by hand would skip the finally below.
@@ -298,4 +307,5 @@ try {
   if (!(await fuzz(rustc, dir, chosen))) process.exitCode = 1;
 } finally {
   remove();
+  await interpreter.stop();
 }
