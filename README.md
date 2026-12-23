@@ -4,7 +4,7 @@ A browser game that teaches Rust to Python programmers. You write Rust to guide 
 
 ![A robot and a drone on angled tiles, with Rust code and an error message beside them](docs/design/style-c.png)
 
-**Status:** milestones M0 (project setup) and M1 (one playable step) are built. Step 1.1 can be played from start to finish.
+**Status:** milestones M0 (project setup) and M1 (one playable step) are built. Step 1.1 can be played from start to finish. M2 (the ownership checker) is under way: the checker is built, and its two steps are next. [Where we stopped](docs/superpowers/plans/2026-12-23-m2-ownership-checker.md#where-we-stopped-23-december-2026).
 
 ## Commands
 

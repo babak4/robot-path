@@ -10,6 +10,63 @@
 
 **Spec:** `docs/PRD.md`, `docs/IMPLEMENTATION_PLAN.md` (sections 2 to 4 and M2).
 
+## Where we stopped (23 December 2026)
+
+Tasks 1 to 4 are built and reviewed on the branch `m2-ownership`, at `d07b603`. **Task 5 is next and has not been started.** The owner asked to stop here. Nothing on this branch has been pushed, and there is no pull request.
+
+Checked at `d07b603`: `npm run check`, `npm run test:e2e` (33 tests), `npm run verify:rust` (658 corpus programs) and `npm run fuzz:rust -- --seed 1 --count 1000` all pass.
+
+### To carry on
+
+1. Check out `m2-ownership`. Run `npm run check` and `npm run verify:rust` to see that they still pass.
+2. Do Task 5 below: step 4.3 in the game, a test version of 5.4, "In plain words: " on the screen, browser tests, M2's boxes and the README's status.
+3. Review Task 5, then review the whole branch against `main` once. Look at the "Small things put off" list in that review.
+4. Stop for the owner's review. Push and open a pull request only when the owner asks. GitHub Actions has not run on this branch yet, and the fuzz step in it is new.
+5. Do not start M3 before M2 is merged. M3 to M8 are in `docs/IMPLEMENTATION_PLAN.md`.
+
+On the machine where this was built, `.superpowers/sdd/2026-12-23-m2-ownership-checker/` (not in git) holds the ledger `progress.md`, a report for each task and the reviewers' test programs. They help but are not needed.
+
+### For whoever does Task 5
+
+- The path of a program: `parser.ts`, `check.ts` and `typecheck.ts`, `cfg.ts` (the graph), `moves.ts`, `borrows.ts` with `borrow-errors.ts` and `given-back.ts`, `constants.ts`, then `interpret.ts`. `run.ts` puts them in order.
+- A trace event has `command` (null for a tick that is not a command), `args` and `result`. Crates are numbered items.
+- A command's `givenTo` gives the PRD's words, "you gave crate_a to the drone".
+- A call's line is visited before and after its function's lines, so line numbers can go backwards during playback.
+- `plain` texts already read on after "In plain words: ". The label is not on the screen yet.
+- A run that hits the tick limit while Ferro is on the beacon counts as reached. Look at this again now that loops exist.
+
+### Questions for the owner
+
+1. **Returned references (E0515).** The game judges a function that gives back a reference to its own variable in one place. Most functions that do so in several places are `unsupported`, such as `if c { return r; } r` and `if c { return &x; } &x`. So is `if c { return p; } return view(&mut x);`. rustc chooses its line and words from its own block numbers, and copying that by experiment gave wrong answers three times. The exact list is at the top of `src/lang/given-back.ts`. rustc rejects all of these programs, so no working code is refused by this list. Is that enough for level 5?
+2. **A value given away on two paths, then used again (E0382).** `for i in 0..3 { if i == 0 { give(a); } else { give(a); } }` is `unsupported`, because rustc's order of reports is not copied. Should it be judged?
+
+### Decisions taken along the way
+
+- Overflow and division by zero are `unsupported`. Level 1 content must add `arithmetic_overflow` and `unconditional_panic` before it teaches them.
+- A program with an assignment, `break` or `continue` that can never run is `unsupported`, even where rustc accepts it, such as `return; n = 1;`. This one can refuse working code.
+- Dereference, methods, strings and a reference to a reference wait for later milestones. So does `mut` on a parameter, which a learner might well write.
+- `s = if c { &mut b } else { s };` in a loop is `unsupported`, though rustc can accept it.
+- 5.4 is a draft outside the game, because the milestone asks for "a test version".
+- About 15% of the default random programs are `unsupported`, by design of the generator. The feature `givenBack` is separate, and about half of its programs are.
+
+### Small things put off
+
+- **A wrong line:** in `let count;count={if 0{let b:i32=count` + new line + `}else{}}` we put the second E0308 on line 1 and rustc puts it on line 2. It needs a missing `;` as well. It is in the type checker, and is the only known disagreement with rustc. Fix it before M2 is merged, or refuse it. The fuzzer shows it with `npm run fuzz:rust -- --seed 507 --count 5000`.
+- `constants.ts` refuses some valid programs that assign inside a `while` condition.
+- Programs of thousands of lines with many `mut` variables and `break`s can take seconds.
+- The advice for `n = continue;` says that a jump "always comes before it", which is slightly off.
+- The advice "Give back the value itself." does not say that the result type must change too.
+- `class Variable` in `reaching.ts` has the same name as a type in `ast.ts`.
+- `typecheck.ts` is long. Split it when it next grows.
+
+### Kept for later milestones
+
+- M4 changes step 1.1 to blocks, and M5 adds its replay puzzle.
+- M5: the underside of the island only fits maps near 8 by 7 tiles.
+- The Next line highlight can be one tick behind at the end of a line.
+- On an 800 pixel wide screen the success badge may be off screen.
+- npm reported 6 vulnerabilities in the tools we depend on (4 moderate, 2 high). Nobody has looked into them.
+
 ## Global Constraints
 
 - Never invent a Rust error, and never accept what rustc rejects. If the interpreter cannot judge some code with confidence, return `unsupported`.
@@ -98,9 +155,9 @@ export type TraceEvent = {
 - `wrapForRustc` also writes `struct Crate;` style stand-ins for each command type and gives non-unit commands a body that compiles. Stand-ins cause no warnings.
 - `lang-corpus/commands.ts` exports the one `commands` list used by the corpus test, the verifier and the fuzzer: `walk(tiles: u32)`, `turn_left()`, `turn_right()`, `pick_up() -> Crate`, `scan(item: &Crate)`, `repair(item: &mut Crate)`, `give(item: Crate)`, with `givenTo: "the drone"` on `give`.
 
-- [ ] **Step 1:** Write `lang-corpus/values.json` and settle each `expect` with rustc first. At least 25 accepted programs and at least 10 each for E0425 on variables, E0308 and E0061 on the player's own functions, plus missing `;` after `let`, `=` and `return`, and programs that mix stages.
-- [ ] **Step 2:** Make `verify.mjs` also compare our `message` with rustc's, since `Diagnostic.message` claims to be rustc's own words. Fix any that differ. Compile in parallel, so that a corpus of 500 programs takes under a minute.
-- [ ] **Step 3:** Write failing unit tests, including these:
+- [x] **Step 1:** Write `lang-corpus/values.json` and settle each `expect` with rustc first. At least 25 accepted programs and at least 10 each for E0425 on variables, E0308 and E0061 on the player's own functions, plus missing `;` after `let`, `=` and `return`, and programs that mix stages.
+- [x] **Step 2:** Make `verify.mjs` also compare our `message` with rustc's, since `Diagnostic.message` claims to be rustc's own words. Fix any that differ. Compile in parallel, so that a corpus of 500 programs takes under a minute.
+- [x] **Step 3:** Write failing unit tests, including these:
 
 ```ts
 run("let distance = 2;\nwalk(distance);", commands);        // events: null on line 1, walk [2] on line 2
@@ -114,7 +171,7 @@ run("(".repeat(1000), commands);                            // unsupported, no c
 run("{".repeat(5000) + "}".repeat(5000), commands);         // unsupported, no crash
 ```
 
-- [ ] **Step 4:** Implement until `npm run check`, `npm run verify:rust` and `npm run test:e2e` pass. Commit in small pieces.
+- [x] **Step 4:** Implement until `npm run check`, `npm run verify:rust` and `npm run test:e2e` pass. Commit in small pieces.
 
 ### Task 2: A fuzzer that compares us with rustc
 
@@ -122,12 +179,12 @@ run("{".repeat(5000) + "}".repeat(5000), commands);         // unsupported, no c
 
 **Interfaces, produces:** `npm run fuzz:rust -- --seed 1 --count 1000`. The same seed gives the same programs. `generate(random, features): string` takes a feature list so later tasks can add ownership programs.
 
-- [ ] **Step 1:** Write the generator. It mostly makes programs that are well formed and nearly right, then breaks some with one small change (a wrong name, type or count, a dropped `;` or `mut`, a swapped or repeated line). Purely random text finds little.
-- [ ] **Step 2:** For each program compare the full list of code, line and message. A disagreement is: different errors, a different order, or a trace where rustc rejects. `unsupported` is not a disagreement, but is counted, with the most common reasons listed.
-- [ ] **Step 3:** On a disagreement, shrink the program by removing lines and parts while it still disagrees, print it with both lists and the seed, and exit 1.
-- [ ] **Step 4:** Prove it works: plant a fault in the interpreter, see the fuzzer find and shrink it, then remove the fault. Put the output in the report.
-- [ ] **Step 5:** Run at least 5,000 programs over several seeds. Fix every fault found in the interpreter, and add each shrunk program to the corpus. Aim for under 15% `unsupported`.
-- [ ] **Step 6:** CI runs a fixed seed with 500 programs in the `verify-rust` job. Commit.
+- [x] **Step 1:** Write the generator. It mostly makes programs that are well formed and nearly right, then breaks some with one small change (a wrong name, type or count, a dropped `;` or `mut`, a swapped or repeated line). Purely random text finds little.
+- [x] **Step 2:** For each program compare the full list of code, line and message. A disagreement is: different errors, a different order, or a trace where rustc rejects. `unsupported` is not a disagreement, but is counted, with the most common reasons listed.
+- [x] **Step 3:** On a disagreement, shrink the program by removing lines and parts while it still disagrees, print it with both lists and the seed, and exit 1.
+- [x] **Step 4:** Prove it works: plant a fault in the interpreter, see the fuzzer find and shrink it, then remove the fault. Put the output in the report.
+- [x] **Step 5:** Run at least 5,000 programs over several seeds. Fix every fault found in the interpreter, and add each shrunk program to the corpus. Aim for under 15% `unsupported`.
+- [x] **Step 6:** CI runs a fixed seed with 500 programs in the `verify-rust` job. Commit.
 
 ### Task 3: Control-flow graph and moves
 
@@ -153,9 +210,9 @@ Adds command types as values, `let x;`, assigning without `mut`, and `&name` / `
 
 - The PRD shows `In plain words: you gave ...`. So every `plain` text is now written to follow a colon: `line 1 needs a semicolon ...`, `there is no function called ...`. Task 5 adds the label on screen.
 
-- [ ] **Step 1:** Write `moves.json`, settled by rustc: at least 20 for E0382 (straight line, one branch, both branches, `while`, `loop` with `break`, `for`, own functions, returned ownership, shadowing, reassigned after a move), at least 10 each for E0381, E0384 and E0596, and as many near misses that rustc accepts.
-- [ ] **Step 2:** Write unit tests for every row above and for the PRD's example: `let crate_a = pick_up();\ngive(crate_a);\nscan(&crate_a);` gives E0382 on line 3, `borrow of moved value: \`crate_a\``.
-- [ ] **Step 3:** Implement. Extend the generator with these features, run at least 5,000 programs, fix what it finds and add the shrunk programs to the corpus. Commit in small pieces.
+- [x] **Step 1:** Write `moves.json`, settled by rustc: at least 20 for E0382 (straight line, one branch, both branches, `while`, `loop` with `break`, `for`, own functions, returned ownership, shadowing, reassigned after a move), at least 10 each for E0381, E0384 and E0596, and as many near misses that rustc accepts.
+- [x] **Step 2:** Write unit tests for every row above and for the PRD's example: `let crate_a = pick_up();\ngive(crate_a);\nscan(&crate_a);` gives E0382 on line 3, `borrow of moved value: \`crate_a\``.
+- [x] **Step 3:** Implement. Extend the generator with these features, run at least 5,000 programs, fix what it finds and add the shrunk programs to the corpus. Commit in small pieces.
 
 ### Task 4: Borrow endings and clashes
 
@@ -185,9 +242,9 @@ Adds references held in variables, reborrows, functions that take and return ref
 
 If a returned reference would need rustc's lifetime errors (null code, "lifetime may not live long enough"), return `unsupported`.
 
-- [ ] **Step 1:** Write `borrows.json`, settled by rustc: at least 15 each for E0499, E0502 and E0505, at least 10 each for E0506, E0597 and E0515, at least 5 for E0106, and at least 40 near misses that rustc accepts. Cover borrows that end early, branches, loops that carry a borrow round, reborrows, and references passed through the player's own functions.
-- [ ] **Step 2:** Write unit tests for messages, spans, `related` and plain words.
-- [ ] **Step 3:** Implement. Extend the generator, weighted towards two or three references to the same few variables across branches and loops. Run at least 20,000 programs over several seeds, fix what it finds and add the shrunk programs to the corpus. Report the `unsupported` rate and its main reasons. Commit in small pieces.
+- [x] **Step 1:** Write `borrows.json`, settled by rustc: at least 15 each for E0499, E0502 and E0505, at least 10 each for E0506, E0597 and E0515, at least 5 for E0106, and at least 40 near misses that rustc accepts. Cover borrows that end early, branches, loops that carry a borrow round, reborrows, and references passed through the player's own functions.
+- [x] **Step 2:** Write unit tests for messages, spans, `related` and plain words.
+- [x] **Step 3:** Implement. Extend the generator, weighted towards two or three references to the same few variables across branches and loops. Run at least 20,000 programs over several seeds, fix what it finds and add the shrunk programs to the corpus. Report the `unsupported` rate and its main reasons. Commit in small pieces.
 
 ### Task 5: Step 4.3, and a test version of 5.4
 

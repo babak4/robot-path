@@ -205,11 +205,13 @@ Build step 1.1 from end to end, in plain form, to prove the pipeline.
 
 This is the main technical risk. Build it before writing more content.
 
-- [ ] `let`, `mut`, functions, `if`, loops and basic types
-- [ ] Control-flow graph and the move pass
-- [ ] Borrow endings and clash checks
+**Status, 23 December 2026:** paused with four of its five parts built, on the branch `m2-ownership`. The two steps are next. Start from "Where we stopped" in [the M2 plan](superpowers/plans/2026-12-23-m2-ownership-checker.md).
+
+- [x] `let`, `mut`, functions, `if`, loops and basic types
+- [x] Control-flow graph and the move pass
+- [x] Borrow endings and clash checks
 - [ ] `tools/verify-rust`, running in GitHub Actions
-- [ ] First `lang-corpus/` programs for E0382, E0499, E0502 and E0505
+- [x] First `lang-corpus/` programs for E0382, E0499, E0502 and E0505
 - [ ] Step 4.3 playable, showing the exact error in the PRD
 - [ ] A test version of step 5.4
 
