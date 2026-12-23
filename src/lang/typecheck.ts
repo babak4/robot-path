@@ -20,69 +20,25 @@ import type {
   Variable,
 } from "./ast";
 import { count, wants } from "./commands";
-import { digits, Unsupported } from "./lexer";
+import {
+  BOOL,
+  coerce,
+  ERROR,
+  I32,
+  inWords,
+  isNumber,
+  NEVER,
+  newInt,
+  resolve,
+  U32,
+  unify,
+  UNIT,
+  written,
+  type Ty,
+} from "./infer";
+import { Unsupported } from "./lexer";
+import { numbersTooBig, type Literal } from "./literals";
 import type { CommandSignature, Diagnostic, RustType, Span } from "./types";
-
-// An int is a whole number whose type is not settled yet. Uses of it settle it, and
-// one that nothing settles is an i32.
-// An open one is not even known to be a number. Anything settles it.
-type IntVar = { kind: "int"; settled: Ty | null };
-type Open = { kind: "open"; settled: Ty | null };
-type Ty = { kind: "u32" | "i32" | "bool" | "unit" | "never" | "error" } | IntVar | Open;
-
-const U32: Ty = { kind: "u32" };
-const I32: Ty = { kind: "i32" };
-const BOOL: Ty = { kind: "bool" };
-const UNIT: Ty = { kind: "unit" };
-const NEVER: Ty = { kind: "never" };
-const ERROR: Ty = { kind: "error" };
-
-const newInt = (): Ty => ({ kind: "int", settled: null });
-
-const settledAs = (ty: Ty): Ty | null =>
-  ty.kind === "int" || ty.kind === "open" ? ty.settled : null;
-
-function resolve(ty: Ty): Ty {
-  let end = ty;
-  for (let next = settledAs(end); next; next = settledAs(end)) end = next;
-  // Points every link on the way straight at the end, or a long program would walk an
-  // ever longer chain.
-  let link = ty;
-  while (link !== end && (link.kind === "int" || link.kind === "open") && link.settled) {
-    const next: Ty = link.settled;
-    link.settled = end;
-    link = next;
-  }
-  return end;
-}
-
-const isNumber = (ty: Ty) => ["u32", "i32", "int"].includes(resolve(ty).kind);
-
-// Makes two types the same, if they can be. An error goes with anything.
-function unify(first: Ty, second: Ty): boolean {
-  const a = resolve(first);
-  const b = resolve(second);
-  if (a === b || a.kind === "error" || b.kind === "error") return true;
-  if (a.kind === "open") a.settled = b;
-  else if (b.kind === "open") b.settled = a;
-  else if (a.kind === "int" && isNumber(b)) a.settled = b;
-  else if (b.kind === "int" && isNumber(a)) b.settled = a;
-  else return a.kind === b.kind;
-  return true;
-}
-
-// Whether a value may be used where another type is wanted.
-const coerce = (actual: Ty, wanted: Ty) =>
-  resolve(actual).kind === "never" || unify(actual, wanted);
-
-function inWords(ty: Ty): string {
-  const { kind } = resolve(ty);
-  if (kind === "u32") return "a u32";
-  if (kind === "i32") return "an i32";
-  if (kind === "bool") return "true or false";
-  if (kind === "int") return "a whole number";
-  return "nothing";
-}
 
 // What a place wants. lead starts a sentence that the type ends.
 type Wanted = { ty: Ty; lead: string } | null;
@@ -94,16 +50,6 @@ const condition = (lead: string): Wanted => ({ ty: BOOL, lead });
 type Empty = { span: Span; plain?: string };
 
 type Loop = { isLoop: boolean; broken: boolean; wanted: Wanted; reported: boolean };
-
-type Literal = {
-  expr: NumberExpr;
-  ty: Ty;
-  negated: boolean;
-  givenTo: string | null;
-  excludedEnd: boolean; // written after ".."
-};
-
-const MAXIMUM = { u32: 4294967295n, i32: 2147483647n };
 
 // What an error in an argument or a result needs to know about a function.
 type Called = { signature: CommandSignature; params: Ty[]; result: Ty };
@@ -570,36 +516,8 @@ class Checker {
     for (const { span, ty } of this.negations) {
       if (resolve(ty).kind === "u32") throw new Unsupported(span, "a negative number");
     }
-    const written = (ty: Ty): RustType | null => {
-      const settled = resolve(ty);
-      if (settled.kind === "int") settled.settled = I32;
-      const { kind } = resolve(ty);
-      return kind === "u32" || kind === "i32" || kind === "bool" || kind === "unit"
-        ? { kind }
-        : null;
-    };
     for (const [variable, ty] of this.variables) variable.type = written(ty);
     for (const [expr, ty] of this.expressions) expr.type = written(ty);
-  }
-
-  // rustc looks for numbers that are too big only once everything else is right.
-  numbersTooBig(): Diagnostic[] {
-    const tooBig = this.literals.flatMap(({ expr, ty, negated, givenTo, excludedEnd }) => {
-      const type = resolve(ty).kind === "u32" ? "u32" : "i32";
-      const max = MAXIMUM[type] + (negated ? 1n : 0n);
-      const value = BigInt(digits(expr.text));
-      if (value <= max) return [];
-      // rustc words this one differently, and marks the whole range.
-      if (excludedEnd && value === max + 1n) {
-        throw new Unsupported(expr.token, "a range that ends one past the largest number");
-      }
-      const plain = givenTo
-        ? `${expr.text} is too big for ${givenTo}. The largest number it can take is ${MAXIMUM[type]}.`
-        : `${expr.text} is too big for ${inWords(ty)}. The largest ${type} is ${MAXIMUM[type]}.`;
-      const message = `literal out of range for \`${type}\``;
-      return [{ code: "overflowing_literals", message, plain, span: expr.token, related: [] }];
-    });
-    return tooBig.sort((a, b) => a.span.start - b.span.start);
   }
 }
 
@@ -610,5 +528,5 @@ export function typecheck(program: Program): { errors: Diagnostic[]; tooBig: Dia
   checker.main(program.body);
   for (const item of program.functions) checker.functionBody(item);
   checker.finish();
-  return { errors: checker.errors, tooBig: checker.numbersTooBig() };
+  return { errors: checker.errors, tooBig: numbersTooBig(checker.literals) };
 }
