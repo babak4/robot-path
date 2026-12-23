@@ -153,12 +153,27 @@ test("shows success on the map, the goal line and a card", async ({ page }) => {
   await expect(goalLine(page).locator("svg[aria-hidden=true]")).toBeVisible();
 });
 
+// Moves a stopped clock on, a little at a time, until the robot is in the column.
+async function playUntil(page: Page, x: number) {
+  const robot = page.getByTestId("robot");
+  await expect(async () => {
+    await page.clock.runFor(50);
+    expect(await robot.getAttribute("data-x")).toBe(String(x));
+  }).toPass({ intervals: [0] });
+}
+
 test("shows no success before the end of playback, and clears it on an edit", async ({ page }) => {
+  // The page is read while its clock stands still, so a busy machine cannot miss a frame.
+  await page.clock.install();
+  await page.goto(game);
   await editor(page).fill(solution);
+  await page.clock.pauseAt(Date.now() + 60_000);
   await runButton(page).click();
   // Part of the way along the last walk, with more than a second left to play.
+  await playUntil(page, 3);
   await expectRobot(page, 3, 4, "east");
   await expectNotDone(page);
+  await playUntil(page, 7);
   await expect(badge(page)).toBeVisible();
 
   await editor(page).press("End");
@@ -166,6 +181,7 @@ test("shows no success before the end of playback, and clears it on an edit", as
   await expectNotDone(page);
 
   await runButton(page).click();
+  await playUntil(page, 7);
   await expect(badge(page)).toBeVisible();
   await runButton(page).click(); // A new run starts with nothing done.
   await expectNotDone(page);
