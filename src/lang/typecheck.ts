@@ -98,6 +98,7 @@ class Checker {
   private returnFailed = false;
   private readonly refParameters = new Set<Variable>();
   private returnedValue = false; // whether a return with a value came before
+  private lentOn = false; // whether rustc lent on the &mut of a value returned after that
 
   private report(code: string, message: string, plain: string, span: Span): void {
     this.errors.push({ code, message, plain, span, related: [] });
@@ -574,8 +575,14 @@ class Checker {
     // the right kind is moved as it is.
     if (sameChanging(ty, wanted.ty)) {
       // A later return of a parameter has the very type of the result, so it just moves.
-      if (this.returnedValue && value.kind === "name" && value.variable) {
-        if (this.refParameters.has(value.variable)) delete value.reborrow;
+      // That ends once a later value has been lent on, as the result is then of its type.
+      if (this.returnedValue) {
+        const parameter =
+          value.kind === "name" && value.variable && this.refParameters.has(value.variable);
+        // A block or an if lends its own values on, which leaves the result as it was.
+        if (parameter) {
+          if (!this.lentOn) delete value.reborrow;
+        } else if (!passesOn(value)) this.lentOn = true;
       }
       if (!this.returnedValue && value.kind === "if") value.relent = true;
     }
@@ -587,6 +594,7 @@ class Checker {
     this.returnLead = returnLead;
     this.returnFailed = false;
     this.returnedValue = false;
+    this.lentOn = false;
     this.diverges = false;
     this.loops = [];
   }

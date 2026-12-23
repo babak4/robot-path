@@ -1909,5 +1909,55 @@
         "line": 3
       }
     ]
+  },
+  {
+    "name": "E0382: a third return of a parameter is lent on once a local has been",
+    "source": "fn h(p:&mut Crate)->&mut Crate{let t=p;\nif true{return t;}\nif true{return t;}\nreturn p}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: a return of a parameter after two returns of a local is lent on",
+    "source": "fn h(p:&mut Crate)->&mut Crate{let t=p;\nif true{return t;return t}\nreturn p}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: a return of a parameter after a call that came second is lent on",
+    "source": "fn keep(a:&mut Crate)->&mut Crate{a}\nfn h(p:&mut Crate)->&mut Crate{let t=p;\nif true{return t;}\nif true{return keep(t);}\nreturn p}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: a return of a parameter after a block that came second still moves it",
+    "source": "fn h(p:&mut Crate)->&mut Crate{let t=p;\nif true{return t;}\nif true{return {t};}\nreturn p}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: a return of a parameter after a call that came first still moves it",
+    "source": "fn keep(a:&mut Crate)->&mut Crate{a}\nfn h(p:&mut Crate)->&mut Crate{let t=p;\nif true{return keep(t);}\nif true{return p;}\nreturn p}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
   }
 ]
