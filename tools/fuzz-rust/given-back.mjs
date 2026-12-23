@@ -9,8 +9,8 @@
 import { braces } from "./writer.mjs";
 
 // What a function that gives back a reference is written with.
-function shape(g) {
-  const type = g.pick(["&Crate", "&u32", "&mut Crate"]);
+function shape(g, types) {
+  const type = g.pick(types);
   const changing = type.startsWith("&mut");
   const number = type.endsWith("u32");
   return {
@@ -182,11 +182,68 @@ function simple(g, { wanted, made, amp, test, owned }) {
   return lines;
 }
 
+// A reference given back through one to three layers of curly brackets and ifs, written
+// over one line or several, in a return or as the last value, beside other returns.
+function layered(g, { made, amp, test }) {
+  const lines = [`let mut x = ${made()};`];
+  const x = `${amp}x`;
+  const early = () =>
+    g.pick([
+      "return p;",
+      "return view(p);",
+      "return { p };",
+      "return { { p } };",
+      `let mut y = ${made()};\nreturn ${amp}y;`,
+    ]);
+  const perhaps = () => `if ${test()} {\n${early()}\n}`;
+  let value = x;
+  if (g.chance(0.2)) {
+    lines.push(`let r = ${x};`);
+    value = "r";
+  }
+  if (g.chance(0.1)) value = `view(${value})`;
+  for (let left = 1 + g.int(3); left > 0; left--) {
+    const open = g.chance(0.5) ? " " : "\n";
+    const around = (inner) => `{${open}${inner}${open}}`;
+    const before = g.chance(0.12) ? `${g.chance(0.8) ? perhaps() : "walk(1);"}\n` : "";
+    const inner = before + value;
+    value = g.pick([
+      around(inner),
+      around(inner),
+      around(inner),
+      `if ${test()} ${around(inner)} else ${around("p")}`,
+      `if ${test()} ${around("p")} else ${around(inner)}`,
+      `if ${test()} ${around("p")} else if ${test()} ${around(inner)} else ${around("p")}`,
+    ]);
+    if (g.chance(0.04)) value = `(${value})`;
+  }
+  for (let left = g.chance(0.4) ? 1 + g.int(2) : 0; left > 0; left--) lines.push(perhaps());
+  const returned = `return ${value};`;
+  const last = g.pick([
+    returned,
+    returned,
+    value,
+    value,
+    `if ${test()} {\n${returned}\n}\np`,
+    `if ${test()} { ${returned} }\n${perhaps()}\np`,
+    `${returned}\np`,
+    `loop {\n${returned}\n}`,
+    `{\n${returned}\n}`,
+  ]);
+  lines.push(last);
+  if (g.chance(0.1)) lines.push(perhaps());
+  return lines;
+}
+
 // A function with a reference for a result, and what it calls.
 function program(g) {
-  const chosen = shape(g);
+  const kind = g.int(20);
+  // Only the first of these shapes is written for a &mut u32.
+  const types = ["&Crate", "&u32", "&mut Crate"].concat(kind < 6 ? ["&mut u32"] : []);
+  const chosen = shape(g, types);
   const { type, wanted, owned } = chosen;
-  const lines = g.chance(0.4) ? simple(g, chosen) : tangle(g, chosen);
+  const write = kind < 6 ? layered : kind < 11 ? simple : tangle;
+  const lines = write(g, chosen);
   // Beside it, another mistake: before, after the first line, or in the main program.
   const beside = g.chance(0.3) ? apart(g) : "";
   const inMain = beside !== "" && g.chance(0.3);
