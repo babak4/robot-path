@@ -13,7 +13,8 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "test:e2e": "npm run build && playwright test",
-    "verify:rust": "node tools/verify-rust/verify.mjs"
+    "verify:rust": "node tools/verify-rust/verify.mjs",
+    "fuzz:rust": "node tools/fuzz-rust/fuzz.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

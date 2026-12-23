@@ -13,6 +13,7 @@ A browser game that teaches Rust to Python programmers. You write Rust to guide 
 - `npm run check`: types, linting, unit tests and build
 - `npm run test:e2e`: build, then run the browser tests (run `npx playwright install chromium` once first)
 - `npm run verify:rust`: compare every sample with `rustc` (needs rustup, which installs the version in `rust-toolchain.toml`)
+- `npm run fuzz:rust -- --seed 1 --count 1000`: compare random programs with `rustc`, and shrink one that disagrees. The same seed gives the same programs
 
 `npm run build` writes one file, `dist/index.html`, which opens straight from disk.
 

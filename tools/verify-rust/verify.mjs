@@ -5,104 +5,40 @@
 // says, what the program expects and what our interpreter says. Our messages must
 // also be rustc's own words. In src/steps, each solution must compile with no errors
 // or warnings, and the first error of each mistake must agree the same ways.
-import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { runnerImport } from "vite";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { compile, diagnostics, errorsOf, findRustc, inParallel, load } from "./rustc.mjs";
 
-// The interpreter and the steps are TypeScript, so Vite loads them.
-const load = async (path) => (await runnerImport(resolve(path), { configFile: false })).module;
 const lang = await load("src/lang/index.ts");
 const { steps } = await load("src/steps/index.ts");
-
 const { commands } = await load("lang-corpus/commands.ts");
 
-const pinned = /channel\s*=\s*"([^"]+)"/.exec(readFileSync("rust-toolchain.toml", "utf8"))?.[1];
-if (pinned !== lang.RUST_NAMES_VERSION) {
+const rustc = findRustc();
+if (rustc.problem) {
+  console.error(rustc.problem);
+  process.exit(1);
+}
+if (rustc.pinned !== lang.RUST_NAMES_VERSION) {
   console.error(
     [
       `The list of names Rust already has was made with rustc ${lang.RUST_NAMES_VERSION},`,
-      `but rust-toolchain.toml pins ${pinned}. Remake RUST_NAMES in src/lang/check.ts`,
+      `but rust-toolchain.toml pins ${rustc.pinned}. Remake RUST_NAMES in src/lang/check.ts`,
       "with the pinned compiler, then update RUST_NAMES_VERSION.",
     ].join("\n"),
   );
   process.exit(1);
 }
 
-let version;
-try {
-  version = execFileSync("rustc", ["--version"], { encoding: "utf8" }).trim();
-} catch {
-  console.error("rustc was not found. Install rustup: https://rustup.rs");
-  process.exit(1);
-}
-if (!pinned || !version.startsWith(`rustc ${pinned} `)) {
-  console.error(`Expected rustc ${pinned}, found: ${version}`);
-  process.exit(1);
-}
-
-// Always a full build. --emit=metadata skips lints that rustc reports as errors,
-// such as a constant index that is out of bounds. Each build has its own name, so
-// that builds can run side by side.
-let builds = 0;
-function compile(dir, source) {
-  const name = `sample${builds++}`;
-  const file = join(dir, `${name}.rs`);
-  writeFileSync(file, source);
-  const args = ["--edition=2024", "--error-format=json", "--emit=link", "--out-dir", dir, file];
-  const options = { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 };
-  return new Promise((done, fail) => {
-    execFile("rustc", args, options, (error, _, stderr) => {
-      // A number is rustc's own exit status. Anything else means it did not run.
-      if (error && typeof error.code !== "number") fail(error);
-      else done({ status: error?.code ?? 0, stderr });
-    });
-  });
-}
-
-// Runs work on every item, a few at a time, and gives the results in the same order.
-async function inParallel(items, work) {
-  const results = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await work(items[index]);
-    }
-  };
-  await Promise.all(Array.from({ length: availableParallelism() }, worker));
-  return results;
-}
-
-// rustc writes one JSON diagnostic per line to stderr.
-function diagnostics(stderr) {
-  return stderr
-    .split("\n")
-    .filter((line) => line.startsWith("{"))
-    .map((line) => JSON.parse(line));
-}
-
 // Builds the player's program with stand-ins for the commands.
 async function compileSample(dir, source, commands) {
   const { program, lineOffset } = lang.wrapForRustc(source, commands);
-  return { result: await compile(dir, program), lineOffset };
+  return { result: await compile(rustc, dir, program), lineOffset };
 }
 
-// An error without a span only sums up the others, so it is left out.
 async function rustcErrors(dir, source, commands) {
   const { result, lineOffset } = await compileSample(dir, source, commands);
-  const errors = diagnostics(result.stderr)
-    .filter((d) => d.level === "error" && d.spans.length > 0)
-    .map((d) => ({
-      code: d.code?.code ?? null,
-      line: d.spans.find((span) => span.is_primary).line_start - lineOffset,
-      message: d.message,
-    }));
-  if (result.status !== 0 && errors.length === 0) {
-    throw new Error(`rustc failed without an error we can read:\n${result.stderr}`);
-  }
-  return errors;
+  return errorsOf(result, lineOffset);
 }
 
 function ourErrors(source, commands) {
@@ -190,14 +126,14 @@ async function compareSteps(dir, samples) {
 
 // Returns what went wrong, or nothing if every check passes.
 async function check(dir) {
-  const empty = await compile(dir, "fn main() {}\n");
+  const empty = await compile(rustc, dir, "fn main() {}\n");
   if (empty.status !== 0) {
     return `Compiler check failed: rustc could not build an empty program.\n${empty.stderr}`;
   }
 
   // The bad index is on line 3.
   const source = 'fn main() {\n    let cells = [1, 2, 3];\n    println!("{}", cells[5]);\n}\n';
-  const lint = await compile(dir, source);
+  const lint = await compile(rustc, dir, source);
   const caught = diagnostics(lint.stderr).some(
     (d) =>
       d.level === "error" &&
@@ -244,4 +180,4 @@ if (failure) {
   process.exit(1);
 }
 
-console.log(`${version}\n${counts}\nAll agree.`);
+console.log(`${rustc.version}\n${counts}\nAll agree.`);

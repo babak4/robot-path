@@ -34,3 +34,5 @@ jobs:
       # rustup reads rust-toolchain.toml and installs the pinned compiler.
       - run: rustup show active-toolchain || rustup toolchain install
       - run: npm run verify:rust
+      # A fixed seed, so that a failure here can be repeated.
+      - run: npm run fuzz:rust -- --seed 1 --count 500
