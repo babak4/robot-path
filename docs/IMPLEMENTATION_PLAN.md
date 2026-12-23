@@ -205,7 +205,7 @@ Build step 1.1 from end to end, in plain form, to prove the pipeline.
 
 This is the main technical risk. Build it before writing more content.
 
-**Status, 23 December 2026:** paused with four of its five parts built, on the branch `m2-ownership`. The two steps are next. Start from "Where we stopped" in [the M2 plan](superpowers/plans/2026-12-23-m2-ownership-checker.md).
+**Status, 23 December 2026:** paused with four of its five parts built. The two steps are next. Start from "Where we stopped" in [the M2 plan](superpowers/plans/2026-12-23-m2-ownership-checker.md).
 
 - [x] `let`, `mut`, functions, `if`, loops and basic types
 - [x] Control-flow graph and the move pass

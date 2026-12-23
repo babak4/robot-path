@@ -12,17 +12,17 @@
 
 ## Where we stopped (23 December 2026)
 
-Tasks 1 to 4 are built and reviewed on the branch `m2-ownership`, at `d07b603`. **Task 5 is next and has not been started.** The owner asked to stop here. Nothing on this branch has been pushed, and there is no pull request.
+Tasks 1 to 4 are built and reviewed, up to `d07b603`. **Task 5 is next and has not been started.** The owner asked to stop here, and then to push this work straight to `main`, without a pull request. The review of the whole of M2 has not been done yet.
 
 Checked at `d07b603`: `npm run check`, `npm run test:e2e` (33 tests), `npm run verify:rust` (658 corpus programs) and `npm run fuzz:rust -- --seed 1 --count 1000` all pass.
 
 ### To carry on
 
-1. Check out `m2-ownership`. Run `npm run check` and `npm run verify:rust` to see that they still pass.
+1. Start a new branch from `main`. Run `npm run check` and `npm run verify:rust` to see that they still pass.
 2. Do Task 5 below: step 4.3 in the game, a test version of 5.4, "In plain words: " on the screen, browser tests, M2's boxes and the README's status.
-3. Review Task 5, then review the whole branch against `main` once. Look at the "Small things put off" list in that review.
-4. Stop for the owner's review. Push and open a pull request only when the owner asks. GitHub Actions has not run on this branch yet, and the fuzz step in it is new.
-5. Do not start M3 before M2 is merged. M3 to M8 are in `docs/IMPLEMENTATION_PLAN.md`.
+3. Review Task 5, then review the whole of M2 once, from `0bce244` (the last commit before it). Look at the "Small things put off" list in that review.
+4. Stop for the owner's review. Push and open a pull request only when the owner asks.
+5. Do not start M3 before M2's "Done when" list is met. M3 to M8 are in `docs/IMPLEMENTATION_PLAN.md`.
 
 On the machine where this was built, `.superpowers/sdd/2026-12-23-m2-ownership-checker/` (not in git) holds the ledger `progress.md`, a report for each task and the reviewers' test programs. They help but are not needed.
 
@@ -51,7 +51,7 @@ On the machine where this was built, `.superpowers/sdd/2026-12-23-m2-ownership-c
 
 ### Small things put off
 
-- **A wrong line:** in `let count;count={if 0{let b:i32=count` + new line + `}else{}}` we put the second E0308 on line 1 and rustc puts it on line 2. It needs a missing `;` as well. It is in the type checker, and is the only known disagreement with rustc. Fix it before M2 is merged, or refuse it. The fuzzer shows it with `npm run fuzz:rust -- --seed 507 --count 5000`.
+- **A wrong line:** in `let count;count={if 0{let b:i32=count` + new line + `}else{}}` we put the second E0308 on line 1 and rustc puts it on line 2. It needs a missing `;` as well. It is in the type checker, and is the only known disagreement with rustc. Fix it before M2 is finished, or refuse it. The fuzzer shows it with `npm run fuzz:rust -- --seed 507 --count 5000`.
 - `constants.ts` refuses some valid programs that assign inside a `while` condition.
 - Programs of thousands of lines with many `mut` variables and `break`s can take seconds.
 - The advice for `n = continue;` says that a jump "always comes before it", which is slightly off.
