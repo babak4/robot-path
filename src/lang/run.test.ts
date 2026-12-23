@@ -601,6 +601,9 @@ describe("a sum that Rust would stop at", () => {
     "let c = !true;\nloop { let n: u32 = if c { 0 } else { break };\nwalk(n - 1); }",
     "let c = !true;\nfor i in 0..3 { let n: u32 = if c { 0 } else { continue };\nwalk(n - 1); }",
     "let mut n=if if!true{false}else{false}{0}else{return};n-=6;fn f(n:u32)->i32{0}for i4 in 0..if false{0}else{f(n)}{}",
+    // A break that cannot be reached says nothing about what a loop leaves behind.
+    "fn g() { let mut n: u32 = 0;\nloop { break; n = 1; break; }\nwalk(n - 1); }",
+    "fn g() { let mut n: u32 = 0;\nloop { n = 5; break; n = 1; break; }\nwalk(10 / (n - 5)); }",
     // These loops never go round, so rustc knows what n holds in them.
     "fn g(c: bool) { let mut n: u32 = 0;\nloop { walk(n - 1); if c { n = 1; break; } else { return; } } }",
     "fn g() { let mut n: u32 = 0;\nloop { walk(n - 1); n = 1; { break; } } }",

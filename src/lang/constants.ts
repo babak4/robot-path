@@ -225,12 +225,18 @@ class Constants {
     return loop;
   }
 
-  private block(block: BlockExpr): Value {
-    for (const statement of block.statements) {
+  private block({ statements, tail }: BlockExpr): Value {
+    const { loops } = this;
+    for (const statement of statements) {
       if (statement.kind === "expr") this.follow(statement.expr);
       else if (statement.value) this.set(statement.variable, this.follow(statement.value));
+      // What comes after a jump is still looked at, but a break there leaves no loop.
+      const expr = statement.kind === "expr" ? statement.expr : statement.value;
+      if (expr && jumpsAway(expr)) this.loops = [];
     }
-    return block.tail ? this.follow(block.tail) : undefined;
+    const value = tail ? this.follow(tail) : undefined;
+    this.loops = loops;
+    return value;
   }
 
   private if({ condition, then, otherwise }: IfExpr): Value {
