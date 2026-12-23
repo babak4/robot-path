@@ -14,7 +14,7 @@ function whatHappened(frames: Frame[], stopped: Stopped): string {
   if (stopped === "tickLimit") {
     return `Ferro stopped after ${TICK_LIMIT.toLocaleString("en-GB")} instructions.`;
   }
-  if (frames.length === 0) return "Ferro did not move.";
+  if (frames.every((frame) => frame.command === null)) return "Ferro did not move.";
 
   const blocked = [...frames].reverse().find((frame) => frame.blockedBy);
   if (blocked?.blockedBy) {

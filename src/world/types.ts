@@ -6,9 +6,15 @@ export type Tile = "grass" | "path" | "rock" | "crystal" | "ship";
 export type MapSpec = { tiles: Tile[][]; robot: Robot; beacon: Position }; // tiles[y][x]
 
 export type Blocker = "rock" | "crystal" | "ship" | "edge";
-// What the map looks like after one move or turn. line and tick are those of the
+// What the map looks like after one move, turn or line. line and tick are those of the
 // instruction. blockedBy is set on the frame where a walk could not go further.
-export type Frame = { robot: Robot; line: number; tick: number; blockedBy: Blocker | null };
+export type Frame = {
+  robot: Robot;
+  line: number;
+  tick: number;
+  command: string | null; // null: a line that ran without a command
+  blockedBy: Blocker | null;
+};
 
 export type Goal = { kind: "reachBeacon" };
 export type Outcome = { reached: true } | { reached: false; message: string };

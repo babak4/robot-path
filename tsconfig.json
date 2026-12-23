@@ -18,5 +18,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "tests", "tools", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "lang-corpus", "tests", "tools", "vite.config.ts", "playwright.config.ts"]
 }

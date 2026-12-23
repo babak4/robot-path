@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { commands as corpusCommands } from "../../lang-corpus/commands";
 import {
   run,
   RUST_NAMES_VERSION,
@@ -9,10 +10,12 @@ import {
   type CommandSignature,
 } from "./index";
 
+const unit = { kind: "unit" } as const;
+const u32 = { kind: "u32" } as const;
 const commands: CommandSignature[] = [
-  { name: "walk", params: [{ name: "tiles", type: "u32" }] },
-  { name: "turn_left", params: [] },
-  { name: "turn_right", params: [] },
+  { name: "walk", params: [{ name: "tiles", type: u32 }], result: unit },
+  { name: "turn_left", params: [], result: unit },
+  { name: "turn_right", params: [], result: unit },
 ];
 
 function diagnostics(source: string) {
@@ -39,11 +42,21 @@ describe("rustSignature", () => {
     const two: CommandSignature = {
       name: "move_to",
       params: [
-        { name: "x", type: "u32" },
-        { name: "y", type: "u32" },
+        { name: "x", type: u32 },
+        { name: "y", type: u32 },
       ],
+      result: unit,
     };
     expect(rustSignature(two)).toBe("fn move_to(x: u32, y: u32)");
+  });
+
+  it("writes command types, borrows and results", () => {
+    expect(corpusCommands.slice(3).map(rustSignature)).toEqual([
+      "fn pick_up() -> Crate",
+      "fn scan(item: &Crate)",
+      "fn repair(item: &mut Crate)",
+      "fn give(item: Crate)",
+    ]);
   });
 });
 
@@ -57,6 +70,13 @@ describe("wrapForRustc", () => {
       "fn walk(tiles: u32) {}",
     ]);
   });
+
+  it("declares each command type once, and gives what each command promises", () => {
+    const { program, lineOffset } = wrapForRustc("give(pick_up());", corpusCommands);
+    expect(program.match(/struct Crate;/g)).toHaveLength(1);
+    expect(program).toContain("fn pick_up() -> Crate { Crate }");
+    expect(program.split("\n")[lineOffset]).toBe("give(pick_up());");
+  });
 });
 
 describe("running a program", () => {
@@ -65,9 +85,9 @@ describe("running a program", () => {
       kind: "trace",
       stopped: "finished",
       events: [
-        { tick: 1, command: "walk", args: [2], span: span(0, 7, 1) },
-        { tick: 2, command: "turn_left", args: [], span: span(9, 20, 2) },
-        { tick: 3, command: "walk", args: [6], span: span(22, 29, 3) },
+        { tick: 1, command: "walk", args: [2], result: null, span: span(0, 7, 1) },
+        { tick: 2, command: "turn_left", args: [], result: null, span: span(9, 20, 2) },
+        { tick: 3, command: "walk", args: [6], result: null, span: span(22, 29, 3) },
       ],
     });
   });
@@ -168,9 +188,10 @@ describe("a missing bracket", () => {
     const moveTo: CommandSignature = {
       name: "move_to",
       params: [
-        { name: "x", type: "u32" },
-        { name: "y", type: "u32" },
+        { name: "x", type: u32 },
+        { name: "y", type: u32 },
       ],
+      result: unit,
     };
     const result = run("move_to 3;", [moveTo]);
     expect(result.kind === "error" && result.diagnostics[0]?.plain).toBe(

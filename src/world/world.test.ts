@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { run, type CommandSignature, type TraceEvent } from "../lang";
 import { judge, mapFromText, simulate, type Facing, type Frame } from "./index";
 
+const unit = { kind: "unit" } as const;
 const commands: CommandSignature[] = [
-  { name: "walk", params: [{ name: "tiles", type: "u32" }] },
-  { name: "turn_left", params: [] },
-  { name: "turn_right", params: [] },
+  { name: "walk", params: [{ name: "tiles", type: { kind: "u32" } }], result: unit },
+  { name: "turn_left", params: [], result: unit },
+  { name: "turn_right", params: [], result: unit },
 ];
 
 function events(source: string): TraceEvent[] {
@@ -53,6 +54,7 @@ describe("simulate", () => {
         robot: { x, y: 0, facing: "east" },
         line: 1,
         tick: 1,
+        command: "walk",
         blockedBy: null,
       })),
     );
@@ -77,7 +79,7 @@ describe("simulate", () => {
     (facing) => {
       const map = mapFromText(["g"], { x: 0, y: 0, facing }, { x: 0, y: 0 });
       expect(simulate(map, events("walk(1);"))).toEqual([
-        { robot: { x: 0, y: 0, facing }, line: 1, tick: 1, blockedBy: "edge" },
+        { robot: { x: 0, y: 0, facing }, line: 1, tick: 1, command: "walk", blockedBy: "edge" },
       ]);
     },
   );
@@ -105,7 +107,7 @@ describe("simulate", () => {
 
   it("makes one frame without movement for walk(0)", () => {
     expect(simulate(row("gg"), events("walk(0);"))).toEqual([
-      { robot: { x: 0, y: 0, facing: "east" }, line: 1, tick: 1, blockedBy: null },
+      { robot: { x: 0, y: 0, facing: "east" }, line: 1, tick: 1, command: "walk", blockedBy: null },
     ]);
   });
 
@@ -113,9 +115,27 @@ describe("simulate", () => {
     const map = mapFromText(["gr", "gg"], { x: 0, y: 0, facing: "east" }, { x: 0, y: 1 });
     const frames = simulate(map, events("walk(1);\nturn_right();\nwalk(1);"));
     expect(frames).toEqual([
-      { robot: { x: 0, y: 0, facing: "east" }, line: 1, tick: 1, blockedBy: "rock" },
-      { robot: { x: 0, y: 0, facing: "south" }, line: 2, tick: 2, blockedBy: null },
-      { robot: { x: 0, y: 1, facing: "south" }, line: 3, tick: 3, blockedBy: null },
+      {
+        robot: { x: 0, y: 0, facing: "east" },
+        line: 1,
+        tick: 1,
+        command: "walk",
+        blockedBy: "rock",
+      },
+      {
+        robot: { x: 0, y: 0, facing: "south" },
+        line: 2,
+        tick: 2,
+        command: "turn_right",
+        blockedBy: null,
+      },
+      {
+        robot: { x: 0, y: 1, facing: "south" },
+        line: 3,
+        tick: 3,
+        command: "walk",
+        blockedBy: null,
+      },
     ]);
   });
 
@@ -129,15 +149,23 @@ describe("simulate", () => {
     expect(map.robot).toEqual({ x: 0, y: 0, facing: "east" });
   });
 
+  it("makes one frame with the robot unchanged for a line without a command", () => {
+    const span = { start: 0, end: 7, line: 2 };
+    const idle = { tick: 4, command: null, args: [], result: null, span };
+    expect(simulate(row("gg"), [idle])).toEqual([
+      { robot: { x: 0, y: 0, facing: "east" }, line: 2, tick: 4, command: null, blockedBy: null },
+    ]);
+  });
+
   it("throws on an unknown command", () => {
     const span = { start: 0, end: 0, line: 1 };
-    const unknown = { tick: 1, command: "jump", args: [], span };
+    const unknown = { tick: 1, command: "jump", args: [], result: null, span };
     expect(() => simulate(row("g"), [unknown])).toThrow("jump");
   });
 
   it("throws on a walk with no number of tiles, and does not stand still", () => {
     const span = { start: 0, end: 7, line: 1 };
-    const walk = { tick: 1, command: "walk", args: [], span };
+    const walk = { tick: 1, command: "walk", args: [], result: null, span };
     expect(() => simulate(row("gg"), [walk])).toThrow("walk");
   });
 });
@@ -187,6 +215,15 @@ describe("judge", () => {
 
   it("says that the robot did not move when there are no instructions", () => {
     expect(outcome(row("gggg"), "")).toEqual(
+      missed("Ferro did not move. The beacon is 3 tiles away."),
+    );
+  });
+
+  it("says that the robot did not move when only lines without commands ran", () => {
+    const span = { start: 0, end: 7, line: 1 };
+    const idle = { tick: 1, command: null, args: [], result: null, span };
+    const map = row("gggg");
+    expect(judge(map, goal, simulate(map, [idle]), "finished")).toEqual(
       missed("Ferro did not move. The beacon is 3 tiles away."),
     );
   });

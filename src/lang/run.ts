@@ -17,6 +17,7 @@ function judge(source: string, commands: CommandSignature[]): RunResult {
     tick: index + 1,
     command: name.text,
     args: args.map((arg) => Number(digits(arg.text))),
+    result: null,
     span,
   }));
   const stopped = calls.length > TICK_LIMIT ? "tickLimit" : "finished";

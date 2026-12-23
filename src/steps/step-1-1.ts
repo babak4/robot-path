@@ -24,9 +24,13 @@ export const step11: Step = {
       { x: 7, y: 4 },
     ),
     commands: [
-      { name: "walk", params: [{ name: "tiles", type: "u32" }] },
-      { name: "turn_left", params: [] },
-      { name: "turn_right", params: [] },
+      {
+        name: "walk",
+        params: [{ name: "tiles", type: { kind: "u32" } }],
+        result: { kind: "unit" },
+      },
+      { name: "turn_left", params: [], result: { kind: "unit" } },
+      { name: "turn_right", params: [], result: { kind: "unit" } },
     ],
     starter: "",
     goal: { kind: "reachBeacon" },

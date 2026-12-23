@@ -28,19 +28,23 @@ function turned(robot: Robot, quarterTurns: number): Robot {
   return { ...robot, facing: FACINGS[index] ?? robot.facing };
 }
 
-// Every event gives at least one frame: one for each tile entered or turn made.
+// Every event gives at least one frame: one for each tile entered or turn made, or one
+// with the robot unchanged for a line that ran without a command.
 export function simulate(map: MapSpec, events: TraceEvent[]): Frame[] {
   const frames: Frame[] = [];
   let robot = map.robot;
 
   for (const { command, args, span, tick } of events) {
     const addFrame = (blockedBy: Blocker | null = null) =>
-      frames.push({ robot, line: span.line, tick, blockedBy });
+      frames.push({ robot, line: span.line, tick, command, blockedBy });
 
-    if (command === "walk") {
+    if (command === null) {
+      addFrame();
+    } else if (command === "walk") {
       const tiles = args[0];
       // The interpreter checks the arguments, so this is our bug too.
-      if (tiles === undefined) throw new Error("Robot command walk came with no number of tiles.");
+      if (typeof tiles !== "number")
+        throw new Error("Robot command walk came with no number of tiles.");
       if (tiles === 0) addFrame();
       for (let walked = 0; walked < tiles; walked++) {
         const next = ahead(robot);

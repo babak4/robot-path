@@ -4,7 +4,9 @@ import { lineGroups } from "./playback";
 
 function frames(...lines: number[]): Frame[] {
   const robot = { x: 0, y: 0, facing: "east" as const };
-  return lines.map((line, index) => ({ robot, line, tick: index + 1, blockedBy: null }));
+  return lines.map((line, index) => {
+    return { robot, line, tick: index + 1, command: "walk", blockedBy: null };
+  });
 }
 
 describe("lineGroups", () => {
