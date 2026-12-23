@@ -119,7 +119,7 @@ function lendLater(g, depth) {
     const [through] = (isMutRef(type) ? ["view", "keepm"] : ["keep"]).filter((fn) =>
       g.keepers.has(fn),
     );
-    shapes.push(() => {
+    const wild = () => {
       const perhaps = [`let mut ${unset};`, `if ${test()} { ${unset} = ${lent}; }`];
       // Used where it is, or handed out of its curly brackets by a function.
       const used = through
@@ -127,7 +127,9 @@ function lendLater(g, depth) {
         : [...perhaps, `scan(${unset});`].join("\n");
       const kept = through && g.chance(0.7) ? [`let s;`, used.replace(/^\w+/, "s")] : [used];
       return looped(g, depth, [`let ${held}; ${held} = &${local};`, ...kept]);
-    });
+    };
+    // Mostly refused or wrong for more than one reason, so it is written less often.
+    if (g.chance(0.4)) shapes.push(wild);
   }
   const after = g.pick(shapes)();
   const mutable = g.chance(0.3);
@@ -366,7 +368,7 @@ function finder(g, name, type) {
     params.push({ name: "q", type: other });
   }
   g.result = type;
-  const body = g.chance(0.4)
+  const body = g.chance(0.3)
     ? braces([...g.statements(0, 2), ...pickedUp(g, 2, type)])
     : braces([...g.statements(1, 4), ...ending(g, type)]);
   g.result = "()";
