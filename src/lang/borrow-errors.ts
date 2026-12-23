@@ -175,6 +175,11 @@ export function borrowErrors(
     else ended.set(local, [clash]);
   }
   const early = endedFirst(ended.values(), about);
+  // A function that returns from inside a loop may come before what is in the loop.
+  for (const loan of escaped) {
+    const at = about.returned(loan);
+    if (at && about.position(at) < about.position(loan.at)) early.add(loan);
+  }
   const silenced = new Set([...early].map(({ point }) => point.span.start));
   for (const loan of spoiled) if (!early.has(loan)) gone.add(once(loan));
   // Where those are made, rustc looks at nothing.
@@ -215,7 +220,7 @@ export function borrowErrors(
   for (const loan of [...escaped].sort((a, b) => owned(a) - owned(b))) {
     if (gone.has(once(loan))) continue;
     gone.add(once(loan));
-    add(null, returns(loan, about));
+    add(about.returned(loan), returns(loan, about));
   }
   return { errors, silenced };
 }

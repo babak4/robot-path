@@ -2183,5 +2183,37 @@
     "name": "accepted: a reference lent in a for, given back inside it",
     "source": "fn f(a: &mut Crate) -> &mut Crate {\nfor i in 0..2 {\nif i > 0 { return a; }\nrepair(a);\n}\na\n}\nlet mut c = pick_up();\nrepair(f(&mut c));",
     "expect": []
+  },
+  {
+    "name": "E0596: a parameter lent for changes, then in a loop: rustc comes to the return first",
+    "source": "fn f(p: &Crate, q: Crate) -> &Crate {\nlet mut x: &Crate = &mut q;\nwhile true {\nx = &q;\n}\nx\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      },
+      {
+        "code": "E0515",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0596: the same with a value made without mut",
+    "source": "fn f(p: &Crate, q: Crate) -> &Crate {\nlet x: &Crate = &mut q;\nwhile true {\nx = &q;\n}\nx\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      },
+      {
+        "code": "E0384",
+        "line": 4
+      },
+      {
+        "code": "E0515",
+        "line": 6
+      }
+    ]
   }
 ]

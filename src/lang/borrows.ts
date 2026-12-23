@@ -52,6 +52,8 @@ export type About = {
   laterUse(loan: Loan, after: At): Use | null;
   returnSpan(loan: Loan): Span; // where rustc says it gets into the result
   escapes(loan: Loan): boolean; // the result can hold its reference
+  // Where the function returns, if the loan lasts that far.
+  returned(loan: Loan): At | null;
   position(at: At): number; // where rustc comes to a place
   // Whether rustc comes to the end of a variable here later than we do. It drops all that
   // leaves through several jumps in one place, after the last of them.
@@ -95,6 +97,8 @@ class Borrows {
   // checked sum stops the program. And the loans of its own variables that last to one.
   private readonly exits = new Set<number>();
   private readonly escaped = new Set<Loan>();
+  private returnsAt: At | null = null; // the point that gives the result back
+  private readonly returned = new Set<Loan>(); // the loans that last to it
   private readonly holderSets = new Map<Local, Set<Local>>();
   private readonly regions = new Map<Local, Region>();
   private jumps = new Map<Local, Set<number>>(); // where each variable is jumped out of
@@ -161,6 +165,7 @@ class Borrows {
         // The last block uses the result, and then returns.
         if (point.kind === "use" && point.from === result) {
           this.exits.add(this.id({ block, index }));
+          this.returnsAt = { block, index };
         }
         if (list.length > 0) this.accesses.set(this.id({ block, index }), list);
       });
@@ -317,6 +322,7 @@ class Borrows {
         // What the result can hold must still be there when the function is left.
         if (region === "everywhere" && !loan.point.deref && this.exits.has(id)) {
           this.escaped.add(loan);
+          if (this.returnsAt && id === this.id(this.returnsAt)) this.returned.add(loan);
         }
         const point = points[index];
         if (!point) continue;
@@ -416,17 +422,19 @@ class Borrows {
     const others = steps.filter(({ span }) => span.start !== first.start);
     if (others.length === 0) return first;
 
-    const { loops, denied, negated, choices } = this.flow.graph;
+    const { loops, breaks, denied, negated, choices } = this.flow.graph;
     const within = (outer: Span, span: Span) => outer.start <= span.start && span.end <= outer.end;
     const unsure = (why: string) => {
       throw new Unsupported(first, `a reference given back in more than one place, ${why}`);
     };
-    // rustc numbers what comes after a for before what is inside it.
-    const leftFor = loops.some(
-      ({ span, each }) =>
-        each && within(span, first) && others.some((other) => !within(span, other.span)),
-    );
-    if (leftFor) unsure("one of them inside a for");
+    // rustc numbers what comes after a for, or after a loop that was left by a break
+    // higher up, before what is inside it.
+    const inner = loops.some(({ span, kind }) => {
+      if (!within(span, first) || others.every((other) => within(span, other.span))) return false;
+      if (kind !== "loop") return kind === "for";
+      return breaks.some((left) => within(span, left) && left.start < first.start);
+    });
+    if (inner) unsure("one of them inside a for, or after a break");
     // After a loop, anything in an arm that makes rustc start a block may change the order.
     const afterLoop = loops.some(({ span }) => span.end <= first.start);
     if (afterLoop && !this.flow.inArm(step.block)) unsure("after a loop");
@@ -490,6 +498,7 @@ class Borrows {
       returnSpan: (loan) => this.returnSpan(loan),
       escapes: (loan) => this.region(loan.point.to, loan.point.span) === "everywhere",
       endsLater: (at) => this.endsLater(at),
+      returned: (loan) => (this.returned.has(loan) ? this.returnsAt : null),
     };
     return borrowErrors(clashes, escaped, spoiled, about, found);
   }

@@ -88,7 +88,8 @@ export type Graph = {
   choices: Choice[];
   denied: boolean; // a condition has a ! in it
   negated: boolean; // and a ! of more than a name, or a call that is given no variable
-  loops: { span: Span; each: boolean }[]; // each: it is a for
+  loops: { span: Span; kind: "for" | "while" | "loop" }[];
+  breaks: Span[];
   returns: boolean[]; // for each return, whether what it gives back is a call
   tail: Span | null; // what the body ends with, when that is more than a name or a &
 };
@@ -130,6 +131,7 @@ class Lowering {
       denied: false,
       negated: false,
       loops: [],
+      breaks: [],
       returns: [],
       tail: null,
     };
@@ -276,7 +278,7 @@ class Lowering {
       case "if":
         return this.if(expr, to);
       case "while":
-        this.graph.loops.push({ span, each: false });
+        this.graph.loops.push({ span, kind: "while" });
         this.loop((exit) => {
           const [then, otherwise] = this.test(expr.condition);
           this.link(otherwise, [exit]);
@@ -286,17 +288,18 @@ class Lowering {
         this.choice(expr.body, null, [expr.condition.span]);
         return this.assign(to, span);
       case "loop":
-        this.graph.loops.push({ span, each: false });
+        this.graph.loops.push({ span, kind: "loop" });
         this.loop(() => this.lower(expr.body, this.temporary(expr.body.span)));
         return this.assign(to, span);
       case "for":
-        this.graph.loops.push({ span, each: true });
+        this.graph.loops.push({ span, kind: "for" });
         this.for(expr);
         return this.assign(to, span);
       case "break":
       case "continue": {
         const loop = this.loops.at(-1);
         if (!loop) throw new Error(`A ${expr.kind} was outside every loop.`);
+        if (expr.kind === "break") this.graph.breaks.push(span);
         this.forget(loop.depth, span, true);
         return this.leave(expr.kind === "break" ? loop.exit : loop.head);
       }

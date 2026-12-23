@@ -582,6 +582,8 @@ describe("what M2 does not cover yet", () => {
     // rustc may put something before a & that is the value of an if, which ends the loan.
     "let mut b = pick_up();\nlet mut s;\nfor i in 0..2 { s = if 1 > 2 { &mut b } else { s }; }",
     "let mut b = pick_up();\nlet c = true;\nlet mut s;\nfor i in 0..2 { s = if c || c { &mut b } else { s }; }",
+    // What comes after a loop left by a break may be numbered before what is after the break.
+    "fn f(p: &u32, q: u32, c: bool) -> &u32 { let t = &q;\nloop {\nif c { break; }\nreturn t; }\nt }",
     // After returns of calls, rustc may speak of all the curly brackets that the body ends with.
     "fn f(p: &u32, q: u32, c: bool) -> &u32 {\nif c { return p; }\nif c { return k(p); }\n{\n&q\n}\n}\nfn k(a: &u32) -> &u32 { a }",
   ])("%s", (source) => {
