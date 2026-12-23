@@ -24,10 +24,16 @@ type Node = {
   type: RustType | null; // what the expression gives. null until typecheck.ts
 };
 
-export type NumberExpr = Node & { kind: "number"; text: string }; // as written, such as 1_000u32
+// token is the span of the word itself. span also takes in any brackets around it.
+export type NumberExpr = Node & { kind: "number"; text: string; token: Span }; // such as 1_000u32
 export type BoolExpr = Node & { kind: "bool"; value: boolean };
 export type UnitExpr = Node & { kind: "unit" };
-export type NameExpr = Node & { kind: "name"; name: string; variable: Variable | null };
+export type NameExpr = Node & {
+  kind: "name";
+  name: string;
+  token: Span;
+  variable: Variable | null;
+};
 export type CallExpr = Node & {
   kind: "call";
   name: string;
@@ -54,6 +60,7 @@ export type BlockExpr = Node & {
   statements: Statement[];
   tail: Expr | null; // the last expression, when it has no ";"
   cutShort: boolean; // a syntax error swallowed the rest of the block
+  braces: Span; // from "{" to "}". span also takes in any brackets around it.
 };
 export type IfExpr = Node & {
   kind: "if";

@@ -70,6 +70,7 @@ export type Unfinished = {
   next: Token | undefined; // undefined at the end of the program
   sameLine: boolean;
   isLet: boolean;
+  openIf: boolean; // it ends with an if that could still be given an else
   call: string | null; // the function, when the instruction is a call
 };
 
@@ -98,7 +99,7 @@ function checkJudged(unfinished: Unfinished): void {
 }
 
 // The things rustc says it could have read instead, on the same line.
-function expected(previous: Token, isLet: boolean): string {
+function expected({ previous, isLet, openIf }: Unfinished): string {
   // After a bare name rustc could also read a macro, a path or a struct.
   const bare = isName(previous);
   const list = [
@@ -107,7 +108,7 @@ function expected(previous: Token, isLet: boolean): string {
     bare && "::",
     ";",
     "?",
-    isLet && "else",
+    (isLet || openIf) && "else",
     bare && "{",
     !isLet && "}",
   ];
@@ -131,10 +132,10 @@ function advice(unfinished: Unfinished, commands: CommandSignature[]): string {
 // rustc's two messages differ: it can tell a forgotten ";" from a new line.
 export function missingSemicolon(unfinished: Unfinished, commands: CommandSignature[]): Diagnostic {
   checkJudged(unfinished);
-  const { previous, next, sameLine, isLet } = unfinished;
+  const { previous, next, sameLine } = unfinished;
   const plain = advice(unfinished, commands);
   if (sameLine && next) {
-    const message = `expected one of ${expected(previous, isLet)}, or an operator, found ${found(next)}`;
+    const message = `expected one of ${expected(unfinished)}, or an operator, found ${found(next)}`;
     return { code: null, message, plain, span: next.span, related: [] };
   }
   const { end, line } = previous.span;

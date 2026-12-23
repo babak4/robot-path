@@ -543,6 +543,14 @@ describe("what M2 does not cover yet", () => {
     "{ fn f() {} }",
     "fn main() {}",
     "let a = -1;\nwalk(1);\nlet b: u32 = a + -1;",
+    // rustc says something here that we have not copied.
+    "let c = 1\n* 2 }",
+    "{ let c = 1\n* 2 }",
+    "for i in 6..={}",
+    "for i in 0..4294967296 { walk(i); }",
+    "for i in {4}..f(1) {}",
+    "loop { while break {} }",
+    "loop { while { continue; } {} }",
   ])("%s", (source) => {
     const result = run(source, corpusCommands);
     expect(result.kind).toBe("unsupported");

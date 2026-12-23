@@ -119,6 +119,12 @@ class Scope {
   }
 }
 
+function callsUnknown(expr: Expr): boolean {
+  let found = expr.kind === "call" && expr.target?.kind === "unknown";
+  forEachChild(expr, (child) => (found ||= callsUnknown(child)));
+  return found;
+}
+
 function checkBinding({ name, span }: { name: string; span: Span }): void {
   if (!isCapital(name)) return;
   const advice = "Start names with a small letter.";
@@ -208,13 +214,22 @@ class Resolver {
         });
       case "for":
         this.expr(expr.start);
-        if (expr.end) this.expr(expr.end);
+        if (expr.end) this.rangeEnd(expr.start, expr.end);
         return this.scope.within(() => {
           this.bind(expr.variable);
           this.expr(expr.body);
         });
       default:
         return forEachChild(expr, (child) => this.expr(child));
+    }
+  }
+
+  // rustc may take "a..f()" for a slip in writing "a.f()", and then it reports the
+  // unknown function earlier. We have only checked that it waits after a number.
+  private rangeEnd(start: Expr, end: Expr): void {
+    this.expr(end);
+    if (start.kind !== "number" && callsUnknown(end)) {
+      throw new Unsupported(end.span, "a range that ends with an unknown function");
     }
   }
 
@@ -233,7 +248,7 @@ class Resolver {
   }
 
   private value(expr: NameExpr): void {
-    const { name, span } = expr;
+    const { name, token: span } = expr;
     expr.variable = this.scope.find(name) ?? null;
     if (expr.variable) return;
     if (this.find(name)) throw new Unsupported(span, "a name with no brackets after it");

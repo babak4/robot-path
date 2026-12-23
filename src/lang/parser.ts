@@ -55,6 +55,15 @@ function startsExpression(token: Token | undefined): boolean {
   return token.kind === "number" || STARTS_EXPRESSION.has(token.text);
 }
 
+// Whether the last thing written is an if with no else.
+function endsInOpenIf(expr: Expr): boolean {
+  if (expr.kind === "if") return !expr.otherwise || endsInOpenIf(expr.otherwise);
+  if (expr.kind === "assign") return endsInOpenIf(expr.value);
+  if (expr.kind === "binary") return endsInOpenIf(expr.right);
+  if (expr.kind === "unary") return endsInOpenIf(expr.operand);
+  return expr.kind === "return" && expr.value !== null && endsInOpenIf(expr.value);
+}
+
 class Parser {
   private at = 0;
   private depth = 0;
@@ -140,7 +149,15 @@ class Parser {
   program(): Program {
     const { statements, tail, cutShort } = this.statements(true);
     const span = { start: 0, end: this.source.length, line: 1 };
-    const body: BlockExpr = { kind: "block", statements, tail, cutShort, span, type: null };
+    const body: BlockExpr = {
+      kind: "block",
+      statements,
+      tail,
+      cutShort,
+      span,
+      braces: span,
+      type: null,
+    };
     return { body, functions: this.functions };
   }
 
@@ -156,7 +173,7 @@ class Parser {
       }
       if (token.text === "let") {
         const statement = this.letStatement();
-        if (this.take(";") || this.recover(null, true)) statements.push(statement);
+        if (this.take(";") || this.recover(statement.value, true)) statements.push(statement);
         else cutShort = true;
         continue;
       }
@@ -183,12 +200,25 @@ class Parser {
     if (next?.kind === "number" && this.peek(1)?.text === ".") {
       this.refuse(next, "a decimal number");
     }
-    const call = expr?.kind === "call" ? expr.name : null;
-    const unfinished = { previous, next, sameLine, isLet, call };
+    // Here rustc may guess that the ";" belongs before the "*", and say something else.
+    if (isLet && expr && this.splitAtStar(expr))
+      this.refuse(previous, 'a "*" split over two lines');
+    const call = !isLet && expr?.kind === "call" ? expr.name : null;
+    const openIf = previous.text === "}" && expr !== null && endsInOpenIf(expr);
+    const unfinished = { previous, next, sameLine, isLet, openIf, call };
     this.syntax.push(missingSemicolon(unfinished, this.commands));
     if (!sameLine) return true;
     this.skipRestOfBlock();
     return false;
+  }
+
+  private splitAtStar(expr: Expr): boolean {
+    let split =
+      expr.kind === "binary" &&
+      expr.operator === "*" &&
+      this.source.slice(expr.left.span.end, expr.right.span.start).includes("\n");
+    forEachChild(expr, (child) => (split ||= this.splitAtStar(child)));
+    return split;
   }
 
   private skipRestOfBlock(): void {
@@ -272,7 +302,15 @@ class Parser {
       const { statements, tail, cutShort } = this.statements(false);
       this.expect("}");
       const span = this.spanFrom(open);
-      return this.node({ kind: "block", statements, tail, cutShort, span, type: null });
+      return this.node({
+        kind: "block",
+        statements,
+        tail,
+        cutShort,
+        span,
+        braces: span,
+        type: null,
+      });
     });
   }
 
@@ -318,6 +356,8 @@ class Parser {
     this.expect("in");
     const start = this.expression(true);
     const range = this.take("..") ?? this.take("..=");
+    // Here rustc reads no end, and takes the "{" for the body.
+    if (range && this.is("{")) this.refuse(range, "a range with no end");
     const end = range ? this.expression(true) : null;
     const header = this.spanFrom(first);
     const body = this.block();
@@ -426,7 +466,7 @@ class Parser {
     const first = this.next();
     const { span, text, kind } = first;
     const leaf = { span, type: null };
-    if (kind === "number") return this.node({ ...leaf, kind: "number", text });
+    if (kind === "number") return this.node({ ...leaf, kind: "number", text, token: span });
     if (text === "true" || text === "false") {
       return this.node({ ...leaf, kind: "bool", value: text === "true" });
     }
@@ -446,7 +486,7 @@ class Parser {
     }
     if (!isName(first)) this.refuse(first);
     if (this.is("(")) return this.call(first);
-    return this.node({ ...leaf, kind: "name", name: text, variable: null });
+    return this.node({ ...leaf, kind: "name", name: text, token: span, variable: null });
   }
 
   // (value) is the value, with the brackets counted in where it is.

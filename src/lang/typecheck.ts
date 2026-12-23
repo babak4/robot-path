@@ -25,8 +25,10 @@ import type { CommandSignature, Diagnostic, RustType, Span } from "./types";
 
 // An int is a whole number whose type is not settled yet. Uses of it settle it, and
 // one that nothing settles is an i32.
+// An open one is not even known to be a number. Anything settles it.
 type IntVar = { kind: "int"; settled: Ty | null };
-type Ty = { kind: "u32" | "i32" | "bool" | "unit" | "never" | "error" } | IntVar;
+type Open = { kind: "open"; settled: Ty | null };
+type Ty = { kind: "u32" | "i32" | "bool" | "unit" | "never" | "error" } | IntVar | Open;
 
 const U32: Ty = { kind: "u32" };
 const I32: Ty = { kind: "i32" };
@@ -39,7 +41,7 @@ const newInt = (): Ty => ({ kind: "int", settled: null });
 
 function resolve(ty: Ty): Ty {
   let at = ty;
-  while (at.kind === "int" && at.settled) at = at.settled;
+  while ((at.kind === "int" || at.kind === "open") && at.settled) at = at.settled;
   return at;
 }
 
@@ -50,7 +52,9 @@ function unify(first: Ty, second: Ty): boolean {
   const a = resolve(first);
   const b = resolve(second);
   if (a === b || a.kind === "error" || b.kind === "error") return true;
-  if (a.kind === "int" && isNumber(b)) a.settled = b;
+  if (a.kind === "open") a.settled = b;
+  else if (b.kind === "open") b.settled = a;
+  else if (a.kind === "int" && isNumber(b)) a.settled = b;
   else if (b.kind === "int" && isNumber(a)) b.settled = a;
   else return a.kind === b.kind;
   return true;
@@ -76,16 +80,27 @@ const condition = (lead: string): Wanted => ({ ty: BOOL, lead });
 
 type Loop = { isLoop: boolean; broken: boolean; wanted: Wanted; reported: boolean };
 
-type Literal = { expr: NumberExpr; ty: Ty; negated: boolean; givenTo: string | null };
+type Literal = {
+  expr: NumberExpr;
+  ty: Ty;
+  negated: boolean;
+  givenTo: string | null;
+  excludedEnd: boolean; // written after ".."
+};
 
 const MAXIMUM = { u32: 4294967295n, i32: 2147483647n };
 
 // What an error in an argument or a result needs to know about a function.
 type Called = { signature: CommandSignature; params: Ty[]; result: Ty };
 
-// The span rustc marks in a block of an if or else: its last value, if it has one.
+// The span rustc marks in the else of an if whose two parts differ: its last value, or
+// its last instruction.
 function lastValue(expr: Expr): Span {
-  return expr.kind === "block" && expr.tail ? lastValue(expr.tail) : expr.span;
+  if (expr.kind !== "block") return expr.span;
+  if (expr.tail) return lastValue(expr.tail);
+  const last = expr.statements.at(-1);
+  if (!last) return expr.braces;
+  return last.kind === "expr" ? last.expr.span : last.span;
 }
 
 // These pass what is wanted of them down to the values inside them.
@@ -98,11 +113,13 @@ class Checker {
   private readonly variables = new Map<Variable, Ty>();
   private readonly expressions: [Expr, Ty][] = [];
   private negations: { span: Span; ty: Ty }[] = [];
-  private loops: Loop[] = [];
+  private loops: (Loop | null)[] = []; // null stands for the condition of a while
   // As in rustc: nothing after this point can be reached.
   private diverges = false;
   private result: Ty = UNIT;
   private returnLead = "";
+  // As in rustc: after one return that does not fit, no other return is reported.
+  private returnFailed = false;
 
   private report(code: string, message: string, plain: string, span: Span): void {
     this.errors.push({ code, message, plain, span, related: [] });
@@ -150,17 +167,19 @@ class Checker {
       case "call":
         return this.call(expr);
       case "unary":
-        return this.unary(expr);
+        return this.unary(expr, wanted);
       case "binary":
         return this.binary(expr);
       case "assign": {
         const target = this.check(expr.target, null);
-        if (expr.operator === "=") {
-          this.check(expr.value, { ty: target, lead: `${expr.target.name} holds` });
-        } else {
+        if (expr.operator !== "=") {
           this.sum(target, this.check(expr.value, null), expr.span);
+          return UNIT;
         }
-        return UNIT;
+        const wanted = { ty: target, lead: `${expr.target.name} holds` };
+        const value = this.check(expr.value, wanted);
+        // rustc says no more about an assignment that it could not type.
+        return [target, value].some((ty) => resolve(ty).kind === "error") ? ERROR : UNIT;
       }
       case "borrow":
         throw new Unsupported(expr.span, "borrowing with &");
@@ -171,8 +190,14 @@ class Checker {
       case "loop":
         return this.loop(expr, wanted);
       case "while": {
+        const diverges = this.diverges;
+        // rustc does not let break or continue in the condition reach an outer loop.
+        this.loops.push(null);
         this.check(expr.condition, condition("The condition of a while must be"));
+        this.loops.pop();
         this.body(expr.body, false);
+        // The condition is part of the loop, so it does not decide what comes after.
+        this.diverges = diverges;
         return UNIT;
       }
       case "for":
@@ -189,12 +214,14 @@ class Checker {
     const suffix = /[iu]32$/.exec(expr.text)?.[0];
     let ty = newInt();
     if (suffix) ty = suffix === "u32" ? U32 : I32;
-    this.literals.push({ expr, ty, negated: false, givenTo: null });
+    this.literals.push({ expr, ty, negated: false, givenTo: null, excludedEnd: false });
     return ty;
   }
 
-  private unary({ operator, operand, span }: UnaryExpr): Ty {
-    const ty = resolve(this.check(operand, null));
+  private unary({ operator, operand, span }: UnaryExpr, wanted: Wanted): Ty {
+    // rustc passes what is wanted on through - and !, so that an if or a block inside
+    // reports its own values.
+    const ty = resolve(this.typeOf(operand, wanted));
     if (ty.kind === "error") return ty;
     if (operator === "!") {
       if (ty.kind === "bool" || isNumber(ty)) return ty;
@@ -279,7 +306,7 @@ class Checker {
         return;
       }
       // rustc gathers these, and reports them together.
-      const actual = this.check(arg, null);
+      const actual = this.typeOf(arg, wanted);
       const literal = this.literals.at(-1);
       if (literal?.expr === arg) literal.givenTo = expr.name;
       if (!coerce(actual, ty)) wrong.push({ span: arg.span, wanted, ty: actual });
@@ -330,7 +357,7 @@ class Checker {
   }
 
   // emptySpan is where rustc points when a value is wanted and there is none.
-  private block(block: BlockExpr, wanted: Wanted, emptySpan = block.span): Ty {
+  private block(block: BlockExpr, wanted: Wanted, emptySpan = block.braces): Ty {
     const before = this.diverges;
     this.diverges = false;
     for (const statement of block.statements) this.statement(statement);
@@ -367,35 +394,41 @@ class Checker {
   }
 
   private if({ condition: test, then, otherwise, span }: IfExpr, wanted: Wanted): Ty {
-    this.check(test, condition("The condition of an if must be"));
+    const tested = this.check(test, condition("The condition of an if must be"));
+    // rustc says no more about an if whose condition it could not type.
+    const lost = resolve(tested).kind === "error";
     const before = this.diverges;
     if (!otherwise) {
-      this.ifAlone(then, wanted, span);
+      const alone = this.ifAlone(then, wanted, span);
       this.diverges = before;
-      return UNIT;
+      return lost ? ERROR : alone;
     }
     this.diverges = false;
     const first = this.check(then, wanted);
     const firstDiverges = this.diverges;
     this.diverges = false;
     const second = this.check(otherwise, wanted);
-    const both = firstDiverges && this.diverges;
-    this.diverges = before || both;
-    if (both) return NEVER;
-    if (!wanted) return this.either(first, second, lastValue(otherwise));
-    const failed = [first, second].some((ty) => resolve(ty).kind === "error");
-    return failed ? ERROR : wanted.ty;
+    // As in rustc, two parts that both leave early must still give the same kind.
+    this.diverges = before || (firstDiverges && this.diverges);
+    const result = wanted
+      ? this.all(wanted.ty, first, second)
+      : this.either(first, second, lastValue(otherwise));
+    return lost ? ERROR : result;
   }
 
-  private ifAlone(then: BlockExpr, wanted: Wanted, span: Span): void {
+  private all(wanted: Ty, ...branches: Ty[]): Ty {
+    return branches.some((ty) => resolve(ty).kind === "error") ? ERROR : wanted;
+  }
+
+  private ifAlone(then: BlockExpr, wanted: Wanted, span: Span): Ty {
     if (wanted && resolve(wanted.ty).kind === "unit") {
-      this.check(then, wanted);
-      return;
+      return resolve(this.check(then, wanted)).kind === "error" ? ERROR : UNIT;
     }
     const ty = resolve(this.check(then, null));
     if (wanted || !["unit", "never", "error"].includes(ty.kind)) {
       throw new Unsupported(span, "an if with no else, where a value is needed");
     }
+    return ty.kind === "error" ? ERROR : UNIT;
   }
 
   // The type of an if and else when nothing outside says what it should be.
@@ -432,21 +465,24 @@ class Checker {
     return wanted ? wanted.ty : UNIT;
   }
 
-  private for({ variable, start, end, body }: ForExpr): Ty {
-    let first = resolve(this.check(start, null));
+  private for({ variable, start, end, inclusive, body }: ForExpr): Ty {
+    const first = resolve(this.check(start, null));
     const refuse = (): never => {
       throw new Unsupported(start.span, "a for over something that is not a range of numbers");
     };
     if (first.kind !== "error" && (!end || !isNumber(first))) refuse();
     if (end && first.kind === "error") {
-      // The other end can still tell what the loop counts.
-      first = resolve(this.check(end, null));
-      if (first.kind !== "error" && !isNumber(first)) refuse();
+      // rustc wants nothing of the other end, so an if or a block there agrees with itself.
+      this.typeOf(end, { ty: ERROR, lead: "" });
     } else if (end) {
       const lead = "Both ends of a range must be the same kind. This end must be";
       this.check(end, { ty: first, lead });
     }
-    this.variables.set(variable, first);
+    const last = this.literals.at(-1);
+    if (last && last.expr === end && !inclusive) last.excludedEnd = true;
+    // With a start it cannot type, rustc takes the variable's kind from its first use.
+    const open: Ty = { kind: "open", settled: null };
+    this.variables.set(variable, first.kind === "error" ? open : first);
     this.body(body, false);
     return UNIT;
   }
@@ -466,14 +502,27 @@ class Checker {
   }
 
   private return({ value, span }: ReturnExpr): Ty {
-    if (value) this.check(value, { ty: this.result, lead: this.returnLead });
+    if (value) this.returned(value);
     else if (this.result.kind !== "unit") throw new Unsupported(span, "return with no value");
     return NEVER;
+  }
+
+  private returned(value: Expr): void {
+    const wanted = { ty: this.result, lead: this.returnLead };
+    // A block or an if reports its own values, whatever came before.
+    const ty = this.typeOf(value, wanted);
+    const failed = resolve(ty).kind === "error";
+    if (!failed && !passesOn(value) && !this.returnFailed && !coerce(ty, wanted.ty)) {
+      this.mismatch(value.span, wanted, ty);
+      this.returnFailed = true;
+    }
+    this.returnFailed ||= failed;
   }
 
   private startBody(result: Ty, returnLead: string): void {
     this.result = result;
     this.returnLead = returnLead;
+    this.returnFailed = false;
     this.diverges = false;
     this.loops = [];
   }
@@ -508,7 +557,9 @@ class Checker {
       const settled = resolve(ty);
       if (settled.kind === "int") settled.settled = I32;
       const { kind } = resolve(ty);
-      return kind === "never" || kind === "error" || kind === "int" ? null : { kind };
+      return kind === "u32" || kind === "i32" || kind === "bool" || kind === "unit"
+        ? { kind }
+        : null;
     };
     for (const [variable, ty] of this.variables) variable.type = written(ty);
     for (const [expr, ty] of this.expressions) expr.type = written(ty);
@@ -516,15 +567,20 @@ class Checker {
 
   // rustc looks for numbers that are too big only once everything else is right.
   numbersTooBig(): Diagnostic[] {
-    const tooBig = this.literals.flatMap(({ expr, ty, negated, givenTo }) => {
+    const tooBig = this.literals.flatMap(({ expr, ty, negated, givenTo, excludedEnd }) => {
       const type = resolve(ty).kind === "u32" ? "u32" : "i32";
       const max = MAXIMUM[type] + (negated ? 1n : 0n);
-      if (BigInt(digits(expr.text)) <= max) return [];
+      const value = BigInt(digits(expr.text));
+      if (value <= max) return [];
+      // rustc words this one differently, and marks the whole range.
+      if (excludedEnd && value === max + 1n) {
+        throw new Unsupported(expr.token, "a range that ends one past the largest number");
+      }
       const plain = givenTo
         ? `${expr.text} is too big for ${givenTo}. The largest number it can take is ${MAXIMUM[type]}.`
         : `${expr.text} is too big for ${inWords(ty)}. The largest ${type} is ${MAXIMUM[type]}.`;
       const message = `literal out of range for \`${type}\``;
-      return [{ code: "overflowing_literals", message, plain, span: expr.span, related: [] }];
+      return [{ code: "overflowing_literals", message, plain, span: expr.token, related: [] }];
     });
     return tooBig.sort((a, b) => a.span.start - b.span.start);
   }

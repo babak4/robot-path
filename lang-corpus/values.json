@@ -1568,5 +1568,307 @@
         "line": 3
       }
     ]
+  },
+  {
+    "name": "overflow: the number inside brackets is marked",
+    "source": "walk(5000000000);\nwalk(\n(\n5000000000\n));",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      },
+      {
+        "code": "overflowing_literals",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0425: a name in brackets is marked where it stands",
+    "source": "let n = (\nn );",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: only the first return that does not fit",
+    "source": "return false;\nreturn 1;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a return after a return that nobody can type",
+    "source": "return q;\nif true { return false; }",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: the last line after a return that does not fit",
+    "source": "return false;\ntrue",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a minus before an if",
+    "source": "return -if true { () } else { 5 };",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a not before an if",
+    "source": "let b = !if true {\ntrue } else { 3 } && true;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: an if with a condition of the wrong kind still compares its parts",
+    "source": "if () { } else if -8 { {} loop { 5u32 } 3 } else { return true; loop { } };",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: two parts that both leave early",
+    "source": "if true { return; 5 } else { return; false };",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: else ends with a line that has a semicolon",
+    "source": "let x = if true {\n1\n} else {\n2;\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: else ends with a command and a semicolon",
+    "source": "let x = if true {\n1\n} else {\nlet y = 1;\nwalk(y);\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0308: nothing more after a condition nobody can type",
+    "source": "let n = if q < 1 { };\nlet c: u32 = n;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: the start of a range is unknown and the variable is used",
+    "source": "for n in q..5 {\n n\n}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: the start of a range is unknown, so the first use decides",
+    "source": "for n in q..true {\n walk(n);\n let x: bool = n;\n}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: the start of a range is unknown, so a condition decides",
+    "source": "for n in q..5 {\n if n {}\n walk(n);\n}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: the start of a range is unknown, and a copy shares the kind",
+    "source": "for n in q..5 {\n let y = n;\n walk(y);\n let z: bool = y;\n}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: a while that never tests does not end a function",
+    "source": "fn g() -> u32 { while loop {} {}\nwalk(1); }\ng();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a return in the test of a while does not end a function",
+    "source": "fn g() -> u32 { while return 1 {}\nwalk(1); }\ng();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a break after a return still counts",
+    "source": "fn g() -> u32 { loop { return 1; break; } }\ng();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: a command after an if that could take an else",
+    "source": "let mut c = 1;\nc = if true {} walk(1);",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: unknown function at the end of a range that starts with a number",
+    "source": "for b in 4..f(1) {}\nlet c = a;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: an unknown function among the arguments",
+    "source": "let c = f(walk());\nlet d = a;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      },
+      {
+        "code": "E0061",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: else ends with a let",
+    "source": "loop {\nlet n: u32 = if true { 4 } else {\nlet a = 3;\n};\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a block in brackets on its own lines",
+    "source": "let a: u32 = (\n{\n}\n);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: an else that ends with a block in brackets",
+    "source": "let x = if true {\n1\n} else {\n(\n{\n}\n)\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 5
+      }
+    ]
   }
 ]
