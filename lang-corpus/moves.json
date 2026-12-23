@@ -1,0 +1,1278 @@
+[
+  {
+    "name": "E0382: give twice",
+    "source": "let crate_a = pick_up();\ngive(crate_a);\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: scan after give",
+    "source": "let crate_a = pick_up();\ngive(crate_a);\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: repair after give",
+    "source": "let mut crate_a = pick_up();\ngive(crate_a);\nrepair(&mut crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved into a variable",
+    "source": "let crate_a = pick_up();\nlet crate_b = crate_a;\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: a bare name moves",
+    "source": "let crate_a = pick_up();\ncrate_a;\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved in one branch",
+    "source": "let crate_a = pick_up();\nif true {\n  give(crate_a);\n}\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved in both branches",
+    "source": "let crate_a = pick_up();\nif true {\n  give(crate_a);\n} else {\n  give(crate_a);\n}\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved in if false",
+    "source": "let crate_a = pick_up();\nif false {\n  give(crate_a);\n}\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved in the else, used after",
+    "source": "let crate_a = pick_up();\nlet n = 1;\nif n > 0 {\n  turn_left();\n} else {\n  give(crate_a);\n}\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0382: the else is checked before the then",
+    "source": "let crate_a = pick_up();\ngive(crate_a);\nif true { give(crate_a); } else { scan(&crate_a); }",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved by an if used as a value",
+    "source": "let crate_a = pick_up();\nlet crate_b = if true { crate_a } else { pick_up() };\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved by a block used as a value",
+    "source": "let crate_a = pick_up();\nlet crate_b = {\n  walk(1);\n  crate_a\n};\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0382: in a while",
+    "source": "let crate_a = pick_up();\nlet mut n = 0;\nwhile n < 3 {\n  give(crate_a);\n  n += 1;\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: used after a while that moves",
+    "source": "let crate_a = pick_up();\nlet mut n = 0;\nwhile n < 3 {\n  scan(&crate_a);\n  give(crate_a);\n  n += 1;\n}\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0382: in a while false",
+    "source": "let crate_a = pick_up();\nwhile false {\n  give(crate_a);\n}\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: in a loop",
+    "source": "let crate_a = pick_up();\nloop {\n  give(crate_a);\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: loop with a break",
+    "source": "let crate_a = pick_up();\nlet mut n = 0;\nloop {\n  n += 1;\n  scan(&crate_a);\n  if n > 2 {\n    give(crate_a);\n  }\n  if n > 4 {\n    break;\n  }\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: after a loop that moved and broke",
+    "source": "let crate_a = pick_up();\nloop {\n  give(crate_a);\n  break;\n}\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0382: in a for",
+    "source": "let crate_a = pick_up();\nfor i in 0..3 {\n  give(crate_a);\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved in a for, used after",
+    "source": "let crate_a = pick_up();\nfor i in 0..3 {\n  scan(&crate_a);\n}\ngive(crate_a);\nfor i in 0..3 {\n  scan(&crate_a);\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0382: into a function of your own",
+    "source": "fn store(item: Crate) {}\nlet crate_a = pick_up();\nstore(crate_a);\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: given to a function and back, then the old name",
+    "source": "fn pass(item: Crate) -> Crate { item }\nlet crate_a = pick_up();\nlet crate_b = pass(crate_a);\ngive(crate_b);\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: ownership returned but not kept",
+    "source": "fn pass(item: Crate) -> Crate { item }\nlet crate_a = pick_up();\npass(crate_a);\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: used twice in one call",
+    "source": "fn both(a: Crate, b: Crate) {}\nlet crate_a = pick_up();\nboth(crate_a, crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: inside a function",
+    "source": "fn f(item: Crate) {\n  give(item);\n  give(item);\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: a parameter moved in a loop",
+    "source": "fn f(item: Crate) {\n  loop {\n    give(item);\n  }\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: returned after moving",
+    "source": "fn f(item: Crate) -> Crate {\n  give(item);\n  item\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: the shadowing value is moved",
+    "source": "let crate_a = pick_up();\nlet crate_a = pick_up();\ngive(crate_a);\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: the outer value after a shadow in a block",
+    "source": "let crate_a = pick_up();\ngive(crate_a);\n{\n  let crate_a = pick_up();\n  give(crate_a);\n}\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0382: reassigned, then moved again",
+    "source": "let mut crate_a = pick_up();\ngive(crate_a);\ncrate_a = pick_up();\ngive(crate_a);\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: reassigned in only one branch",
+    "source": "let mut crate_a = pick_up();\ngive(crate_a);\nif true {\n  crate_a = pick_up();\n}\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0382: reassigned on only some passes",
+    "source": "let mut crate_a = pick_up();\nlet mut i = 0;\nwhile i < 3 {\n  give(crate_a);\n  i += 1;\n  if i < 3 {\n    crate_a = pick_up();\n  }\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: one report for each move",
+    "source": "let crate_a = pick_up();\ngive(crate_a);\ngive(crate_a);\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      },
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: the same move seen twice is reported once",
+    "source": "let crate_a = pick_up();\ngive(crate_a);\nscan(&crate_a);\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved on the right of &&",
+    "source": "fn take(item: Crate) -> bool { true }\nlet crate_a = pick_up();\nlet go = false;\nif go && take(crate_a) {}\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved into a let with no value",
+    "source": "let crate_a = pick_up();\nlet crate_b;\ncrate_b = crate_a;\ngive(crate_a);\ngive(crate_b);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: after a slip with a missing semicolon after let",
+    "source": "let crate_a = pick_up()\ngive(crate_a);\ngive(crate_a);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: main is judged though a function has a type error",
+    "source": "let crate_a = pick_up();\ngive(crate_a);\ngive(crate_a);\nfn f() { walk(true); }",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 4
+      },
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: a function is judged though main has a type error",
+    "source": "walk(true);\nfn f(item: Crate) { give(item); give(item); }",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0382",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0382: main before the functions",
+    "source": "fn f(item: Crate) {\n  give(item);\n  give(item);\n}\nlet crate_a = pick_up();\ngive(crate_a);\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 7
+      },
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "accepted: give once",
+    "source": "let crate_a = pick_up();\nscan(&crate_a);\ngive(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: moved in each of two branches",
+    "source": "let crate_a = pick_up();\nif true {\n  give(crate_a);\n} else {\n  give(crate_a);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: moved and then return",
+    "source": "let crate_a = pick_up();\nif true {\n  give(crate_a);\n  return;\n}\ngive(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: moved and then break",
+    "source": "let crate_a = pick_up();\nloop {\n  give(crate_a);\n  break;\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: moved after return",
+    "source": "let crate_a = pick_up();\nreturn;\ngive(crate_a);\ngive(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: moved after an endless loop",
+    "source": "let crate_a = pick_up();\nloop {}\ngive(crate_a);\ngive(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a new value each pass",
+    "source": "for i in 0..3 {\n  let crate_a = pick_up();\n  give(crate_a);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: given a new value before the next pass",
+    "source": "let mut crate_a = pick_up();\nlet mut i = 0;\nwhile i < 3 {\n  give(crate_a);\n  crate_a = pick_up();\n  i += 1;\n}\ngive(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: given a new value after a move",
+    "source": "let mut crate_a = pick_up();\ngive(crate_a);\ncrate_a = pick_up();\nscan(&crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: moved to itself",
+    "source": "let mut crate_a = pick_up();\ncrate_a = crate_a;\nscan(&crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: passed through a function",
+    "source": "fn pass(item: Crate) -> Crate { item }\nlet crate_a = pick_up();\nlet crate_a = pass(crate_a);\ngive(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a number is copied",
+    "source": "let tiles = 2;\nlet more = tiles;\nwalk(tiles);\nwalk(more);",
+    "expect": []
+  },
+  {
+    "name": "accepted: numbers in a loop",
+    "source": "fn f(n: u32) { walk(n); walk(n); }\nlet n = 2;\nfor i in 0..n {\n  f(n);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: moved on the only pass",
+    "source": "let mut n = 0;\nlet crate_a = pick_up();\nloop {\n  if n > 0 {\n    give(crate_a);\n    break;\n  }\n  n += 1;\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: lent to a function many times",
+    "source": "let mut crate_a = pick_up();\nloop {\n  scan(&crate_a);\n  repair(&mut crate_a);\n  scan(&mut crate_a);\n  break;\n}\ngive(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a command result not kept",
+    "source": "pick_up();\nlet crate_a: Crate = pick_up();\ngive(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a function that gives back a crate",
+    "source": "fn fetch() -> Crate { pick_up() }\nlet crate_a = fetch();\ngive(crate_a);\ngive(fetch());",
+    "expect": []
+  },
+  {
+    "name": "accepted: moved in branches that are used as values",
+    "source": "let crate_a = pick_up();\nlet crate_b = if true { crate_a } else { crate_a };\ngive(crate_b);",
+    "expect": []
+  },
+  {
+    "name": "E0381: never given a value",
+    "source": "let tiles: u32;\nwalk(tiles);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0381: given a value too late",
+    "source": "let tiles;\nwalk(tiles);\ntiles = 1;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0381: only in one branch",
+    "source": "let tiles: u32;\nif true {\n  tiles = 1;\n}\nwalk(tiles);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0381: only in the else",
+    "source": "let tiles: u32;\nif true {\n  walk(1);\n} else {\n  tiles = 1;\n}\nwalk(tiles);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0381: while true may not run",
+    "source": "let tiles: u32;\nwhile true {\n  tiles = 1;\n  break;\n}\nwalk(tiles);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0381: add to nothing",
+    "source": "let tiles: u32;\ntiles += 1;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0381: a mut variable too",
+    "source": "let mut tiles: u32;\ntiles += 1;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0381: used in the sum before",
+    "source": "let tiles: u32;\nlet more = tiles + 1;\ntiles = 2;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0381: copied before it is set",
+    "source": "let tiles: u32;\nlet more = tiles;\ntiles = 1;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0381: lend nothing",
+    "source": "let crate_a: Crate;\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0381: lend nothing for changes",
+    "source": "let crate_a: Crate;\nrepair(&mut crate_a);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0381: give nothing",
+    "source": "let crate_a: Crate;\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0381: one report for each variable",
+    "source": "let tiles: u32;\nwalk(tiles);\nwalk(tiles);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0381: two variables",
+    "source": "let x: u32;\nlet y: u32;\nwalk(y);\nwalk(x);\nwalk(y);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 3
+      },
+      {
+        "code": "E0381",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0381: a new one on each pass",
+    "source": "let mut i = 0;\nwhile i < 2 {\n  let crate_a: Crate;\n  if i == 0 {\n    crate_a = pick_up();\n  }\n  give(crate_a);\n  i += 1;\n}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0381: set in a for only",
+    "source": "let mut tiles: u32;\nfor i in 0..3 {\n  tiles = i;\n}\nwalk(tiles);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0381: in a function",
+    "source": "fn f(n: u32) -> u32 {\n  let x: u32;\n  if n > 0 {\n    x = 1;\n  }\n  x\n}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0381: inside the if before it is set",
+    "source": "let x: u32;\nloop {\n  if true {\n    walk(x);\n    x = 1;\n  }\n  break;\n}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0381: an if without a semicolon in an if",
+    "source": "let x: u32;\nif true {\n  if true {\n    x = 1;\n  }\n}\nwalk(x);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0381: the condition of an if",
+    "source": "let go: bool;\nif go {\n  turn_left();\n}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "accepted: set in both branches",
+    "source": "let tiles: u32;\nif true {\n  tiles = 1;\n} else {\n  tiles = 2;\n}\nwalk(tiles);",
+    "expect": []
+  },
+  {
+    "name": "accepted: set in the loop before break",
+    "source": "let tiles: u32;\nloop {\n  tiles = 1;\n  break;\n}\nwalk(tiles);",
+    "expect": []
+  },
+  {
+    "name": "accepted: the other branch returns",
+    "source": "let tiles: u32;\nif true {\n  tiles = 1;\n} else {\n  return;\n}\nwalk(tiles);",
+    "expect": []
+  },
+  {
+    "name": "accepted: the other branch loops for ever",
+    "source": "let tiles: u32;\nif true {\n  tiles = 1;\n} else {\n  loop {}\n}\nwalk(tiles);",
+    "expect": []
+  },
+  {
+    "name": "accepted: set in a block",
+    "source": "let tiles;\n{\n  tiles = 1;\n}\nwalk(tiles);",
+    "expect": []
+  },
+  {
+    "name": "accepted: never used",
+    "source": "let tiles: u32;\nwalk(1);",
+    "expect": []
+  },
+  {
+    "name": "accepted: set then used in the same pass",
+    "source": "let mut n = 0;\nwhile n < 2 {\n  let tiles: u32;\n  tiles = 1;\n  n += tiles;\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: the type comes later",
+    "source": "let tiles;\ntiles = 3;\nwalk(tiles);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a crate set later",
+    "source": "let crate_a;\ncrate_a = pick_up();\ngive(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a mut one set twice",
+    "source": "let mut tiles;\ntiles = 1;\nwalk(tiles);\ntiles = 2;\nwalk(tiles);",
+    "expect": []
+  },
+  {
+    "name": "accepted: each arm sets it",
+    "source": "fn f(n: u32) -> u32 {\n  let x;\n  if n > 2 {\n    x = 1;\n  } else if n > 1 {\n    x = 2;\n  } else {\n    x = 3;\n  }\n  x\n}\nwalk(f(2));",
+    "expect": []
+  },
+  {
+    "name": "E0384: assign to a let",
+    "source": "let tiles = 1;\ntiles = 2;",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0384: add to a let",
+    "source": "let tiles: u32 = 1;\ntiles += 1;",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0384: each change is reported",
+    "source": "let x = 1;\nx = 2;\nx = 3;\nx += 1;",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 2
+      },
+      {
+        "code": "E0384",
+        "line": 3
+      },
+      {
+        "code": "E0384",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0384: the second value",
+    "source": "let x: u32;\nx = 2;\nx = 3;",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0384: after one branch",
+    "source": "let x: u32;\nif true {\n  x = 1;\n}\nx = 2;",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0384: in a loop",
+    "source": "let x: u32;\nloop {\n  x = 1;\n}",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0384: in a while",
+    "source": "let x: u32;\nlet mut n = 0;\nwhile n < 2 {\n  x = 1;\n  n += 1;\n}",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0384: after a loop",
+    "source": "let x: u32;\nloop {\n  x = 1;\n  break;\n}\nx = 2;",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0384: a parameter",
+    "source": "fn f(n: u32) {\n  n = 2;\n}",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0384: the value of a for",
+    "source": "for i in 0..3 {\n  i = 1;\n}",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0384: a crate",
+    "source": "let crate_a = pick_up();\ncrate_a = pick_up();\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0384: a moved crate",
+    "source": "let crate_a = pick_up();\nlet crate_b = crate_a;\ncrate_a = pick_up();\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0384: add in an if",
+    "source": "let x = 5;\nif x > 0 {\n  x += x;\n}",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0384: the order of main and its functions",
+    "source": "fn f(n: u32) {\n  n = 2;\n}\nfor i in 0..3 {\n  i = 1;\n}",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 5
+      },
+      {
+        "code": "E0384",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0384: after a slip with a missing semicolon after let",
+    "source": "let x = 1\nx = 2;",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0384",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "accepted: assign to a mut",
+    "source": "let mut tiles = 1;\ntiles = 2;\nwalk(tiles);",
+    "expect": []
+  },
+  {
+    "name": "accepted: shadow instead of assign",
+    "source": "let tiles = 1;\nlet tiles = tiles + 1;\nwalk(tiles);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a new variable on each pass",
+    "source": "let mut n = 0;\nwhile n < 2 {\n  let x: u32;\n  x = 1;\n  n += x;\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: one value in each branch",
+    "source": "let x: u32;\nif true {\n  x = 1;\n} else {\n  x = 2;\n}\nwalk(x);",
+    "expect": []
+  },
+  {
+    "name": "accepted: one value in a loop that breaks",
+    "source": "let x: u32;\nlet mut n = 0;\nloop {\n  n += 1;\n  if n > 2 {\n    x = n;\n    break;\n  }\n}\nwalk(x);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a parameter shadowed by a mut",
+    "source": "fn f(n: u32) -> u32 {\n  let mut n = n;\n  n += 1;\n  n\n}\nwalk(f(1));",
+    "expect": []
+  },
+  {
+    "name": "accepted: the value of a for shadowed by a mut",
+    "source": "for i in 0..3 {\n  let mut i = i;\n  i += 1;\n  walk(i);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a mut crate changed",
+    "source": "let mut crate_a = pick_up();\ncrate_a = pick_up();\ngive(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "E0596: repair a let",
+    "source": "let crate_a = pick_up();\nrepair(&mut crate_a);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: scan with &mut",
+    "source": "let crate_a = pick_up();\nscan(&mut crate_a);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: two borrows make one report at the let",
+    "source": "let crate_a = pick_up();\nrepair(&mut crate_a);\nrepair(&mut crate_a);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0596: three borrows",
+    "source": "let crate_a = pick_up();\nrepair(&mut crate_a);\nrepair(&mut crate_a);\nrepair(&mut crate_a);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0596: two branches",
+    "source": "let crate_a = pick_up();\nif true {\n  repair(&mut crate_a);\n} else {\n  repair(&mut crate_a);\n}\ngive(crate_a);\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 1
+      },
+      {
+        "code": "E0382",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0596: a parameter",
+    "source": "fn f(item: Crate) {\n  repair(&mut item);\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: a parameter twice",
+    "source": "fn f(item: Crate) {\n  repair(&mut item);\n  repair(&mut item);\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0596: in a loop",
+    "source": "let crate_a = pick_up();\nfor i in 0..3 {\n  repair(&mut crate_a);\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: after a move too",
+    "source": "let crate_a = pick_up();\ngive(crate_a);\nrepair(&mut crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      },
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: twice after a move",
+    "source": "let crate_a = pick_up();\ngive(crate_a);\nrepair(&mut crate_a);\nrepair(&mut crate_a);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 1
+      },
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: two crates",
+    "source": "let crate_a = pick_up();\nlet crate_b = pick_up();\nrepair(&mut crate_b);\nrepair(&mut crate_a);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      },
+      {
+        "code": "E0596",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0596: a let with no value",
+    "source": "let crate_a;\ncrate_a = pick_up();\nrepair(&mut crate_a);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "accepted: repair a mut",
+    "source": "let mut crate_a = pick_up();\nrepair(&mut crate_a);\nrepair(&mut crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: scan a let",
+    "source": "let crate_a = pick_up();\nscan(&crate_a);\nscan(&crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a mut from a let",
+    "source": "let crate_a = pick_up();\nlet mut crate_b = crate_a;\nrepair(&mut crate_b);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a mut shadow of a parameter",
+    "source": "fn f(item: Crate) {\n  let mut item = item;\n  repair(&mut item);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: repair after return",
+    "source": "let crate_a = pick_up();\nreturn;\nrepair(&mut crate_a);",
+    "expect": []
+  },
+  {
+    "name": "E0308: give a borrowed crate",
+    "source": "let crate_a = pick_up();\ngive(&crate_a);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: scan the crate itself",
+    "source": "let crate_a = pick_up();\nscan(crate_a);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: repair with a shared borrow",
+    "source": "let crate_a = pick_up();\nrepair(&crate_a);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: walk a crate",
+    "source": "let crate_a = pick_up();\nwalk(crate_a);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: walk a borrowed number",
+    "source": "let n = 3;\nwalk(&n);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: scan a number",
+    "source": "let n = 3;\nscan(&n);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: compare a number with a crate",
+    "source": "let crate_a = pick_up();\nif true == crate_a {}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a crate as a condition",
+    "source": "let crate_a = pick_up();\nif crate_a {}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a number for a crate",
+    "source": "let crate_a: Crate = 5;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a function that says it gives back a crate",
+    "source": "fn f(item: Crate) -> Crate {}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: the last line gives a crate",
+    "source": "pick_up()",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: swapped values",
+    "source": "fn f(item: Crate, n: u32) {}\nlet crate_a = pick_up();\nf(1, crate_a);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0061: scan with two values",
+    "source": "let crate_a = pick_up();\nscan(&crate_a, 1);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: lend a name that is not there",
+    "source": "scan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  }
+]

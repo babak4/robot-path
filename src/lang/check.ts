@@ -192,10 +192,6 @@ class Resolver {
         return this.call(expr);
       case "assign":
         this.value(expr.target);
-        if (expr.target.variable && !expr.target.variable.mutable) {
-          const advice = "Write let mut to make a variable that you can change.";
-          throw new Unsupported(expr.span, "changing a variable that is not mut", advice);
-        }
         return this.expr(expr.value);
       case "block":
         return this.scope.within(() => {
@@ -204,10 +200,7 @@ class Resolver {
               this.expr(statement.expr);
               continue;
             }
-            if (!statement.value) {
-              throw new Unsupported(statement.span, "let with no value");
-            }
-            this.expr(statement.value);
+            if (statement.value) this.expr(statement.value);
             this.bind(statement.variable);
           }
           if (expr.tail) this.expr(expr.tail);

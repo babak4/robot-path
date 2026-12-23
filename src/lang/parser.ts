@@ -71,6 +71,7 @@ class Parser {
   private readonly types: string[];
   readonly functions: FunctionItem[] = [];
   readonly syntax: Diagnostic[] = [];
+  private readonly dropped: Span[] = [];
 
   constructor(
     private readonly source: string,
@@ -158,7 +159,7 @@ class Parser {
       braces: span,
       type: null,
     };
-    return { body, functions: this.functions };
+    return { body, functions: this.functions, dropped: this.dropped };
   }
 
   private statements(topLevel: boolean) {
@@ -174,7 +175,10 @@ class Parser {
       if (token.text === "let") {
         const statement = this.letStatement();
         if (this.take(";") || this.recover(statement.value, true)) statements.push(statement);
-        else cutShort = true;
+        else {
+          cutShort = true;
+          this.dropped.push(statement.span);
+        }
         continue;
       }
       const blockLike = BLOCK_LIKE.has(token.text);
@@ -184,7 +188,10 @@ class Parser {
       else if (!this.peek() || this.is("}")) tail = expr;
       else if (blockLike) statements.push({ kind: "expr", expr, semicolon: false });
       // rustc drops an instruction that has no ";", and checks it no further.
-      else cutShort = !this.recover(expr, false);
+      else {
+        cutShort = !this.recover(expr, false);
+        this.dropped.push(expr.span);
+      }
     }
     return { statements, tail, cutShort };
   }

@@ -530,16 +530,10 @@ describe("what a variable or a value gets wrong", () => {
 
 describe("what M2 does not cover yet", () => {
   it.each([
-    "let x = 1; x = 2;",
-    "for i in 0..3 { i += 1; }",
-    "fn f(n: u32) { n = 2; }",
     "let x;",
-    "let x: u32;",
     "let a = 1;\nlet r = &a;",
     "let mut a = 1;\nlet r = &mut a;",
     "fn f(a: &u32) {}",
-    "let c = pick_up();",
-    "fn f(c: Crate) {}",
     "let a: u8 = 1;",
     "for i in 0..3 { break i; }",
     "break;",

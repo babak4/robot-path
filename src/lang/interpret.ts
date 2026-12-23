@@ -18,9 +18,17 @@ import {
   type Variable,
 } from "./ast";
 import { digits } from "./lexer";
-import { TICK_LIMIT, type Span, type TraceEvent } from "./types";
+import {
+  TICK_LIMIT,
+  type Item,
+  type RustType,
+  type Span,
+  type TraceArg,
+  type TraceEvent,
+} from "./types";
 
-type Value = number | boolean | null; // null is ()
+// null is (). A borrowed value is the value itself: nothing can tell them apart yet.
+type Value = number | boolean | Item | null;
 type Work = Generator<Work, Value, Value>;
 
 // Thrown to leave the program, a loop or a function from wherever we are.
@@ -39,13 +47,26 @@ class Interpreter {
   // The tick of the instruction being worked on.
   private tick: Tick | null = null;
   private variables = new Map<Variable, Value>();
+  private items = 0;
 
-  private record(command: string | null, args: number[], span: Span): void {
+  private record(
+    command: string | null,
+    args: TraceArg[],
+    span: Span,
+    result: Item | null = null,
+  ): void {
     const { tick } = this;
     // The type checker lets no call happen outside an instruction, so this is our bug.
     if (!tick) throw new Error("Something happened outside any tick.");
     tick.recorded = true;
-    this.events.push({ tick: tick.number, command, args, result: null, span });
+    this.events.push({ tick: tick.number, command, args, result, span });
+  }
+
+  // What a command gives back: a new thing of its own, or nothing.
+  private made(type: RustType): Item | null {
+    if (type.kind !== "named") return null;
+    this.items += 1;
+    return { type: type.name, id: this.items };
   }
 
   // Every tick gives at least one event, so that each line that runs can be shown.
@@ -99,6 +120,7 @@ class Interpreter {
       }
       const { value, variable, span } = statement;
       if (value) this.variables.set(variable, yield this.ticked(span, this.value(value)));
+      else this.end(this.begin(span));
     }
     return tail ? yield this.instruction(tail) : null;
   }
@@ -113,6 +135,8 @@ class Interpreter {
         return null;
       case "name":
         return this.read(expr.variable);
+      case "borrow":
+        return this.read(expr.target.variable);
       case "call":
         return yield this.call(expr);
       case "unary":
@@ -144,9 +168,6 @@ class Interpreter {
         throw CONTINUE;
       case "return":
         throw new Return(expr.value ? yield this.value(expr.value) : null);
-      case "borrow":
-        // The type checker refuses these until the ownership checks arrive.
-        throw new Error("A borrow got as far as the interpreter.");
     }
   }
 
@@ -195,9 +216,10 @@ class Interpreter {
     const values: Value[] = [];
     for (const arg of args) values.push(yield this.value(arg));
     if (target?.kind === "command") {
-      // Every command of this kind takes numbers, or nothing.
-      this.record(name, values.map(Number), span);
-      return null;
+      // No command takes (), so every value is one a trace can hold.
+      const result = this.made(target.command.result);
+      this.record(name, values as TraceArg[], span, result);
+      return result;
     }
     // The checks refuse a call of anything else.
     if (target?.kind !== "function") throw new Error(`There is no function called ${name}.`);

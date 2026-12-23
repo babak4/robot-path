@@ -130,7 +130,13 @@ export type Target =
   | { kind: "unknown"; error: Diagnostic };
 
 // The body is that of the implied main. The functions are the ones written beside it.
-export type Program = { body: BlockExpr; functions: FunctionItem[] };
+export type Program = {
+  body: BlockExpr;
+  functions: FunctionItem[];
+  // Instructions that rustc threw away after a syntax error. It does not look for moves
+  // in a body that has one.
+  dropped: Span[];
+};
 
 // if, the loops and blocks need no ";" and are not ticks of their own.
 export function isBlockLike(expr: Expr): boolean {

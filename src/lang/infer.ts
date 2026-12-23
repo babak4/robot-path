@@ -7,7 +7,13 @@ import type { RustType } from "./types";
 // An open one is not even known to be a number. Anything settles it.
 type IntVar = { kind: "int"; settled: Ty | null };
 type Open = { kind: "open"; settled: Ty | null };
-export type Ty = { kind: "u32" | "i32" | "bool" | "unit" | "never" | "error" } | IntVar | Open;
+// named is a command type, such as Crate, and ref is what & and &mut give.
+export type Ty =
+  | { kind: "u32" | "i32" | "bool" | "unit" | "never" | "error" }
+  | { kind: "named"; name: string }
+  | { kind: "ref"; mutable: boolean; to: Ty }
+  | IntVar
+  | Open;
 
 export const U32: Ty = { kind: "u32" };
 export const I32: Ty = { kind: "i32" };
@@ -46,16 +52,41 @@ export function unify(first: Ty, second: Ty): boolean {
   else if (b.kind === "open") b.settled = a;
   else if (a.kind === "int" && isNumber(b)) a.settled = b;
   else if (b.kind === "int" && isNumber(a)) b.settled = a;
-  else return a.kind === b.kind;
+  else if (a.kind === "named") return b.kind === "named" && a.name === b.name;
+  else if (a.kind === "ref") {
+    return b.kind === "ref" && a.mutable === b.mutable && unify(a.to, b.to);
+  } else return a.kind === b.kind;
   return true;
 }
 
 // Whether a value may be used where another type is wanted.
-export const coerce = (actual: Ty, wanted: Ty) =>
-  resolve(actual).kind === "never" || unify(actual, wanted);
+export function coerce(actual: Ty, wanted: Ty): boolean {
+  const from = resolve(actual);
+  const to = resolve(wanted);
+  if (from.kind === "never") return true;
+  // A &mut may be given where a & is wanted.
+  if (from.kind === "ref" && to.kind === "ref" && from.mutable && !to.mutable) {
+    return unify(from.to, to.to);
+  }
+  return unify(actual, wanted);
+}
+
+// A type as Rust writes it, for after & and &mut.
+function inRust(ty: Ty): string {
+  const settled = resolve(ty);
+  if (settled.kind === "named") return settled.name;
+  if (settled.kind === "ref") {
+    return `&${settled.mutable ? "mut " : ""}${inRust(settled.to)}`;
+  }
+  if (settled.kind === "unit") return "()";
+  return settled.kind === "int" || settled.kind === "open" ? "i32" : settled.kind;
+}
 
 export function inWords(ty: Ty): string {
-  const { kind } = resolve(ty);
+  const settled = resolve(ty);
+  const { kind } = settled;
+  if (settled.kind === "named") return `a ${settled.name}`;
+  if (settled.kind === "ref") return inRust(settled);
   if (kind === "u32") return "a u32";
   if (kind === "i32") return "an i32";
   if (kind === "bool") return "true or false";
@@ -67,6 +98,12 @@ export function inWords(ty: Ty): string {
 export function written(ty: Ty): RustType | null {
   const settled = resolve(ty);
   if (settled.kind === "int") settled.settled = I32;
-  const { kind } = resolve(ty);
+  const end = resolve(ty);
+  if (end.kind === "named") return { kind: "named", name: end.name };
+  if (end.kind === "ref") {
+    const to = written(end.to);
+    return to && { kind: "ref", mutable: end.mutable, to };
+  }
+  const { kind } = end;
   return kind === "u32" || kind === "i32" || kind === "bool" || kind === "unit" ? { kind } : null;
 }

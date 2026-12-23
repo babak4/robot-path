@@ -4,6 +4,7 @@
 import type {
   BinaryExpr,
   BlockExpr,
+  BorrowExpr,
   CallExpr,
   Expr,
   ForExpr,
@@ -72,6 +73,8 @@ class Checker {
   readonly errors: Diagnostic[] = [];
   readonly literals: Literal[] = [];
   private readonly variables = new Map<Variable, Ty>();
+  // Made by a let with no value and no type, so that later lines must tell their type.
+  private readonly untyped: Variable[] = [];
   private readonly expressions: [Expr, Ty][] = [];
   private negations: { span: Span; ty: Ty }[] = [];
   private loops: (Loop | null)[] = []; // null stands for the condition of a while
@@ -96,9 +99,15 @@ class Checker {
   }
 
   private fromRust(type: RustType, span: Span): Ty {
-    if (type.kind === "named") throw new Unsupported(span, `the type ${type.name}`);
-    if (type.kind === "ref") throw new Unsupported(span, "borrowing with &");
+    if (type.kind === "named") return { kind: "named", name: type.name };
+    if (type.kind === "ref") throw new Unsupported(span, "a type that starts with &");
     return { u32: U32, i32: I32, bool: BOOL, unit: UNIT }[type.kind];
+  }
+
+  // Only a command may want a borrowed value: it keeps it no longer than the call.
+  private param(type: RustType, span: Span): Ty {
+    if (type.kind !== "ref") return this.fromRust(type, span);
+    return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to, span) };
   }
 
   // Checks an expression. When something is wanted of it, says if it does not fit.
@@ -146,8 +155,10 @@ class Checker {
         // rustc says no more about an assignment that it could not type.
         return [target, value].some((ty) => resolve(ty).kind === "error") ? ERROR : UNIT;
       }
-      case "borrow":
-        throw new Unsupported(expr.span, "borrowing with &");
+      case "borrow": {
+        const advice = "For now, write & only inside the brackets of a call.";
+        throw new Unsupported(expr.span, "lending a value with & here", advice);
+      }
       case "block":
         return this.block(expr, wanted);
       case "if":
@@ -249,7 +260,7 @@ class Checker {
   private call(expr: CallExpr): Ty {
     const { target } = expr;
     if (target?.kind !== "command" && target?.kind !== "function") {
-      for (const arg of expr.args) this.check(arg, null);
+      for (const arg of expr.args) this.argument(arg, null);
       // check.ts found that there is no such function.
       if (target) this.errors.push(target.error);
       return ERROR;
@@ -262,7 +273,7 @@ class Checker {
       const ty = params[index];
       const name = signature.params[index]?.name;
       if (!ty) {
-        this.check(arg, null);
+        this.argument(arg, null);
         return;
       }
       const wanted = { ty, lead: `${expr.name} needs ${name} to be` };
@@ -271,7 +282,7 @@ class Checker {
         return;
       }
       // rustc gathers these, and reports them together.
-      const actual = this.typeOf(arg, wanted);
+      const actual = this.argument(arg, wanted);
       const literal = this.literals.at(-1);
       if (literal?.expr === arg) literal.givenTo = expr.name;
       if (!coerce(actual, ty)) wrong.push({ span: arg.span, wanted, ty: actual });
@@ -299,12 +310,24 @@ class Checker {
     return result;
   }
 
+  // A value in the brackets of a call, where it may be lent with &.
+  private argument(arg: Expr, wanted: Wanted): Ty {
+    if (arg.kind !== "borrow") return this.typeOf(arg, wanted);
+    const ty = this.borrow(arg);
+    this.expressions.push([arg, ty]);
+    return ty;
+  }
+
+  private borrow({ mutable, target }: BorrowExpr): Ty {
+    return { kind: "ref", mutable, to: this.typeOf(target, null) };
+  }
+
   private called(target: Exclude<Target, { kind: "unknown" }>, nameSpan: Span): Called {
     if (target.kind === "command") {
       const { command } = target;
       return {
         signature: command,
-        params: command.params.map((param) => this.fromRust(param.type, nameSpan)),
+        params: command.params.map((param) => this.param(param.type, nameSpan)),
         result: this.fromRust(command.result, nameSpan),
       };
     }
@@ -348,9 +371,11 @@ class Checker {
     const { variable, annotation, value } = statement;
     const declared = annotation && this.fromRust(annotation.type, annotation.span);
     const wanted = declared && { ty: declared, lead: `${variable.name} is declared as` };
-    // check.ts has refused a let with no value.
-    const ty = value ? this.check(value, wanted) : ERROR;
-    if (!declared && resolve(ty).kind === "never") {
+    // With no value, the type is what later lines make of it.
+    let ty: Ty = declared ?? { kind: "open", settled: null };
+    if (!value && !declared) this.untyped.push(variable);
+    if (value) ty = this.check(value, wanted);
+    if (!declared && value && resolve(ty).kind === "never") {
       throw new Unsupported(statement.span, "a let whose value never arrives");
     }
     // rustc says nothing more about a variable whose value it could not type.
@@ -516,17 +541,35 @@ class Checker {
     for (const { span, ty } of this.negations) {
       if (resolve(ty).kind === "u32") throw new Unsupported(span, "a negative number");
     }
+    // rustc asks for the type to be written. We have not checked when it says so.
+    for (const variable of this.untyped) {
+      const ty = this.variables.get(variable);
+      if (ty && resolve(ty).kind === "open") {
+        const advice = `Write its type, like this: let ${variable.name}: u32;`;
+        throw new Unsupported(variable.span, "a value whose kind cannot be told", advice);
+      }
+    }
     for (const [variable, ty] of this.variables) variable.type = written(ty);
     for (const [expr, ty] of this.expressions) expr.type = written(ty);
   }
 }
 
-// errors are in rustc's order: the main program, then each function. tooBig is shown
-// only when there is nothing else to report.
-export function typecheck(program: Program): { errors: Diagnostic[]; tooBig: Diagnostic[] } {
+export type Checked = {
+  errors: Diagnostic[]; // in rustc's order: the main program, then each function
+  tooBig: Diagnostic[]; // shown only when there is nothing else to report
+  failed: Set<BlockExpr>; // the bodies with errors, which rustc takes no further
+};
+
+export function typecheck(program: Program): Checked {
   const checker = new Checker();
-  checker.main(program.body);
-  for (const item of program.functions) checker.functionBody(item);
+  const failed = new Set<BlockExpr>();
+  const judge = (body: BlockExpr, check: () => void) => {
+    const before = checker.errors.length;
+    check();
+    if (checker.errors.length > before) failed.add(body);
+  };
+  judge(program.body, () => checker.main(program.body));
+  for (const item of program.functions) judge(item.body, () => checker.functionBody(item));
   checker.finish();
-  return { errors: checker.errors, tooBig: numbersTooBig(checker.literals) };
+  return { errors: checker.errors, tooBig: numbersTooBig(checker.literals), failed };
 }

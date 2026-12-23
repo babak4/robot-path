@@ -1,0 +1,429 @@
+// The control-flow graph of one body: the implied main, or a function. Its points say
+// which values are written, moved, copied, lent, used and forgotten, in the order rustc
+// does these things. A block is a run of points with one way in at the top, and next
+// lists the blocks that may follow it.
+//
+// The blocks are cut where rustc cuts its own, and next is in rustc's order. Which of two
+// errors rustc reports, and what it says of a value with nothing in it, follow from both.
+import { isSum } from "./arithmetic";
+import {
+  forEachChild,
+  type BinaryExpr,
+  type BlockExpr,
+  type CallExpr,
+  type Expr,
+  type ForExpr,
+  type IfExpr,
+  type ReturnExpr,
+  type Variable,
+} from "./ast";
+import { Unsupported } from "./lexer";
+import type { Span } from "./types";
+
+// Where a value goes that is moved into a local, so that an error can say it.
+export type Destination =
+  | { kind: "argument"; call: string; givenTo: string | undefined }
+  | { kind: "variable"; name: string }
+  | { kind: "nothing" };
+
+export type Local = {
+  name: string | null; // null: a value on its way somewhere, which has no name
+  span: Span; // where it is made
+  mutable: boolean;
+  copy: boolean; // it can still be used after it is given to something else
+  origin: "let" | "parameter" | "for" | null;
+  goes: Destination;
+};
+
+// from is read and to is written.
+export type Point = { span: Span } & (
+  | { kind: "assign"; to: Local; from: Local[] } // from: the values it is made of
+  | { kind: "move"; from: Local; to: Local }
+  | { kind: "copy"; from: Local; to: Local }
+  | { kind: "borrow"; from: Local; mutable: boolean; to: Local }
+  | { kind: "use"; from: Local }
+  | { kind: "storageEnd"; local: Local }
+  | { kind: "branch" }
+);
+
+export type Block = { points: Point[]; next: number[] };
+
+// A place where only one of two things happens. The second may be nothing. rustc words
+// an error by where these are, and marks onlyFirst when only the first part gives a
+// variable its value.
+export type Choice = {
+  first: Expr;
+  second: Expr | null;
+  onlyFirst: Span[];
+  onlySecond: Span[];
+};
+
+export type Graph = {
+  blocks: Block[]; // the program starts at the first
+  variables: Local[]; // the locals with names
+  parameters: Local[]; // those that have a value from the start
+  choices: Choice[];
+};
+
+const NOTHING: Destination = { kind: "nothing" };
+
+type Loop = { head: number; exit: number; depth: number };
+
+class Lowering {
+  private readonly graph: Graph = {
+    blocks: [{ points: [], next: [] }],
+    variables: [],
+    parameters: [],
+    choices: [],
+  };
+  private at = 0; // the block that new points go into
+  private readonly locals = new Map<Variable, Local>();
+  private readonly scopes: Local[][] = []; // the variables to forget at the end of each
+  private readonly loops: Loop[] = [];
+  private returnTo = 0;
+  private result!: Local;
+
+  private add(point: Point): void {
+    this.graph.blocks[this.at]?.points.push(point);
+  }
+
+  private assign(to: Local, span: Span, from: Local[] = []): void {
+    this.add({ kind: "assign", to, from, span });
+  }
+
+  private use(from: Local, span: Span): void {
+    this.add({ kind: "use", from, span });
+  }
+
+  private newBlock(): number {
+    return this.graph.blocks.push({ points: [], next: [] }) - 1;
+  }
+
+  private link(from: number, to: number[]): void {
+    const block = this.graph.blocks[from];
+    if (block) block.next = to;
+  }
+
+  // Goes on in a new block, as rustc does after a call and after a sum that it checks.
+  private cut(): void {
+    const next = this.newBlock();
+    this.link(this.at, [next]);
+    this.at = next;
+  }
+
+  private join(first: number, second: number): number {
+    const next = this.newBlock();
+    this.link(first, [next]);
+    this.link(second, [next]);
+    return next;
+  }
+
+  // Leaves for another block. What is written next cannot be reached.
+  private leave(to: number): void {
+    this.link(this.at, [to]);
+    this.at = this.newBlock();
+  }
+
+  private variable(variable: Variable, origin: Local["origin"]): Local {
+    const { name, span, mutable, type } = variable;
+    const copy = type?.kind !== "named" && !(type?.kind === "ref" && type.mutable);
+    const goes: Destination = { kind: "variable", name };
+    const local = { name, span, mutable, copy, origin, goes };
+    this.locals.set(variable, local);
+    this.graph.variables.push(local);
+    return local;
+  }
+
+  private find(variable: Variable | null): Local {
+    const local = variable && this.locals.get(variable);
+    // The names are all checked before this, so this is our bug.
+    if (!local) throw new Error("A variable was used that was never made.");
+    return local;
+  }
+
+  private temporary(span: Span, goes: Destination = NOTHING): Local {
+    return { name: null, span, mutable: true, copy: true, origin: null, goes };
+  }
+
+  private operand(expr: Expr, goes: Destination = NOTHING): Local {
+    const to = this.temporary(expr.span, goes);
+    this.lower(expr, to);
+    return to;
+  }
+
+  // Works out an expression, and puts its value into `to`.
+  private lower(expr: Expr, to: Local): void {
+    const { span } = expr;
+    switch (expr.kind) {
+      case "number":
+      case "bool":
+      case "unit":
+        return this.assign(to, span);
+      case "name": {
+        const from = this.find(expr.variable);
+        return this.add({ kind: from.copy ? "copy" : "move", from, to, span });
+      }
+      case "borrow": {
+        const from = this.find(expr.target.variable);
+        return this.add({ kind: "borrow", from, mutable: expr.mutable, to, span });
+      }
+      case "call":
+        return this.call(expr, to);
+      case "unary": {
+        this.use(this.operand(expr.operand), expr.operand.span);
+        // -5 is a number as it stands. Other numbers made negative are checked.
+        if (expr.operator === "-" && expr.operand.kind !== "number") this.cut();
+        return this.assign(to, span);
+      }
+      case "binary":
+        return this.binary(expr, to);
+      case "assign": {
+        const target = this.find(expr.target.variable);
+        if (expr.operator === "=") {
+          const value = this.operand(expr.value, target.goes);
+          this.assign(target, span, [value]);
+        } else {
+          const value = this.operand(expr.value);
+          const before = this.temporary(expr.target.span);
+          this.add({ kind: "copy", from: target, to: before, span: expr.target.span });
+          this.use(before, expr.target.span);
+          this.use(value, expr.value.span);
+          this.cut();
+          this.assign(target, span);
+        }
+        return this.assign(to, span);
+      }
+      case "block":
+        return this.block(expr, to);
+      case "if":
+        return this.if(expr, to);
+      case "while":
+        this.loop((exit) => {
+          const [then, otherwise] = this.test(expr.condition);
+          this.link(otherwise, [exit]);
+          this.at = then;
+          this.lower(expr.body, this.temporary(expr.body.span));
+        });
+        this.choice(expr.body, null, [expr.condition.span]);
+        return this.assign(to, span);
+      case "loop":
+        this.loop(() => this.lower(expr.body, this.temporary(expr.body.span)));
+        return this.assign(to, span);
+      case "for":
+        this.for(expr);
+        return this.assign(to, span);
+      case "break":
+      case "continue": {
+        const loop = this.loops.at(-1);
+        if (!loop) throw new Error(`A ${expr.kind} was outside every loop.`);
+        this.forget(loop.depth, span);
+        return this.leave(expr.kind === "break" ? loop.exit : loop.head);
+      }
+      case "return":
+        return this.return(expr);
+    }
+  }
+
+  private call({ name, args, target, span }: CallExpr, to: Local): void {
+    refuseSharedUse(args);
+    const params = target?.kind === "command" ? target.command.params : [];
+    const values = args.map((arg, index) =>
+      this.operand(arg, { kind: "argument", call: name, givenTo: params[index]?.givenTo }),
+    );
+    for (const value of values) this.use(value, value.span);
+    this.cut();
+    this.assign(to, span, values);
+  }
+
+  private binary(expr: BinaryExpr, to: Local): void {
+    const { operator, left, right, span } = expr;
+    if (operator === "&&" || operator === "||") {
+      const [then, otherwise] = this.test(left);
+      const [settled, open] = operator === "&&" ? [otherwise, then] : [then, otherwise];
+      this.at = open;
+      this.lower(right, to);
+      const end = this.at;
+      this.at = settled;
+      this.assign(to, span);
+      this.at = this.join(end, settled);
+      return;
+    }
+    const first = this.operand(left);
+    const second = this.operand(right);
+    this.use(first, left.span);
+    this.use(second, right.span);
+    if (isSum(operator)) this.cut();
+    this.assign(to, span);
+  }
+
+  // Works out a condition, and gives the block for when it holds and the one for when it
+  // does not. rustc takes &&, || and ! apart here, and does not work out their value.
+  private test(condition: Expr): [number, number] {
+    if (condition.kind === "unary" && condition.operator === "!") {
+      const [then, otherwise] = this.test(condition.operand);
+      return [otherwise, then];
+    }
+    if (condition.kind === "binary" && condition.operator === "&&") {
+      const [first, no] = this.test(condition.left);
+      this.at = first;
+      const [then, otherwise] = this.test(condition.right);
+      return [then, this.join(no, otherwise)];
+    }
+    if (condition.kind === "binary" && condition.operator === "||") {
+      const [yes, first] = this.test(condition.left);
+      this.at = first;
+      const [then, otherwise] = this.test(condition.right);
+      return [this.join(yes, then), otherwise];
+    }
+    this.use(this.operand(condition), condition.span);
+    this.add({ kind: "branch", span: condition.span });
+    const then = this.newBlock();
+    const otherwise = this.newBlock();
+    this.link(this.at, [otherwise, then]);
+    return [then, otherwise];
+  }
+
+  private choice(
+    first: Expr,
+    second: Expr | null,
+    onlyFirst: Span[],
+    onlySecond: Span[] = [],
+  ): void {
+    this.graph.choices.push({ first, second, onlyFirst, onlySecond });
+  }
+
+  private if({ condition, then, otherwise, span }: IfExpr, to: Local): void {
+    const [yes, no] = this.test(condition);
+    this.at = yes;
+    this.lower(then, to);
+    const end = this.at;
+    this.at = no;
+    if (otherwise) this.lower(otherwise, to);
+    else this.assign(to, span);
+    this.at = this.join(end, this.at);
+
+    if (!otherwise) {
+      const after = { start: span.end, end: span.end, line: span.line };
+      return this.choice(then, null, [condition.span, after]);
+    }
+    const gap = { start: then.span.end, end: otherwise.span.start, line: then.span.line };
+    this.choice(then, otherwise, [gap], [condition.span]);
+  }
+
+  // One loop, around what body writes. A break goes to exit.
+  private loop(body: (exit: number) => void): void {
+    this.cut();
+    const head = this.at;
+    this.cut();
+    const exit = this.newBlock();
+    this.loops.push({ head, exit, depth: this.scopes.length });
+    body(exit);
+    this.link(this.at, [head]);
+    this.loops.pop();
+    this.at = exit;
+  }
+
+  private for({ variable, start, end, body, header }: ForExpr): void {
+    // The type checker refuses a for over anything but a range.
+    if (!end) throw new Error("A for came with no range.");
+    const ends = [this.operand(start), this.operand(end)];
+    for (const value of ends) this.use(value, value.span);
+    const range = this.temporary(header);
+    this.cut();
+    this.assign(range, header, ends);
+    this.loop((exit) => {
+      this.use(range, header);
+      this.cut();
+      this.add({ kind: "branch", span: header });
+      const done = this.newBlock();
+      const more = this.newBlock();
+      this.link(this.at, [done, more]);
+      this.link(done, [exit]);
+      this.at = more;
+      this.scoped(body.braces, (scope) => {
+        const local = this.variable(variable, "for");
+        this.assign(local, variable.span);
+        scope.push(local);
+        this.lower(body, this.temporary(body.span));
+      });
+    });
+    const bounds = { start: start.span.start, end: end.span.end, line: start.span.line };
+    this.choice(body, null, [bounds]);
+  }
+
+  private return({ value, span }: ReturnExpr): void {
+    if (value) this.lower(value, this.result);
+    else this.assign(this.result, span);
+    this.forget(0, span);
+    this.leave(this.returnTo);
+  }
+
+  // Ends the variables of the scopes from depth inwards, as a jump out of them does.
+  private forget(depth: number, span: Span): void {
+    for (let i = this.scopes.length - 1; i >= depth; i--) {
+      for (const local of [...(this.scopes[i] ?? [])].reverse()) {
+        this.add({ kind: "storageEnd", local, span });
+      }
+    }
+  }
+
+  private scoped(span: Span, write: (scope: Local[]) => void): void {
+    const scope: Local[] = [];
+    this.scopes.push(scope);
+    write(scope);
+    this.forget(this.scopes.length - 1, span);
+    this.scopes.pop();
+  }
+
+  private block({ statements, tail, braces }: BlockExpr, to: Local): void {
+    this.scoped(braces, (scope) => {
+      for (const statement of statements) {
+        if (statement.kind === "expr") {
+          this.lower(statement.expr, this.temporary(statement.expr.span));
+          continue;
+        }
+        const local = this.variable(statement.variable, "let");
+        if (statement.value) this.lower(statement.value, local);
+        scope.push(local);
+      }
+      if (tail) this.lower(tail, to);
+      else this.assign(to, braces);
+    });
+  }
+
+  body(body: BlockExpr, parameters: Variable[]): Graph {
+    for (const parameter of parameters) {
+      this.graph.parameters.push(this.variable(parameter, "parameter"));
+    }
+    this.result = this.temporary(body.span);
+    this.returnTo = this.newBlock();
+    this.lower(body, this.result);
+    this.link(this.at, [this.returnTo]);
+    this.at = this.returnTo;
+    this.use(this.result, body.span);
+    return this.graph;
+  }
+}
+
+function mentions(expr: Expr, variable: Variable | null): boolean {
+  if (expr.kind === "name") return expr.variable === variable;
+  let found = false;
+  forEachChild(expr, (child) => (found ||= mentions(child, variable)));
+  return found;
+}
+
+// A value lent to a call and used by it again would clash, which is not judged yet.
+function refuseSharedUse(args: Expr[]): void {
+  for (const arg of args) {
+    if (arg.kind !== "borrow") continue;
+    const { variable } = arg.target;
+    if (args.some((other) => other !== arg && mentions(other, variable))) {
+      throw new Unsupported(arg.span, "a call that lends a value and uses it again");
+    }
+  }
+}
+
+// The graph of the main program, or of one of its functions.
+export function lower(body: BlockExpr, parameters: Variable[] = []): Graph {
+  return new Lowering().body(body, parameters);
+}
