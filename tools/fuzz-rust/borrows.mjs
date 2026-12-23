@@ -114,6 +114,20 @@ function lendLater(g, depth) {
     const lent = isMutRef(type) ? `&mut ${local}` : `&${local}`;
     const made = `let ${g.chance(0.8) ? "mut " : ""}${local} = pick_up();`;
     shapes.push(() => looped(g, depth, [made, `${name} = ${lent};`]));
+    // A reference made in the loop, used though it may have been given no value.
+    const [unset, held] = NAMES.filter((candidate) => candidate !== name && candidate !== local);
+    const [through] = (isMutRef(type) ? ["view", "keepm"] : ["keep"]).filter((fn) =>
+      g.keepers.has(fn),
+    );
+    shapes.push(() => {
+      const perhaps = [`let mut ${unset};`, `if ${test()} { ${unset} = ${lent}; }`];
+      // Used where it is, or handed out of its curly brackets by a function.
+      const used = through
+        ? `${g.pick(NAMES)} = ${braces([...perhaps, `${through}(${unset})`])};`
+        : [...perhaps, `scan(${unset});`].join("\n");
+      const kept = through && g.chance(0.7) ? [`let s;`, used.replace(/^\w+/, "s")] : [used];
+      return looped(g, depth, [`let ${held}; ${held} = &${local};`, ...kept]);
+    });
   }
   const after = g.pick(shapes)();
   const mutable = g.chance(0.3);
