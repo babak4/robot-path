@@ -90,8 +90,8 @@ export type Graph = {
   negated: boolean; // and a ! of more than a name, or a call that is given no variable
   loops: { span: Span; kind: "for" | "while" | "loop" }[];
   breaks: Span[];
-  returns: boolean[]; // for each return, whether what it gives back is a call
-  tail: Span | null; // what the body ends with, when that is more than a name or a &
+  returns: boolean[]; // for each return, whether it gives back just a parameter
+  wholes: Span[]; // what the body ends with or returns, when that is more than a name or a &
 };
 
 const NOTHING: Destination = { kind: "nothing" };
@@ -133,7 +133,7 @@ class Lowering {
       loops: [],
       breaks: [],
       returns: [],
-      tail: null,
+      wholes: [],
     };
   }
 
@@ -467,8 +467,16 @@ class Lowering {
     this.choice(body, null, [bounds]);
   }
 
+  private noteWhole(value: Expr | null): void {
+    if (value && value.kind !== "name" && value.kind !== "borrow") {
+      this.graph.wholes.push(value.span);
+    }
+  }
+
   private return({ value, span }: ReturnExpr): void {
-    this.graph.returns.push(value?.kind === "call");
+    this.noteWhole(value);
+    const named = value?.kind === "name" && value.variable ? this.locals.get(value.variable) : null;
+    this.graph.returns.push(named?.origin === "parameter");
     if (value) this.lower(value, this.graph.result);
     else this.assign(this.graph.result, span);
     this.forget(0, span, true);
@@ -521,8 +529,7 @@ class Lowering {
     }
     const { result } = this.graph;
     this.returnTo = this.newBlock();
-    const { tail } = body;
-    if (tail && tail.kind !== "name" && tail.kind !== "borrow") this.graph.tail = tail.span;
+    this.noteWhole(body.tail);
     this.lower(body, result);
     this.link(this.at, [this.returnTo]);
     this.at = this.returnTo;

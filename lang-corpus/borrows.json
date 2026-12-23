@@ -2215,5 +2215,30 @@
         "line": 6
       }
     ]
+  },
+  {
+    "name": "E0597: a block gives a &mut to a call that is never made",
+    "source": "take({ let mut x = pick_up(); &mut x }, loop { let mut y = pick_up(); });\nfn take(a: &mut Crate, b: u32) {}",
+    "expect": [
+      {
+        "code": "E0597",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0597: the same through an if",
+    "source": "take(if true { let mut x = pick_up(); &mut x } else { loop {} }, loop {});\nfn take(a: &mut Crate, b: u32) {}",
+    "expect": [
+      {
+        "code": "E0597",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "accepted: a block gives a & to a call that is never made",
+    "source": "take({ let mut x = pick_up(); &x }, loop {});\nfn take(a: &Crate, b: u32) {}",
+    "expect": []
   }
 ]

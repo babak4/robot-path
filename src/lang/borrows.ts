@@ -377,11 +377,11 @@ class Borrows {
   // there.
   private returnSpan(loan: Loan): Span {
     const span = this.lastStep(loan);
-    // After two or more returns, the last of them of a call, rustc may speak of the whole
-    // of what the body ends with.
-    const { returns, tail } = this.flow.graph;
-    const inTail = tail && tail.start < span.start && span.end <= tail.end;
-    if (inTail && returns.length > 1 && returns.at(-1)) {
+    // After two or more returns, the last of them of more than a parameter, rustc may speak
+    // of the whole of what the body ends with or returns.
+    const { returns, wholes } = this.flow.graph;
+    const inside = wholes.some(({ start, end }) => start < span.start && span.end <= end);
+    if (inside && returns.length > 1 && !returns.at(-1)) {
       throw new Unsupported(span, "a reference given back from inside brackets after returns");
     }
     return span;

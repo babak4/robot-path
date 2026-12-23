@@ -310,6 +310,8 @@ class Checker {
         return;
       }
       const wanted = { ty, lead: `${expr.name} needs ${name} to be` };
+      // rustc lends on the &mut that curly brackets or an if give, as soon as they end.
+      if (isChanging(ty) && (arg.kind === "block" || arg.kind === "if")) arg.relent = true;
       if (passesOn(arg)) {
         this.check(arg, wanted);
         return;
