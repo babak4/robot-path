@@ -761,10 +761,39 @@ describe("how long checking takes", () => {
         "\n" +
         lines(1000, (i) => `scan(&a${i});\nscan(&a${i});`),
     ],
+    [
+      "references, each used much later",
+      "let c = pick_up();\n" +
+        lines(4000, (i) => `let r${i} = &c;`) +
+        "\n" +
+        lines(4000, (i) => `scan(r${i});`),
+    ],
+    [
+      "changes while a value is lent",
+      "let mut c = pick_up();\nlet r = &c;\n" + lines(8000, () => "repair(&mut c);") + "\nscan(r);",
+    ],
+    [
+      "references passed on from one to the next",
+      "let c = pick_up();\nlet r0 = &c;\n" +
+        lines(16000, (i) => `let r${i + 1} = r${i};`) +
+        "\nscan(r16000);\nscan(&c);",
+    ],
+    [
+      "returns after many variables",
+      "fn f() -> u32 {\n" +
+        lines(4000, (i) => `let x${i} = 1;\nif true { return x${i}; }`) +
+        "\n0 }",
+    ],
+    [
+      "values lent to what a function gives back",
+      "fn f(a: &Crate) -> &Crate {\n" +
+        lines(1000, (i) => `let x${i} = pick_up(); let r = &x${i};\nif true { return r; }`) +
+        "\na }",
+    ],
   ])(
     "copes with many %s",
     (_, source) => {
-      expect(["error", "unsupported"]).toContain(run(source, commands).kind);
+      expect(["trace", "error", "unsupported"]).toContain(run(source, commands).kind);
       expect(milliseconds(source)).toBeLessThan(3000);
     },
     30_000,

@@ -16,6 +16,7 @@ import {
   type ReturnExpr,
   type Variable,
 } from "./ast";
+import { Unsupported } from "./lexer";
 import type { RustType, Span } from "./types";
 
 // Where a value goes that is moved into a local, so that an error can say it.
@@ -54,7 +55,8 @@ export type Point = { span: Span } &
       }
     // The call that was lent from, with a two-phase borrow, starts to change things.
     | { kind: "activate"; from: Local }
-    | { kind: "use"; from: Local }
+    // call: the call that takes this argument
+    | { kind: "use"; from: Local; call?: Span }
     | { kind: "storageEnd"; local: Local }
     | { kind: "branch" }
   );
@@ -82,6 +84,10 @@ export type Graph = {
 
 const NOTHING: Destination = { kind: "nothing" };
 
+// Each way out of curly brackets forgets every variable inside them, so a program with
+// very many of both makes a graph that takes too long to check. No player writes one.
+const MOST_FORGOTTEN = 200_000;
+
 type Loop = { head: number; exit: number; depth: number };
 
 class Lowering {
@@ -91,6 +97,7 @@ class Lowering {
   private readonly scopes: Local[][] = []; // the variables to forget at the end of each
   private readonly loops: Loop[] = [];
   private returnTo = 0;
+  private forgotten = 0;
 
   constructor(body: BlockExpr, result: RustType) {
     this.graph = {
@@ -283,7 +290,9 @@ class Lowering {
       return value;
     });
     for (const value of changing) this.add({ kind: "activate", from: value, span });
-    for (const value of values) this.use(value, value.span);
+    for (const value of values) {
+      this.add({ kind: "use", from: value, call: span, span: value.span });
+    }
     this.cut();
     // By the rules for leaving lifetimes out, a result that is a reference borrows from
     // the one reference that goes in.
@@ -417,6 +426,10 @@ class Lowering {
   private forget(depth: number, span: Span): void {
     for (let i = this.scopes.length - 1; i >= depth; i--) {
       for (const local of [...(this.scopes[i] ?? [])].reverse()) {
+        if (++this.forgotten > MOST_FORGOTTEN) {
+          const what = "this many variables and ways out of their curly brackets";
+          throw new Unsupported(span, what);
+        }
         this.add({ kind: "storageEnd", local, span });
       }
     }
