@@ -86,6 +86,14 @@ function handOver(g) {
   return `let ${g.variables.at(-1).mutable ? "mut " : ""}${name} = ${from};`;
 }
 
+// Gives a crate away in a way that rustc accepts, unless a change spoils it.
+function giveSafely(g) {
+  const mine = g.find((v) => isCrate(v) && v.mutable && !v.locked)?.name;
+  const name = g.pick(NAMES);
+  const fresh = [`let ${name} = pick_up();`, `scan(&${name});`, `give(${name});`];
+  return g.pick([braces(fresh), ...(mine ? [`give(${mine});\n${mine} = pick_up();`] : [])]);
+}
+
 export const moves = {
   types: ["Crate"],
   literal: () => "pick_up()",
@@ -94,7 +102,7 @@ export const moves = {
     return uses(g);
   },
   statements(g, depth) {
-    const ways = [() => newCrate(g), () => later(g, depth)];
+    const ways = [() => newCrate(g), () => later(g, depth), () => giveSafely(g)];
     if (g.find(isCrate)) {
       const use = () => `${g.pick(uses(g))()};`;
       ways.push(
