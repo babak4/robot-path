@@ -1476,5 +1476,95 @@
         "line": 10
       }
     ]
+  },
+  {
+    "name": "accepted: a value set in both parts of an if inside a loop",
+    "source": "for i in 0..3 {\n    let steps: u32;\n    if i > 0 {\n        steps = i;\n    } else {\n        steps = 1;\n    }\n    walk(steps);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a value set on the only way that goes on",
+    "source": "let c = true;\nlet steps: u32;\nif c {\n    steps = 1;\n} else {\n    return;\n}\nwalk(steps);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a value set before each break of a loop",
+    "source": "let steps: u32;\nloop {\n    steps = 2;\n    break;\n}\nwalk(steps);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a value that is never set and never used",
+    "source": "let steps: u32;\nwalk(1);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a value set in a part that goes round no loop",
+    "source": "let mut n = 0;\nwhile n < 2 {\n    let steps: u32;\n    steps = n;\n    walk(steps);\n    n += 1;\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a new variable for each change",
+    "source": "let steps = 1;\nlet steps = steps + 1;\nwalk(steps);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a value made without mut and set once later",
+    "source": "let steps;\nsteps = 3;\nwalk(steps);",
+    "expect": []
+  },
+  {
+    "name": "accepted: one setting in each part of an if",
+    "source": "let c = true;\nlet steps;\nif c {\n    steps = 1;\n} else {\n    steps = 2;\n}\nwalk(steps);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a loop variable that is only read",
+    "source": "for i in 0..3 {\n    walk(i);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a value made without mut inside a loop",
+    "source": "for i in 0..3 {\n    let steps;\n    steps = i;\n    walk(steps);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a mut crate lent for changes twice",
+    "source": "let mut c = pick_up();\nrepair(&mut c);\nrepair(&mut c);\nscan(&c);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a crate moved into a mut variable and then repaired",
+    "source": "let c = pick_up();\nlet mut d = c;\nrepair(&mut d);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a mut crate from a function, repaired",
+    "source": "fn fresh() -> Crate {\n    pick_up()\n}\nlet mut c = fresh();\nrepair(&mut c);\ngive(c);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a crate lent for changes after a new one with the same name",
+    "source": "let c = pick_up();\nscan(&c);\nlet mut c = pick_up();\nrepair(&mut c);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a crate set late in a mut variable and repaired",
+    "source": "let mut c;\nc = pick_up();\nrepair(&mut c);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a crate given away just before a return",
+    "source": "let c = pick_up();\nif true {\n    give(c);\n    return;\n}\nscan(&c);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a crate given away just before a break",
+    "source": "let c = pick_up();\nloop {\n    give(c);\n    break;\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a crate made and given away on each pass",
+    "source": "for i in 0..3 {\n    let c = pick_up();\n    give(c);\n}",
+    "expect": []
   }
 ]
