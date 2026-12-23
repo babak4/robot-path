@@ -579,6 +579,9 @@ describe("what M2 does not cover yet", () => {
     "fn f(p: &u32, q: u32, c: bool) -> &u32 { let t = &q;\nfor i in 0..2 {}\nif c { walk(1);\nreturn t; }\nt }",
     // rustc drops what two returns leave behind in one place, after both of them.
     "fn f(p: &u32, c: bool) -> &u32 { let q = 1;\nlet mut r = p;\nloop {\nif !c { return r; }\nif !c { return r; }\nr = &q;\n}\n}",
+    // rustc may put something before a & that is the value of an if, which ends the loan.
+    "let mut b = pick_up();\nlet mut s;\nfor i in 0..2 { s = if 1 > 2 { &mut b } else { s }; }",
+    "let mut b = pick_up();\nlet c = true;\nlet mut s;\nfor i in 0..2 { s = if c || c { &mut b } else { s }; }",
     // After returns of calls, rustc may speak of all the curly brackets that the body ends with.
     "fn f(p: &u32, q: u32, c: bool) -> &u32 {\nif c { return p; }\nif c { return k(p); }\n{\n&q\n}\n}\nfn k(a: &u32) -> &u32 { a }",
   ])("%s", (source) => {

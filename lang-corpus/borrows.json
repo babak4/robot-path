@@ -2131,24 +2131,6 @@
     ]
   },
   {
-    "name": "E0384: a loan from the time round before, past a value that may be unset",
-    "source": "let mut q = pick_up();\nlet u;\nu = {\nlet s;\nfor i in 0..2 {\ns = if 1 > 2 { &mut q } else { s };\n}\ns\n};",
-    "expect": [
-      {
-        "code": "E0384",
-        "line": 6
-      },
-      {
-        "code": "E0499",
-        "line": 6
-      },
-      {
-        "code": "E0381",
-        "line": 8
-      }
-    ]
-  },
-  {
     "name": "E0384: nothing left of a variable made in a loop inside a loop",
     "source": "while 1 > 2 {\nlet mut g = pick_up();\nlet mut t = {\nlet u;\nfor i in 0..2 {\nu = &mut g;\n}\nkeepm(u)\n};\n}\nfn keepm(a: &mut Crate) -> &mut Crate { a }",
     "expect": [

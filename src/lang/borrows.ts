@@ -282,13 +282,22 @@ class Borrows {
     }
   }
 
+  // Whether a loan that has come round to its own & may clash with it there. rustc holds
+  // that a loan lasts where it is made. So it does clash, unless rustc does something else
+  // first, just before the &, which we cannot tell of one that is the value of an if.
+  private mayComeBack({ point, at }: Loan, here: At): boolean {
+    if (point.armValue !== true || !point.mutable) return false;
+    if (at.block === here.block) return at.index === here.index;
+    // A || leads to its arm by way of a block with nothing in it.
+    const [next, other] = this.flow.next(here.block);
+    return this.flow.points(here.block).length === 0 && next === at.block && other === undefined;
+  }
+
   // Follows one loan from where it is made, for as long as it lasts.
   private follow(loan: Loan): void {
     const { from, to, twoPhase, span } = loan.point;
     const region = this.region(to, span);
     const passed = new Set<number>();
-    // To rustc a loan's region always holds the point where it is made.
-    const made = this.id(loan.at);
     const stack = [{ block: loan.at.block, index: loan.at.index + 1, active: !twoPhase }];
     for (let way = stack.pop(); way; way = stack.pop()) {
       const { block } = way;
@@ -297,7 +306,13 @@ class Borrows {
       let ended = false;
       for (; index <= points.length && !ended; index++) {
         const id = this.id({ block, index });
-        if (region !== "everywhere" && id !== made && !has(region, id)) break;
+        if (region !== "everywhere" && !has(region, id)) {
+          if (this.mayComeBack(loan, { block, index })) {
+            const what = "a & that is the value of an if, met again while its loan may last";
+            throw new Unsupported(span, what);
+          }
+          break;
+        }
         this.count(1, span);
         // What the result can hold must still be there when the function is left.
         if (region === "everywhere" && !loan.point.deref && this.exits.has(id)) {

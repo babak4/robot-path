@@ -47,6 +47,7 @@ export type Point = { span: Span } &
     // lent for changes only from the activate that follows.
     | {
         kind: "borrow";
+        armValue?: true; // it is all there is to one way out of an if
         from: Local;
         mutable: boolean;
         deref: boolean;
@@ -406,6 +407,7 @@ class Lowering {
     if (otherwise) this.lower(otherwise, to);
     else this.assign(to, span);
     this.at = this.join(end, this.at);
+    for (const arm of [yes, no]) this.markArmValue(arm);
 
     if (!otherwise) {
       const after = { start: span.end, end: span.end, line: span.line };
@@ -413,6 +415,12 @@ class Lowering {
     }
     const gap = { start: then.span.end, end: otherwise.span.start, line: then.span.line };
     this.choice(then, otherwise, [gap], [condition.span]);
+  }
+
+  // Marks a & that is all there is to one way out of an if.
+  private markArmValue(arm: number): void {
+    const [first, more] = this.graph.blocks[arm]?.points ?? [];
+    if (first?.kind === "borrow" && !more) first.armValue = true;
   }
 
   // One loop, around what body writes. A break goes to exit.
