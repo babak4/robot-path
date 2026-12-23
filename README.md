@@ -9,6 +9,7 @@ A browser game that teaches Rust to Python programmers. You write Rust to guide 
 ## Commands
 
 - `npm run dev`: start the game locally
+- `make run`: the same, installing dependencies first if needed (`make` lists the other shortcuts)
 - `npm run check`: types, linting, unit tests and build
 - `npm run test:e2e`: build, then run the browser tests (run `npx playwright install chromium` once first)
 - `npm run verify:rust`: compare every sample with `rustc` (needs rustup, which installs the version in `rust-toolchain.toml`)
