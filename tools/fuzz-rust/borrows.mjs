@@ -140,7 +140,8 @@ function inner(g) {
   const name = g.pick(NAMES);
   const made = isMutRef(holder?.type ?? "&") ? `&mut ${name}` : `&${name}`;
   const start = `let ${isMutRef(holder?.type ?? "&") ? "mut " : ""}${name} = pick_up();`;
-  if (!holder || g.chance(0.3)) {
+  // The block gives the reference itself only now and then, as that is always too soon.
+  if (!holder || g.chance(0.1)) {
     const kept = g.pick(NAMES);
     const text = `let ${kept} = ${braces([start, made])};`;
     g.declare(kept, isMutRef(holder?.type ?? "&") ? "&mut Crate" : "&Crate");
@@ -237,6 +238,11 @@ function useValue(g) {
   }
   if (g.keepers.has("hand")) ways.push(() => `hand(&${name}, ${name});`);
   return g.pick(ways)();
+}
+
+// Something done to a variable, and then a reference used, which may have borrowed it.
+function crossing(g) {
+  return `${useValue(g)}\n${useReference(g)}`;
 }
 
 // The functions that other statements call, when they are in the program.
@@ -338,8 +344,8 @@ export const borrows = {
       () => lend(g),
       () => lend(g),
       () => lendLater(g, depth),
-      () => inner(g),
     ];
+    if (g.chance(0.4)) ways.push(() => inner(g));
     if (g.find(isLendable)) {
       const use = () => useValue(g);
       ways.push(
@@ -362,6 +368,9 @@ export const borrows = {
         () => handOn(g),
         () => handOn(g),
         () => relend(g),
+        () => crossing(g),
+        () => crossing(g),
+        () => crossing(g),
       );
     }
     return ways;
