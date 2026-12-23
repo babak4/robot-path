@@ -265,7 +265,7 @@ class Resolver {
     this.unknownValues.push({
       code: "E0425",
       message: `cannot find value \`${name}\` in this scope`,
-      plain: `There is no variable called ${name} here. ${help}`,
+      plain: `there is no variable called ${name} here. ${help}`,
       span,
       related: [],
     });
@@ -298,7 +298,7 @@ class Resolver {
     return {
       code: "E0425",
       message: `cannot find ${kind} \`${name}\` in this scope`,
-      plain: `There is no function called ${name}. ${help}`,
+      plain: `there is no function called ${name}. ${help}`,
       span,
       related: [],
     };

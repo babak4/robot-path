@@ -38,7 +38,7 @@ describe("Messages", () => {
   it("writes an error code as rustc does, keeping the backticks", () => {
     const text = html({ diagnostics: errorsFor("turnleft();") });
     expect(text).toContain("error[E0425]: cannot find function `turnleft` in this scope");
-    expect(text).toContain("There is no function called turnleft.");
+    expect(text).toContain("there is no function called turnleft.");
   });
 
   it("leaves out the code for a syntax error and for a lint", () => {

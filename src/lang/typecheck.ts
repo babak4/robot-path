@@ -158,7 +158,7 @@ class Checker {
         const diverges = this.diverges;
         // rustc does not let break or continue in the condition reach an outer loop.
         this.loops.push(null);
-        this.check(expr.condition, condition("The condition of a while must be"));
+        this.check(expr.condition, condition("the condition of a while must be"));
         this.loops.pop();
         this.body(expr.body, false);
         // The condition is part of the loop, so it does not decide what comes after.
@@ -217,7 +217,7 @@ class Checker {
   private binary(expr: BinaryExpr): Ty {
     const { operator, left, right, span } = expr;
     if (operator === "&&" || operator === "||") {
-      const wanted = condition(`Each side of ${operator} must be`);
+      const wanted = condition(`each side of ${operator} must be`);
       this.check(left, wanted);
       const diverges = this.diverges;
       this.check(right, wanted);
@@ -234,7 +234,7 @@ class Checker {
 
   private compare(left: Ty, right: Expr, span: Span): void {
     if (["u32", "i32", "bool"].includes(left.kind)) {
-      const lead = "Both sides of a comparison must be the same kind. The right side must be";
+      const lead = "both sides of a comparison must be the same kind. The right side must be";
       this.check(right, { ty: left, lead });
       return;
     }
@@ -341,7 +341,7 @@ class Checker {
 
   private statement(statement: Statement): void {
     if (statement.kind === "expr") {
-      const lead = "A line that ends with no semicolon here must give";
+      const lead = "a line that ends with no semicolon here must give";
       this.check(statement.expr, statement.semicolon ? null : { ty: UNIT, lead });
       return;
     }
@@ -358,7 +358,7 @@ class Checker {
   }
 
   private if({ condition: test, then, otherwise, span }: IfExpr, wanted: Wanted): Ty {
-    const tested = this.check(test, condition("The condition of an if must be"));
+    const tested = this.check(test, condition("the condition of an if must be"));
     // rustc says no more about an if whose condition it could not type.
     const lost = resolve(tested).kind === "error";
     const before = this.diverges;
@@ -403,7 +403,7 @@ class Checker {
       this.report(
         "E0308",
         "`if` and `else` have incompatible types",
-        `Both parts of an if and else must give the same kind of value. One gives ${inWords(first)} and the other ${inWords(second)}.`,
+        `both parts of an if and else must give the same kind of value. One gives ${inWords(first)} and the other ${inWords(second)}.`,
         span,
       );
       return ERROR;
@@ -416,7 +416,7 @@ class Checker {
     const loop = { isLoop, broken: false, wanted, reported: false };
     const diverges = this.diverges;
     this.loops.push(loop);
-    this.check(block, { ty: UNIT, lead: "The body of a loop must give" });
+    this.check(block, { ty: UNIT, lead: "the body of a loop must give" });
     this.loops.pop();
     this.diverges = diverges;
     return loop;
@@ -439,7 +439,7 @@ class Checker {
       // rustc wants nothing of the other end, so an if or a block there agrees with itself.
       this.typeOf(end, { ty: ERROR, lead: "" });
     } else if (end) {
-      const lead = "Both ends of a range must be the same kind. This end must be";
+      const lead = "both ends of a range must be the same kind. This end must be";
       this.check(end, { ty: first, lead });
     }
     const last = this.literals.at(-1);
@@ -493,7 +493,7 @@ class Checker {
 
   main(body: BlockExpr): void {
     this.startBody(UNIT, "return here must give");
-    this.block(body, { ty: UNIT, lead: "The last line of the program must give" });
+    this.block(body, { ty: UNIT, lead: "the last line of the program must give" });
   }
 
   functionBody({ name, params, result, body }: FunctionItem): void {

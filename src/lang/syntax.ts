@@ -119,14 +119,14 @@ function advice(unfinished: Unfinished, commands: CommandSignature[]): string {
   const { previous, next, sameLine, call } = unfinished;
   const rest = "so Rust knows where one instruction stops and the next one starts.";
   const line = previous.span.line;
-  if (!sameLine || !next) return `Line ${line} needs a semicolon at the end, ${rest}`;
+  if (!sameLine || !next) return `line ${line} needs a semicolon at the end, ${rest}`;
   const command = commands.find(({ name }) => name === previous.text);
   if (command && next.kind === "number") return bracketHelp(command, next);
   if (OTHER_WORDS_FOR_FN.has(previous.text)) {
-    return `Rust makes a function with fn. Line ${line} uses another word.`;
+    return `in Rust, you make a function with fn. Line ${line} uses another word.`;
   }
   const where = call ? `after the call to ${call}` : `before ${next.text}`;
-  return `Line ${line} needs a semicolon ${where}, ${rest}`;
+  return `line ${line} needs a semicolon ${where}, ${rest}`;
 }
 
 // rustc's two messages differ: it can tell a forgotten ";" from a new line.

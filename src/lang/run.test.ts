@@ -189,7 +189,7 @@ describe("running a program", () => {
 });
 
 const semicolon =
-  "Line 1 needs a semicolon at the end, so Rust knows where one instruction stops and the next one starts.";
+  "line 1 needs a semicolon at the end, so Rust knows where one instruction stops and the next one starts.";
 
 describe("a missing semicolon", () => {
   it("points just after the line that needs it", () => {
@@ -216,7 +216,7 @@ describe("a missing semicolon", () => {
         code: null,
         message: "expected one of `.`, `;`, `?`, `}`, or an operator, found `turn_left`",
         plain:
-          "Line 1 needs a semicolon after the call to walk, so Rust knows where one instruction stops and the next one starts.",
+          "line 1 needs a semicolon after the call to walk, so Rust knows where one instruction stops and the next one starts.",
         span: span(8, 17, 1),
         related: [],
       },
@@ -301,7 +301,7 @@ describe("an unknown name", () => {
       {
         code: "E0425",
         message: "cannot find function `turnleft` in this scope",
-        plain: "There is no function called turnleft. Did you mean turn_left?",
+        plain: "there is no function called turnleft. Did you mean turn_left?",
         span: span(0, 8, 1),
         related: [],
       },
@@ -311,7 +311,7 @@ describe("an unknown name", () => {
   it("lists the commands when nothing is similar", () => {
     const [diagnostic] = diagnostics("walk(1);\njump();");
     expect(diagnostic?.plain).toBe(
-      "There is no function called jump. In this step you can use walk, turn_left and turn_right.",
+      "there is no function called jump. In this step you can use walk, turn_left and turn_right.",
     );
     expect(diagnostic?.span).toEqual(span(9, 13, 2));
   });
@@ -321,7 +321,7 @@ describe("an unknown name", () => {
     expect(diagnostic?.message).toBe(
       "cannot find function, tuple struct or tuple variant `Walk` in this scope",
     );
-    expect(diagnostic?.plain).toBe("There is no function called Walk. Did you mean walk?");
+    expect(diagnostic?.plain).toBe("there is no function called Walk. Did you mean walk?");
   });
 });
 
@@ -441,7 +441,7 @@ describe("code the interpreter cannot judge", () => {
 
 describe("a semicolon missing from other instructions", () => {
   const needs = (what: string) =>
-    `Line 1 needs a semicolon ${what}, so Rust knows where one instruction stops and the next one starts.`;
+    `line 1 needs a semicolon ${what}, so Rust knows where one instruction stops and the next one starts.`;
 
   it("says so after let at the end of the program", () => {
     expect(diagnostics("let n = 2")).toEqual([
@@ -465,7 +465,9 @@ describe("a semicolon missing from other instructions", () => {
 
   it.each(["def f() {}", "func f() {}", "function f() {}"])("says how to write %s", (source) => {
     const [diagnostic] = diagnostics(source);
-    expect(diagnostic?.plain).toBe("Rust makes a function with fn. Line 1 uses another word.");
+    expect(diagnostic?.plain).toBe(
+      "in Rust, you make a function with fn. Line 1 uses another word.",
+    );
   });
 
   it.each([
@@ -485,24 +487,24 @@ describe("what a variable or a value gets wrong", () => {
 
   it("names a variable that does not exist, and a similar one", () => {
     expect(first("let tiles = 2;\nwalk(tilse);")?.plain).toBe(
-      "There is no variable called tilse here. Did you mean tiles?",
+      "there is no variable called tilse here. Did you mean tiles?",
     );
     expect(first("walk(n);")?.plain).toBe(
-      "There is no variable called n here. Make it with let before you use it.",
+      "there is no variable called n here. Make it with let before you use it.",
     );
   });
 
   it.each([
     ["walk(true);", "walk needs tiles to be a u32, but this is true or false."],
     ["let done: bool = 1;", "done is declared as true or false, but this is a whole number."],
-    ["if 1 {}", "The condition of an if must be true or false, but this is a whole number."],
+    ["if 1 {}", "the condition of an if must be true or false, but this is a whole number."],
     [
       "fn f() -> u32 {}",
       "f says it gives back a u32, but its last line gives nothing. Write the value on the last line, with no semicolon.",
     ],
     [
       "let n = if true { 1 } else { false };",
-      "Both parts of an if and else must give the same kind of value. One gives a whole number and the other true or false.",
+      "both parts of an if and else must give the same kind of value. One gives a whole number and the other true or false.",
     ],
     [
       "fn f(a: u32, b: bool) {}\nf(true, 1);",
