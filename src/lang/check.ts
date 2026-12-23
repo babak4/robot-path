@@ -1,7 +1,18 @@
-import { count, list, wants } from "./commands";
-import { digits, U32_MAX, Unsupported } from "./lexer";
-import type { Call } from "./parser";
-import type { CommandSignature, Diagnostic } from "./types";
+// Links every name in the tree to its variable or function, and reports the names that
+// cannot be found. Code that rustc would judge in ways we do not copy is unsupported.
+import {
+  forEachChild,
+  type CallExpr,
+  type Expr,
+  type FunctionItem,
+  type NameExpr,
+  type Program,
+  type Target,
+  type Variable,
+} from "./ast";
+import { list } from "./commands";
+import { Unsupported } from "./lexer";
+import type { CommandSignature, Diagnostic, Span } from "./types";
 
 // The compiler that RUST_NAMES was made with. verify:rust fails when the pinned
 // compiler moves on, because a newly built-in name would get an invented E0425.
@@ -56,74 +67,232 @@ function editDistance(a: string, b: string): number {
 
 const sameIgnoringCase = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-function similar(name: string, commands: CommandSignature[]): CommandSignature | undefined {
-  const sameLetters = commands.find((command) => sameIgnoringCase(command.name, name));
-  if (sameLetters) return sameLetters;
-  const [closest] = commands
-    .map((command) => ({ command, distance: editDistance(name, command.name) }))
-    .filter(({ distance }) => distance <= 2)
+// Looking further would be slow in a very long program, and help nobody.
+const MOST_NAMES_COMPARED = 100;
+const LONGEST_NAME_COMPARED = 40;
+
+// The name that was probably meant. furthest is how many letters may be wrong.
+function similar(name: string, names: string[], furthest: number): string | undefined {
+  const near = names.slice(0, MOST_NAMES_COMPARED);
+  const sameLetters = near.find((candidate) => sameIgnoringCase(candidate, name));
+  if (sameLetters || name.length > LONGEST_NAME_COMPARED) return sameLetters;
+  const [closest] = near
+    .filter((candidate) => Math.abs(candidate.length - name.length) <= furthest)
+    .map((candidate) => ({ candidate, distance: editDistance(name, candidate) }))
+    .filter(({ distance }) => distance <= furthest)
     .sort((a, b) => a.distance - b.distance);
-  return closest?.command;
+  return closest?.candidate;
 }
 
-function unknownName(call: Call, commands: CommandSignature[]): Diagnostic {
-  const { text, span } = call.name;
-  const capital = /^[A-Z]/.test(text);
-  if (RUST_NAMES.has(text) || text.startsWith("rustc_")) {
-    throw new Unsupported(span, `the Rust name ${text}`);
+const isCapital = (name: string) => /^[A-Z]/.test(name);
+const isRustName = (name: string) => RUST_NAMES.has(name) || name.startsWith("rustc_");
+
+// The variables that can be seen at one place.
+class Scope {
+  private readonly variables = new Map<string, Variable[]>();
+  private readonly made: string[] = [];
+
+  find(name: string): Variable | undefined {
+    return this.variables.get(name)?.at(-1);
   }
-  // A capital usually names a type in Rust, and Rust has many of those.
-  if (capital && !commands.some((command) => sameIgnoringCase(command.name, text))) {
-    throw new Unsupported(span, `the name ${text}`);
+
+  add(variable: Variable): void {
+    const same = this.variables.get(variable.name);
+    if (same) same.push(variable);
+    else this.variables.set(variable.name, [variable]);
+    this.made.push(variable.name);
   }
-  const suggestion = similar(text, commands);
-  const help = suggestion
-    ? `Did you mean ${suggestion.name}?`
-    : `In this step you can use ${list(commands.map((command) => command.name))}.`;
-  const kind = capital ? "function, tuple struct or tuple variant" : "function";
-  return {
-    code: "E0425",
-    message: `cannot find ${kind} \`${text}\` in this scope`,
-    plain: `There is no function called ${text}. ${help}`,
-    span,
-    related: [],
-  };
+
+  // Forgets the variables that inside makes.
+  within(inside: () => void): void {
+    const before = this.made.length;
+    inside();
+    for (const name of this.made.splice(before)) {
+      const same = this.variables.get(name);
+      same?.pop();
+      if (same?.length === 0) this.variables.delete(name);
+    }
+  }
+
+  names(): string[] {
+    return [...this.variables.keys()];
+  }
 }
 
-function wrongCount(call: Call, command: CommandSignature): Diagnostic {
-  const { name, args } = call;
-  const wanted = command.params.length;
-  const given = args.length;
-  const gave = given === 0 ? "none" : count(given, "value");
-  return {
-    code: "E0061",
-    message: `this function takes ${count(wanted, "argument")} but ${count(given, "argument")} ${given === 1 ? "was" : "were"} supplied`,
-    plain: `${name.text} ${wants(command)}. You gave it ${gave}.`,
-    span: name.span,
-    related: [],
-  };
+function checkBinding({ name, span }: { name: string; span: Span }): void {
+  if (!isCapital(name)) return;
+  const advice = "Start names with a small letter.";
+  throw new Unsupported(span, `the name ${name}, with its capital letter`, advice);
 }
 
-// Unknown names and wrong counts, in the order they appear, as rustc gives them.
-export function checkCalls(calls: Call[], commands: CommandSignature[]): Diagnostic[] {
-  return calls.flatMap((call) => {
-    const command = commands.find(({ name }) => name === call.name.text);
-    if (!command) return [unknownName(call, commands)];
-    return call.args.length === command.params.length ? [] : [wrongCount(call, command)];
-  });
+class Resolver {
+  private scope = new Scope();
+  private readonly functions = new Map<string, FunctionItem>();
+  // The variables of the main program that are made before the function being read.
+  private outside = new Set<string>();
+  readonly unknownValues: Diagnostic[] = [];
+
+  constructor(
+    private readonly program: Program,
+    private readonly commands: CommandSignature[],
+  ) {}
+
+  run(): void {
+    for (const item of this.program.functions) this.declare(item);
+    this.expr(this.program.body);
+    for (const item of this.program.functions) this.functionBody(item);
+  }
+
+  private declare(item: FunctionItem): void {
+    const { name, nameSpan: span } = item;
+    checkBinding({ name, span });
+    if (this.functions.has(name)) {
+      throw new Unsupported(span, `two functions called ${name}`);
+    }
+    if (this.commands.some((command) => command.name === name)) {
+      throw new Unsupported(span, `a function of your own called ${name}, like one of Ferro's`);
+    }
+    this.functions.set(name, item);
+  }
+
+  private functionBody({ params, body, nameSpan }: FunctionItem): void {
+    this.scope = new Scope();
+    this.outside = new Set(
+      this.program.body.statements.flatMap((statement) =>
+        statement.kind === "let" && statement.variable.span.start < nameSpan.start
+          ? [statement.variable.name]
+          : [],
+      ),
+    );
+    for (const { variable } of params) {
+      if (this.scope.find(variable.name)) {
+        throw new Unsupported(variable.span, `two values called ${variable.name}`);
+      }
+      this.bind(variable);
+    }
+    this.expr(body);
+  }
+
+  private bind(variable: Variable): void {
+    checkBinding(variable);
+    this.scope.add(variable);
+  }
+
+  private expr(expr: Expr): void {
+    switch (expr.kind) {
+      case "name":
+        return this.value(expr);
+      case "call":
+        return this.call(expr);
+      case "assign":
+        this.value(expr.target);
+        if (expr.target.variable && !expr.target.variable.mutable) {
+          const advice = "Write let mut to make a variable that you can change.";
+          throw new Unsupported(expr.span, "changing a variable that is not mut", advice);
+        }
+        return this.expr(expr.value);
+      case "block":
+        return this.scope.within(() => {
+          for (const statement of expr.statements) {
+            if (statement.kind === "expr") {
+              this.expr(statement.expr);
+              continue;
+            }
+            if (!statement.value) {
+              throw new Unsupported(statement.span, "let with no value");
+            }
+            this.expr(statement.value);
+            this.bind(statement.variable);
+          }
+          if (expr.tail) this.expr(expr.tail);
+        });
+      case "for":
+        this.expr(expr.start);
+        if (expr.end) this.expr(expr.end);
+        return this.scope.within(() => {
+          this.bind(expr.variable);
+          this.expr(expr.body);
+        });
+      default:
+        return forEachChild(expr, (child) => this.expr(child));
+    }
+  }
+
+  private find(name: string): Target | null {
+    const item = this.functions.get(name);
+    if (item) return { kind: "function", item };
+    const command = this.commands.find((candidate) => candidate.name === name);
+    return command ? { kind: "command", command } : null;
+  }
+
+  // A function cannot see the variables of the main program, and rustc may say so.
+  private refuseOutside(name: string, span: Span): void {
+    if (!this.outside.has(name)) return;
+    const advice = "Give the value to the function in its brackets.";
+    throw new Unsupported(span, `using ${name} from outside the function`, advice);
+  }
+
+  private value(expr: NameExpr): void {
+    const { name, span } = expr;
+    expr.variable = this.scope.find(name) ?? null;
+    if (expr.variable) return;
+    if (this.find(name)) throw new Unsupported(span, "a name with no brackets after it");
+    if (isRustName(name)) throw new Unsupported(span, `the Rust name ${name}`);
+    if (isCapital(name)) throw new Unsupported(span, `the name ${name}`);
+    this.refuseOutside(name, span);
+    // With one letter wrong out of one, every short name would look alike.
+    const meant = similar(
+      name,
+      this.scope.names(),
+      Math.min(name.length > 4 ? 2 : 1, name.length - 1),
+    );
+    const help = meant ? `Did you mean ${meant}?` : "Make it with let before you use it.";
+    this.unknownValues.push({
+      code: "E0425",
+      message: `cannot find value \`${name}\` in this scope`,
+      plain: `There is no variable called ${name} here. ${help}`,
+      span,
+      related: [],
+    });
+  }
+
+  private call(expr: CallExpr): void {
+    const { name, nameSpan } = expr;
+    if (this.scope.find(name)) {
+      throw new Unsupported(nameSpan, `calling the variable ${name}`);
+    }
+    this.refuseOutside(name, nameSpan);
+    expr.target = this.find(name) ?? {
+      kind: "unknown",
+      error: this.unknownFunction(name, nameSpan),
+    };
+    for (const arg of expr.args) this.expr(arg);
+  }
+
+  private unknownFunction(name: string, span: Span): Diagnostic {
+    const capital = isCapital(name);
+    if (isRustName(name)) throw new Unsupported(span, `the Rust name ${name}`);
+    // A capital usually names a type in Rust, and Rust has many of those.
+    if (capital && !this.commands.some((command) => sameIgnoringCase(command.name, name))) {
+      throw new Unsupported(span, `the name ${name}`);
+    }
+    const commands = this.commands.map((command) => command.name);
+    const meant = similar(name, [...commands, ...this.functions.keys()], 2);
+    const help = meant ? `Did you mean ${meant}?` : `In this step you can use ${list(commands)}.`;
+    const kind = capital ? "function, tuple struct or tuple variant" : "function";
+    return {
+      code: "E0425",
+      message: `cannot find ${kind} \`${name}\` in this scope`,
+      plain: `There is no function called ${name}. ${help}`,
+      span,
+      related: [],
+    };
+  }
 }
 
-// rustc only looks for numbers that are too big once everything else is right.
-export function checkNumbers(calls: Call[]): Diagnostic[] {
-  return calls.flatMap(({ name, args }) =>
-    args
-      .filter((arg) => BigInt(digits(arg.text)) > U32_MAX)
-      .map((arg) => ({
-        code: "overflowing_literals",
-        message: "literal out of range for `u32`",
-        plain: `${arg.text} is too big for ${name.text}. The largest number it can take is ${U32_MAX}.`,
-        span: arg.span,
-        related: [],
-      })),
-  );
+// Gives the unknown values, which rustc lists before everything that is about types.
+export function checkNames(program: Program, commands: CommandSignature[]): Diagnostic[] {
+  const resolver = new Resolver(program, commands);
+  resolver.run();
+  return resolver.unknownValues.sort((a, b) => a.span.start - b.span.start);
 }

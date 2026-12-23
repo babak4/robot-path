@@ -1,0 +1,1572 @@
+[
+  {
+    "name": "accepted: let and use",
+    "source": "let distance = 2;\nwalk(distance);",
+    "expect": []
+  },
+  {
+    "name": "accepted: while with a counter",
+    "source": "let mut n = 0;\nwhile n < 3 {\n  walk(n);\n  n += 1;\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: function with a result",
+    "source": "fn twice(n: u32) -> u32 {\n  n * 2\n}\nwalk(twice(3));",
+    "expect": []
+  },
+  {
+    "name": "accepted: function used before it is written",
+    "source": "walk(twice(3));\nfn twice(n: u32) -> u32 { n * 2 }",
+    "expect": []
+  },
+  {
+    "name": "accepted: for over a range",
+    "source": "for i in 1..=3 { walk(i); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: for over a half open range",
+    "source": "let n = 4;\nfor i in 0..n {\n  walk(i);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: loop with break",
+    "source": "let mut n = 0;\nloop {\n  n += 1;\n  if n > 3 {\n    break;\n  }\n  walk(n);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: continue",
+    "source": "for i in 0..5 {\n  if i % 2 == 0 {\n    continue;\n  }\n  walk(i);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: loop for ever",
+    "source": "loop {}",
+    "expect": []
+  },
+  {
+    "name": "accepted: while true",
+    "source": "while true {\n  turn_left();\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: endless recursion",
+    "source": "fn f() { f(); }\nf();",
+    "expect": []
+  },
+  {
+    "name": "accepted: if, else if and else",
+    "source": "let n: u32 = 2;\nif n == 1 {\n  walk(1);\n} else if n == 2 {\n  walk(2);\n} else {\n  turn_left();\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: if as a value",
+    "source": "let far = true;\nlet n = if far { 6 } else { 2 };\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: block as a value",
+    "source": "let n = {\n  let a = 2;\n  a * 3\n};\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: block as a statement",
+    "source": "{\n  walk(1);\n}\n{ turn_left() }\nwalk(1);",
+    "expect": []
+  },
+  {
+    "name": "accepted: shadowing",
+    "source": "let x = 1;\nlet x = x + 1;\nwalk(x);\nlet x = true;\nif x { turn_left(); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: every compound assignment",
+    "source": "let mut n: u32 = 10;\nn += 5;\nn -= 3;\nn *= 2;\nn /= 4;\nn %= 4;\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: precedence",
+    "source": "walk(2 + 3 * 4);\nwalk((2 + 3) * 4);\nwalk(10 - 2 - 3);\nwalk(20 / 2 / 5 % 3);",
+    "expect": []
+  },
+  {
+    "name": "accepted: all six comparisons",
+    "source": "let a = 1;\nlet b = 2;\nif a < b && a <= b && b > a && b >= a && a != b && !(a == b) {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: bool comparisons",
+    "source": "let a = true;\nlet b = false;\nif a > b || a == b { walk(1); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: negative numbers",
+    "source": "let a: i32 = -5;\nlet b = a / 2;\nlet c = a % 2;\nif b == -2 && c == -1 { walk(1); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: smallest i32",
+    "source": "let a = -2147483648;\nlet b: i32 = 2147483647;\nif a < b { walk(1); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: not on a number",
+    "source": "let a = !0;\nif a == -1 { walk(1); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: a literal becomes u32 by its use",
+    "source": "let a = 3;\nlet b = a + 1;\nwalk(b);",
+    "expect": []
+  },
+  {
+    "name": "accepted: suffixes",
+    "source": "let a = 3u32;\nlet b = 4i32;\nif b > 0 { walk(a); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: unit values",
+    "source": "let a = ();\nlet b: () = turn_left();\nlet c: () = a;\nfn f() -> () { g() }\nfn g() {}\nf();",
+    "expect": []
+  },
+  {
+    "name": "accepted: return early",
+    "source": "fn steps(far: bool) -> u32 {\n  if far {\n    return 6;\n  }\n  2\n}\nwalk(steps(true));",
+    "expect": []
+  },
+  {
+    "name": "accepted: return in both branches",
+    "source": "fn pick(n: u32) -> u32 {\n  if n > 1 { return 1; } else { return 2; }\n}\nwalk(pick(3));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a function that only loops",
+    "source": "fn spin() -> u32 { loop { turn_left(); } }\nwalk(spin());",
+    "expect": []
+  },
+  {
+    "name": "accepted: recursion with a base case",
+    "source": "fn go(n: u32) {\n  if n == 0 {\n    return;\n  }\n  walk(n);\n  go(n - 1);\n}\ngo(3);",
+    "expect": []
+  },
+  {
+    "name": "accepted: two parameters and a trailing comma",
+    "source": "fn sum(a: u32, b: u32,) -> u32 { a + b }\nwalk(sum(1, 2,));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a variable with the name of its function",
+    "source": "fn f(n: u32) -> u32 { n }\nlet f = f(1);\nwalk(f);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a minus after a block is a new line",
+    "source": "let a = 1;\n{ } -1;\nif a > 0 { walk(1) } else { walk(2) }\n(walk(3));",
+    "expect": []
+  },
+  {
+    "name": "accepted: return at the end of the program",
+    "source": "walk(1);\nreturn;",
+    "expect": []
+  },
+  {
+    "name": "accepted: a diverging branch",
+    "source": "let a = if true { 1 } else { return };\nwalk(a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: break deep inside",
+    "source": "let mut n = 0;\nwhile n < 10 {\n  for i in 0..3 {\n    if i == 1 { break; }\n    walk(i);\n  }\n  n += 4;\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a statement on two lines",
+    "source": "let a = 1\n  + 2\n  ;\nwalk(a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: arguments run from left to right",
+    "source": "fn a() -> u32 { walk(1); 1 }\nfn b() -> u32 { walk(2); 2 }\nfn f(x: u32, y: u32) { walk(y - x); }\nf(a(), b());",
+    "expect": []
+  },
+  {
+    "name": "accepted: or stops early",
+    "source": "fn yes() -> bool { turn_left(); true }\nif yes() || yes() { walk(1); }\nif false && yes() { walk(2); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: an empty range",
+    "source": "for i in 5..0 { walk(i); }\nfor i in 0..0 { walk(i); }",
+    "expect": []
+  },
+  {
+    "name": "E0425: variable never made",
+    "source": "walk(distance);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: variable made too late",
+    "source": "walk(n);\nlet n = 2;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: variable from inside a block",
+    "source": "{\n  let n = 2;\n}\nwalk(n);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0425: variable from a for",
+    "source": "for i in 0..3 {}\nwalk(i);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: its own value",
+    "source": "let x = x + 1;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: misspelt variable",
+    "source": "let tiles = 2;\nwalk(tilse);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: assigning to nothing",
+    "source": "count = 1;\ncount += 1;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: in a function",
+    "source": "fn f() { walk(n); }\nf();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: a later variable of the main program",
+    "source": "fn f() -> u32 { n }\nlet n = 1;\nwalk(f());",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: a parameter used outside",
+    "source": "fn f(n: u32) {}\nf(1);\nwalk(n);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0425: two on one line",
+    "source": "walk(x + y);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: values come before functions",
+    "source": "jump();\nwalk(x);\nfly();\nfn f() { walk(y); }",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      },
+      {
+        "code": "E0425",
+        "line": 4
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0425: in a condition",
+    "source": "while going {\n  walk(1);\n}\nif done == true {}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0425: only the first use is wrong",
+    "source": "let a: u32 = y;\nlet b: bool = a;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: with a wrong count",
+    "source": "walk(x, y);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: with a type error",
+    "source": "let b: bool = 1 + q;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: unknown function keeps its arguments",
+    "source": "jump(x);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: bool given to walk",
+    "source": "walk(true);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: number where bool is annotated",
+    "source": "let done: bool = 1;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: condition is a number",
+    "source": "if 1 { walk(1); }",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: while on a number",
+    "source": "let mut n = 3;\nwhile n { n -= 1; }",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: not on a number as a condition",
+    "source": "let n: u32 = 1;\nif !n {}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: and with a number",
+    "source": "let a = 1;\nlet b = a && true;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: if and else differ",
+    "source": "let n = if true {\n  1\n} else {\n  false\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: else if differs",
+    "source": "let n = if true {\n  1\n} else if false {\n  2\n} else {\n  true\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0308: inner else if differs",
+    "source": "let n = if true {\n  1\n} else if false {\n  true\n} else {\n  false\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: else block with a block",
+    "source": "let n = if true {\n  1\n} else {\n  {\n    true\n  }\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0308: else with nothing",
+    "source": "let n = if true {\n  1\n} else {\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: both branches against the annotation",
+    "source": "let n: u32 = if true { true } else { false };",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: statement branches give numbers",
+    "source": "if true { 1 } else { 2 }\nwalk(1);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: if without else gives a number",
+    "source": "if true { 1 }\nwalk(1);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: block gives a number",
+    "source": "{ 5 }\nwalk(1);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: loop body gives a number",
+    "source": "loop { 5 }",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: last line gives a number",
+    "source": "walk(1);\n5",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: function body has a semicolon",
+    "source": "fn f() -> u32 {\n  let x = 1;\n  x;\n}\nwalk(f());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: function with no last value",
+    "source": "fn f()\n-> u32 {\n}\nwalk(f());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: function ends in while",
+    "source": "fn f() -> u32 {\n  while true {}\n}\nwalk(f());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: break inside a function with a result",
+    "source": "fn f() -> u32 {\n  loop {\n    break;\n  }\n}\nwalk(f());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: break where a number is wanted",
+    "source": "let n: u32 = loop {\n  break;\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: loop gives nothing",
+    "source": "let n = loop {\n  break;\n};\nwalk(n);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: value after return",
+    "source": "fn f() -> u32 {\n  return 1;\n  true\n}\nwalk(f());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: return the wrong kind",
+    "source": "fn f() {\n  return 1;\n}\nf();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: assign the wrong kind",
+    "source": "let mut far = true;\nfar = 2;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a number keeps its first type",
+    "source": "let a = 1;\nwalk(a);\nlet b: i32 = a;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a failed use changes nothing",
+    "source": "let a = 1;\nlet b: bool = a;\nlet c: u32 = a;\nlet d: i32 = a;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      },
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: mixed signs in a comparison",
+    "source": "let a: u32 = 1;\nlet b: i32 = 1;\nif a < b {}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: number compared with bool",
+    "source": "let a: u32 = 1;\nif a == true {}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: sum of i32 given to walk",
+    "source": "let a: i32 = 1;\nwalk(a + 1);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: bool parameter gets a number",
+    "source": "fn f(a: u32, b: bool) {}\nf(\n  1,\n  1\n);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: two wrong values",
+    "source": "fn f(a: u32, b: bool) {}\nf(true, 1);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: three values, two wrong",
+    "source": "fn f(a: u32, b: u32, c: u32) {}\nf(\n  1,\n  true,\n  false\n);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: range ends differ",
+    "source": "let n: u32 = 3;\nlet m: i32 = 3;\nfor i in n..m {}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: several errors in order",
+    "source": "let a: u32 = true;\nfn f() { let b: u32 = true; }\nlet c: u32 = true;\nf();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: main before the functions",
+    "source": "fn g() { let b: u32 = true; }\nlet a: u32 = true;\nfn f() { let b: u32 = true; }",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: in brackets on their own line",
+    "source": "let a: bool =\n(\n  1\n);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: nothing given",
+    "source": "fn go(n: u32) { walk(n); }\ngo();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: one too many",
+    "source": "fn go(n: u32) { walk(n); }\ngo(1, 2);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: one too few",
+    "source": "fn sum(a: u32, b: u32) -> u32 { a + b }\nwalk(sum(1));",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: takes nothing",
+    "source": "fn spin() { turn_left(); }\nspin(1);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: wrong kind as well",
+    "source": "fn f(a: u32, b: u32) {}\nf(true);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: call on several lines",
+    "source": "fn f(a: u32) {}\nf(\n  1,\n  2\n);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: the result is still used",
+    "source": "fn f(a: u32) -> u32 { a }\nlet b: bool = f();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: the given value still fixes its type",
+    "source": "let a = 1;\nwalk(a, 2);\nlet b: i32 = a;",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0061: errors inside extra values",
+    "source": "walk(2, {\n  let z: u32 = true;\n  1\n});",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      },
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: errors inside a wanted block",
+    "source": "walk({ true }, 2);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0061: two calls",
+    "source": "fn f(a: u32) {}\nf();\nwalk(1);\nf(1, 2);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      },
+      {
+        "code": "E0061",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0061: inside another function",
+    "source": "fn f(a: u32) {}\nfn g() { f(); }\ng();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after let",
+    "source": "let n = 2\nwalk(n);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after let at the end",
+    "source": "walk(1);\nlet n = 2",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after let before a bracket",
+    "source": "fn f() -> u32 {\n  let x = 1\n}\nwalk(f());",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after let on one line",
+    "source": "let n = 2 walk(n);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after let with a name",
+    "source": "let a = 1;\nlet n = a walk(n);",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after assignment",
+    "source": "let mut n = 1;\nn = 2\nwalk(n);",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after compound assignment",
+    "source": "let mut n = 1;\nn += 2\nwalk(n);",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after assignment on one line",
+    "source": "let mut n = 1;\nn = 2 walk(n);",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after return",
+    "source": "fn f() {\n  return\n  ;\n}\nfn g() -> u32 {\n  return 1\n  walk(1);\n}\nwalk(g());",
+    "expect": [
+      {
+        "code": null,
+        "line": 6
+      },
+      {
+        "code": "E0308",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after return value",
+    "source": "fn f() -> u32 {\n  return true\n  1\n}\nwalk(f());",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon after return on one line",
+    "source": "fn f() -> u32 { return 1 walk(q); 2 }\nwalk(r);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: no semicolon between a call and break",
+    "source": "loop {\n  walk(1) break;\n}",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: a missing semicolon after let keeps it",
+    "source": "let x: u32 = true\nwalk(x);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: a dropped line is not checked",
+    "source": "walk(true)\nwalk(q)\nwalk();\nwalk(1);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": null,
+        "line": 2
+      },
+      {
+        "code": "E0061",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "syntax: same line drops the rest of the block",
+    "source": "if true { walk(1) walk(q) }\nwalk(r);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: same line drops later functions",
+    "source": "f();\nwalk(1) walk(2);\nfn f() {}",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: same line in a function",
+    "source": "fn f() -> u32 { walk(1) walk(2) }\nlet n: bool = f();",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: same line keeps what came before",
+    "source": "fn f() { let a: u32 = true; walk(1) walk(2); }\nf();",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: before a new block",
+    "source": "let x = 1\n{ walk(q); }\nwalk(r);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 2
+      },
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "syntax: before a function",
+    "source": "walk(1)\nfn f() {}\nf();",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: before a number",
+    "source": "walk(1)\n5;\nwalk(q);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "syntax: walk with no brackets after let",
+    "source": "let n = walk 3;",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "mixed: unknown name and wrong type",
+    "source": "jump();\nlet a: u32 = true;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "mixed: wrong type in a function, unknown name outside",
+    "source": "fn f() { let a: u32 = true; }\njump();\nf();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "mixed: wrong count and wrong type",
+    "source": "walk();\nlet a: u32 = true;",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "mixed: syntax, then an unknown name",
+    "source": "walk(1)\nlet x = 1;\nwalk(y);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "mixed: syntax, then an earlier unknown name",
+    "source": "jump();\nwalk(1)\nlet x = 1;",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "mixed: syntax, then a wrong count",
+    "source": "walk();\nwalk(1)\nlet x = 1;",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      },
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "mixed: syntax, then a wrong type",
+    "source": "let x = 1\nlet y: bool = x;",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "mixed: two missing semicolons and a name",
+    "source": "let a = 1\nlet b = 2\nwalk(a + b + c);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": null,
+        "line": 2
+      },
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "mixed: a big number waits for the types",
+    "source": "walk(5000000000);\nlet b: u32 = true;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "mixed: a big number waits for the names",
+    "source": "fn f() { walk(5000000000); }\nwalk(q);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "mixed: a big number waits for the semicolons",
+    "source": "let x = 5000000000\nwalk(x);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "mixed: names, count, type",
+    "source": "walk(x);\nfn f(a: u32) {}\nf();\nlet b: bool = 2;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0061",
+        "line": 3
+      },
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: an i32",
+    "source": "let a = 2147483648;",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: i32 and u32 in order",
+    "source": "walk(5000000000);\nfn f() { walk(6000000000); }\nwalk(7000000000);\nf();",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      },
+      {
+        "code": "overflowing_literals",
+        "line": 2
+      },
+      {
+        "code": "overflowing_literals",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: only where it does not fit",
+    "source": "let y = 4000000000;\nwalk(y);\nlet z = 4000000000;",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "mixed: unknown functions are found with the types",
+    "source": "walk();\njump();\nwalk();\nfly();\nfn g() { walk(); hop(); walk(y); }",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 5
+      },
+      {
+        "code": "E0061",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 2
+      },
+      {
+        "code": "E0061",
+        "line": 3
+      },
+      {
+        "code": "E0425",
+        "line": 4
+      },
+      {
+        "code": "E0061",
+        "line": 5
+      },
+      {
+        "code": "E0425",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "mixed: the values of an unknown function come first",
+    "source": "jump(fly());",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "mixed: main first, then an unknown function inside a function",
+    "source": "fn f() { jump(); }\nlet a: u32 = true;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a wrong value keeps the declared type",
+    "source": "let a: u32 = true;\nlet b: bool = a;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a wrong block says no more",
+    "source": "let a: u32 = { true };\nlet b: bool = a;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a wrong branch says no more",
+    "source": "let a: u32 = if true { true } else { 1 };\nlet b: bool = a;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a wrong break says no more",
+    "source": "let a: u32 = loop { break; };\nlet b: bool = a;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a wrong argument keeps the result",
+    "source": "fn f(a: u32) -> u32 { a }\nlet a = f(true);\nlet b: bool = a;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0425: nothing more about a value made from nothing",
+    "source": "let a: u32 = y;\nlet b: bool = a;\nfor i in q..3 { let c: u32 = i; let d: bool = i; }",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 3
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  }
+]

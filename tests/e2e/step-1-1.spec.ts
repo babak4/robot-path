@@ -196,14 +196,14 @@ test("says what happened when the robot misses the beacon", async ({ page }) => 
 });
 
 test("says when Ferro does not know something, without calling it an error", async ({ page }) => {
-  await runCode(page, "let x = 1;");
+  await runCode(page, "struct Rock;");
   await expect(messages(page)).toContainText("Ferro doesn’t know this yet");
   await expect(messages(page)).toContainText(
-    "This step does not cover the keyword let. Ferro cannot tell whether it is right.",
+    "This step does not cover the keyword struct. Ferro cannot tell whether it is right.",
   );
   await expect(messages(page)).not.toContainText("error");
   const underline = page.locator(".cm-unsupported-underline");
-  await expect(underline).toHaveText("let");
+  await expect(underline).toHaveText("struct");
   await expect(underline).toHaveCSS("text-decoration-style", "dotted");
   await expect(page.locator(".cm-error-line")).toHaveCount(0);
   await expectRobot(page, 1, 2, "south");
@@ -345,7 +345,7 @@ test("keeps the first error's line and the start of a long list in view", async 
 
 const farAway = [
   { name: "error", first: "turnleft();", mark: ".cm-error-underline" },
-  { name: "unsupported code", first: "let x = 1;", mark: ".cm-unsupported-underline" },
+  { name: "unsupported code", first: "struct Rock;", mark: ".cm-unsupported-underline" },
 ];
 
 for (const { name, first, mark } of farAway) {
@@ -441,7 +441,7 @@ test("makes no network requests during a whole game", async ({ page }) => {
 
   await runCode(page, "turnleft();");
   await expect(messages(page)).toContainText("E0425");
-  await runCode(page, "let x = 1;");
+  await runCode(page, "struct Rock;");
   await expect(messages(page)).toContainText("Ferro doesn’t know this yet");
   await editor(page).fill(solution);
   await nextLineButton(page).click();

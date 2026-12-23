@@ -18,12 +18,15 @@ export const U32_MAX = 4294967295n;
 const LARGEST_LITERAL = 2n ** 128n - 1n;
 const SPACE = /[\t\n\v\f\r ]/;
 const PUNCTUATION = "(){}[],;=+-*/%&|^!<>.:?";
+// The signs that are written with more than one character, longest first.
+const LONG_PUNCTUATION =
+  /\.\.=|\.\.\.|<<=|>>=|==|!=|<=|>=|&&|\|\||\+=|-=|\*=|\/=|%=|\^=|&=|\|=|->|=>|::|\.\.|<<|>>/y;
 // rustc rejects a comment that holds a character which changes the reading direction.
 const DIRECTION_MARK = /[\u{202A}-\u{202E}\u{2066}-\u{2069}]/u;
 
 // The text of a whole number, without its separators and suffix.
 export function digits(text: string): string {
-  return text.replace(/u32$/, "").replaceAll("_", "");
+  return text.replace(/[iu]32$/, "").replaceAll("_", "");
 }
 
 function matchAt(pattern: RegExp, source: string, start: number): string | undefined {
@@ -80,10 +83,11 @@ export function lex(source: string): Token[] {
     } else {
       const word = matchAt(/[A-Za-z_]\w*/y, source, at);
       const number = word ? undefined : matchAt(/\d\w*/y, source, at);
-      const text = word ?? number ?? char;
+      const sign = word || number ? undefined : matchAt(LONG_PUNCTUATION, source, at);
+      const text = word ?? number ?? sign ?? char;
       const end = at + text.length;
       if (number !== undefined) {
-        if (!/^\d[\d_]*(u32)?$/.test(number))
+        if (!/^\d[\d_]*([iu]32)?$/.test(number))
           refuse(end, "a number that is not a plain whole number");
         if (BigInt(digits(number)) > LARGEST_LITERAL) refuse(end, "a number that is far too long");
       } else if (word === undefined && !PUNCTUATION.includes(char)) {

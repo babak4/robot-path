@@ -31,6 +31,11 @@ function trace(source: string) {
 }
 
 const span = (start: number, end: number, line: number) => ({ start, end, line });
+const walked = (source: string) =>
+  trace(source)
+    .events.filter((event) => event.command === "walk")
+    .map((event) => event.args[0]);
+const lines = (source: string) => trace(source).events.map((event) => event.span.line);
 
 describe("rustSignature", () => {
   it("writes a command as Rust declares it", () => {
@@ -105,6 +110,77 @@ describe("running a program", () => {
     const exact = trace("walk(1);\n".repeat(TICK_LIMIT));
     expect(exact.stopped).toBe("finished");
     expect(exact.events).toHaveLength(1000);
+  });
+
+  it("ticks once for a line that runs without a command", () => {
+    expect(trace("let distance = 2;\nwalk(distance);").events).toEqual([
+      { tick: 1, command: null, args: [], result: null, span: span(0, 16, 1) },
+      { tick: 2, command: "walk", args: [2], result: null, span: span(18, 32, 2) },
+    ]);
+  });
+
+  it("ticks for each check of a while, and for each statement in it", () => {
+    const source = "let mut n = 0;\nwhile n < 3 {\n  walk(n);\n  n += 1;\n}";
+    expect(walked(source)).toEqual([0, 1, 2]);
+    expect(lines(source)).toEqual([1, 2, 3, 4, 2, 3, 4, 2, 3, 4, 2]);
+    expect(trace(source).events.map((event) => event.tick)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+    ]);
+  });
+
+  it("runs the player's own function", () => {
+    const source = "fn twice(n: u32) -> u32 {\n  n * 2\n}\nwalk(twice(3));";
+    expect(walked(source)).toEqual([6]);
+    // The call, the function's last line, then the command the call gives to walk.
+    expect(trace(source).events.map((e) => [e.tick, e.command, e.span.line])).toEqual([
+      [1, null, 4],
+      [2, null, 2],
+      [1, "walk", 4],
+    ]);
+  });
+
+  it("ticks for each check of a for", () => {
+    expect(walked("for i in 1..=3 { walk(i); }")).toEqual([1, 2, 3]);
+    expect(trace("for i in 1..=3 { walk(i); }").events).toHaveLength(7);
+    expect(walked("for i in 1..3 { walk(i); }")).toEqual([1, 2]);
+    expect(walked("for i in 3..3 { walk(i); }")).toEqual([]);
+  });
+
+  it("ticks for each pass of a loop, and not for blocks or lone semicolons", () => {
+    expect(lines("loop {\n  break;\n}")).toEqual([1, 2]);
+    expect(lines(";\n{\n  ;\n}\nfn f() {}")).toEqual([]);
+    expect(lines("if false {\n} else if true {\n}")).toEqual([1, 2]);
+  });
+
+  it.each([
+    ["loop {}"],
+    ["while true {}"],
+    ["fn f() { f(); }\nf();"],
+    [`fn f(n: u32) -> u32 { ${"(".repeat(10)}f(n)${")".repeat(10)} }\nf(1);`],
+    ["fn a() { b(); }\nfn b() { if true { a(); } }\na();"],
+    ["for i in 0..4000000000u32 {}"],
+  ])("stops %s at the tick limit", (source) => {
+    const result = trace(source);
+    expect(result.stopped).toBe("tickLimit");
+    expect(result.events).toHaveLength(TICK_LIMIT);
+  });
+
+  it("gives each call of a function its own variables", () => {
+    const source = "fn f(n: u32) {\n  if n > 0 {\n    f(n - 1);\n  }\n  walk(n);\n}\nf(3);";
+    expect(walked(source)).toEqual([0, 1, 2, 3]);
+  });
+
+  it.each([
+    ["walk(2 + 3 * 4);", 14],
+    ["walk((2 + 3) * 4);", 20],
+    ["walk(10 - 2 - 3);", 5],
+    ["let a = -7;\nif a / 2 == -3 && a % 2 == -1 { walk(1); }", 1],
+    ["let a = !0;\nif a == -1 { walk(1); }", 1],
+    ["let a: u32 = !0;\nwalk(a);", 4294967295],
+    ["let x = 1;\nlet x = x + 1;\nwalk(x);", 2],
+    ["let n = { let a = 2; a * 3 };\nwalk(n);", 6],
+  ])("works out %s", (source, value) => {
+    expect(walked(source)).toEqual([value]);
   });
 
   it("finishes an empty program with no ticks", () => {
@@ -201,13 +277,14 @@ describe("a missing bracket", () => {
 });
 
 describe("a keyword on the line after a missing semicolon", () => {
-  // rustc also reports the earlier name or count. We leave it out on purpose: we do
-  // not read past the keyword, and what follows could define that name.
   it.each([
-    ["an unknown name", "jump();\nwalk(1)\nlet x = 1;"],
-    ["a wrong count", "walk();\nwalk(1)\nlet x = 1;"],
-  ])("reports only the syntax error, not %s before it", (_, source) => {
-    expect(diagnostics(source).map((d) => [d.code, d.span.line])).toEqual([[null, 2]]);
+    ["an unknown name", "E0425", "jump();\nwalk(1)\nlet x = 1;"],
+    ["a wrong count", "E0061", "walk();\nwalk(1)\nlet x = 1;"],
+  ])("reports the syntax error first, then %s before it", (_, code, source) => {
+    expect(diagnostics(source).map((d) => [d.code, d.span.line])).toEqual([
+      [null, 2],
+      [code, 1],
+    ]);
   });
 });
 
@@ -297,7 +374,6 @@ describe("code the interpreter cannot judge", () => {
     "walk(-1);",
     "walk(1.5);",
     'walk("a");',
-    "let x = 1;",
     "walk(3); } fn f() {",
     'println!("hi");',
     "Some(3);",
@@ -329,19 +405,15 @@ describe("code the interpreter cannot judge", () => {
     ["a hidden direction mark", `// ${String.fromCharCode(0x202e)}\nwalk(1);`],
     ["a number above u128", "walk(340282366920938463463374607431768211456);"],
     ["another suffix", "walk(3u64);"],
-    ["a nested call", "walk(walk(1));"],
-    ["a boolean", "walk(true);"],
     ["a letter outside ASCII", "wálk(1);"],
     ["a call of a call", "walk(1)(2);"],
     ["a cast on the next line", "walk(1)\nas u32;"],
     ["a minus on the next line", "walk(1)\n-1;"],
-    ["a number on its own", "walk(1)\n5;"],
     ["else on the next line", "walk(1)\nelse {}"],
     ["a string after a missing semicolon", 'walk(1)\nlet x = "a;'],
     ["an open brace after a missing semicolon", "walk(1)\nif true {"],
     ["a cast after a call", "walk(1) as u32;"],
     ["a decimal without brackets", "walk 1.5;"],
-    ["a name with no brackets", "jump 3;"],
   ])("%s", (_, source) => {
     expect(run(source, commands).kind).toBe("unsupported");
   });
@@ -353,7 +425,7 @@ describe("code the interpreter cannot judge", () => {
       what: "a negative number",
     });
     expect(run('walk("a");', commands)).toMatchObject({ what: "text in quotes" });
-    expect(run("let x = 1;", commands)).toMatchObject({ what: "the keyword let" });
+    expect(run("struct A;", commands)).toMatchObject({ what: "the keyword struct" });
   });
 
   it("adds advice only when there is some", () => {
@@ -363,6 +435,169 @@ describe("code the interpreter cannot judge", () => {
       what: "the character #",
       advice: "In Rust, a comment starts with //.",
     });
-    expect(run("let x = 1;", commands)).not.toHaveProperty("advice");
+    expect(run("struct A;", commands)).not.toHaveProperty("advice");
+  });
+});
+
+describe("a semicolon missing from other instructions", () => {
+  const needs = (what: string) =>
+    `Line 1 needs a semicolon ${what}, so Rust knows where one instruction stops and the next one starts.`;
+
+  it("says so after let at the end of the program", () => {
+    expect(diagnostics("let n = 2")).toEqual([
+      {
+        code: null,
+        message: "expected `;`, found `}`",
+        plain: needs("at the end"),
+        span: span(9, 9, 1),
+        related: [],
+      },
+    ]);
+  });
+
+  it("names what comes next when the line is not a call", () => {
+    const [diagnostic] = diagnostics("let n = 2 walk(n);");
+    expect(diagnostic?.message).toBe(
+      "expected one of `.`, `;`, `?`, `else`, or an operator, found `walk`",
+    );
+    expect(diagnostic?.plain).toBe(needs("before walk"));
+  });
+
+  it.each(["def f() {}", "func f() {}", "function f() {}"])("says how to write %s", (source) => {
+    const [diagnostic] = diagnostics(source);
+    expect(diagnostic?.plain).toBe("Rust makes a function with fn. Line 1 uses another word.");
+  });
+
+  it.each([
+    "let a = true; let b = a and a;",
+    "let a = true; let b = not a;",
+    "var x = 1;",
+    "mut x = 1;",
+    "x++;",
+    "if true then { walk(1); }",
+  ])("does not guess what rustc says about %s", (source) => {
+    expect(run(source, commands).kind).toBe("unsupported");
+  });
+});
+
+describe("what a variable or a value gets wrong", () => {
+  const first = (source: string) => diagnostics(source)[0];
+
+  it("names a variable that does not exist, and a similar one", () => {
+    expect(first("let tiles = 2;\nwalk(tilse);")?.plain).toBe(
+      "There is no variable called tilse here. Did you mean tiles?",
+    );
+    expect(first("walk(n);")?.plain).toBe(
+      "There is no variable called n here. Make it with let before you use it.",
+    );
+  });
+
+  it.each([
+    ["walk(true);", "walk needs tiles to be a u32, but this is true or false."],
+    ["let done: bool = 1;", "done is declared as true or false, but this is a whole number."],
+    ["if 1 {}", "The condition of an if must be true or false, but this is a whole number."],
+    [
+      "fn f() -> u32 {}",
+      "f says it gives back a u32, but its last line gives nothing. Write the value on the last line, with no semicolon.",
+    ],
+    [
+      "let n = if true { 1 } else { false };",
+      "Both parts of an if and else must give the same kind of value. One gives a whole number and the other true or false.",
+    ],
+    [
+      "fn f(a: u32, b: bool) {}\nf(true, 1);",
+      "f needs 2 values in its brackets: a and b. Check the kind of each value, and their order.",
+    ],
+    ["fn go(n: u32) {}\ngo();", "go needs 1 value in its brackets: n. You gave it none."],
+    [
+      "let a: i32 = 3000000000;",
+      "3000000000 is too big for an i32. The largest i32 is 2147483647.",
+    ],
+  ])("explains %s", (source, plain) => {
+    expect(first(source)?.plain).toBe(plain);
+  });
+});
+
+describe("what M2 does not cover yet", () => {
+  it.each([
+    "let x = 1; x = 2;",
+    "for i in 0..3 { i += 1; }",
+    "fn f(n: u32) { n = 2; }",
+    "let x;",
+    "let x: u32;",
+    "let a = 1;\nlet r = &a;",
+    "let mut a = 1;\nlet r = &mut a;",
+    "fn f(a: &u32) {}",
+    "let c = pick_up();",
+    "fn f(c: Crate) {}",
+    "let a: u8 = 1;",
+    "for i in 0..3 { break i; }",
+    "break;",
+    "fn f() -> u32 { return; }",
+    "if true { 1 };",
+    "fn walk() {}",
+    "let N = 1;",
+    "let a = 1; a();",
+    "fn f() {}\nlet a = f;",
+    "let a = 1;\nfn f() -> u32 { a }",
+    "{ fn f() {} }",
+    "fn main() {}",
+    "let a = -1;\nwalk(1);\nlet b: u32 = a + -1;",
+  ])("%s", (source) => {
+    const result = run(source, corpusCommands);
+    expect(result.kind).toBe("unsupported");
+  });
+});
+
+describe("a sum that Rust would stop at", () => {
+  it.each([
+    "let a: u32 = 0;\nwalk(a - 1);",
+    "walk(4294967295 + 1);",
+    "let a = 2147483647;\nlet b = a + 1;",
+    "let a = - -2147483648;",
+    "walk(1 / 0);",
+    "let mut n = 0;\nwalk(1 % n);",
+    "if false { walk(1 / 0); }",
+    "fn unused(a: u32) -> u32 { a / 0 }",
+    "walk(5000000000 - 1);",
+    "let mut x = 5;\nwalk(10 / (x - 5));\nx = 1;",
+    "let mut x = 1;\n{ x = 5; }\nwalk(10 / (x - 5));",
+    "let mut x = 1;\nloop { x = 5; break; }\nwalk(10 / (x - 5));",
+    "let mut x = 1;\nif true { x = 5; }\nwalk(10 / (x - 5));",
+    // Only the run finds these.
+    "fn f() -> u32 { 0 }\nwalk(10 / f());",
+    "fn f() -> u32 { 4294967295 }\nwalk(f() + 1);",
+    "let mut n: u32 = 3;\nloop { n -= 1; }",
+  ])("%s is unsupported", (source) => {
+    expect(run(source, commands).kind).toBe("unsupported");
+  });
+
+  it("says what went wrong, and where", () => {
+    expect(run("let a: u32 = 0;\nwalk(a - 1);", commands)).toEqual({
+      kind: "unsupported",
+      span: span(21, 26, 2),
+      what: "a number outside what a u32 can hold",
+      advice: "A u32 holds whole numbers from 0 to 4294967295.",
+    });
+  });
+});
+
+describe("very deep code", () => {
+  it.each([
+    ["open brackets", "(".repeat(1000)],
+    ["brackets", "(".repeat(1000) + "1" + ")".repeat(1000) + ";"],
+    ["blocks", "{".repeat(5000) + "}".repeat(5000)],
+    ["signs", "let a = " + "!".repeat(10000) + "true;"],
+    ["a long sum", "let a = " + "1 + ".repeat(10000) + "1;"],
+    ["else ifs", "if true {}" + " else if true {}".repeat(5000)],
+    ["assignments", "let mut a = ();\n" + "a = ".repeat(5000) + "();"],
+    ["returns", "return ".repeat(5000) + ";"],
+    ["borrows", "let a: " + "&".repeat(5000) + "u32;"],
+  ])("gives unsupported for %s, and does not crash", (_, source) => {
+    expect(run(source, commands).kind).toBe("unsupported");
+  });
+
+  it("copes with a long program that is not deep", () => {
+    expect(trace("let a = 1;\nif a > 0 {}\n".repeat(5000)).stopped).toBe("tickLimit");
   });
 });

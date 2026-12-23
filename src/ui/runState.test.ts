@@ -33,7 +33,7 @@ describe("attempt", () => {
       kind: "rejected",
       result: { kind: "error" },
     });
-    expect(attempt("let x = 1;", puzzle)).toMatchObject({
+    expect(attempt("struct A;", puzzle)).toMatchObject({
       kind: "rejected",
       result: { kind: "unsupported" },
     });
@@ -86,8 +86,8 @@ describe("Run", () => {
   });
 
   it("shows unsupported code at once", () => {
-    const state = run(idle, "let x = 1;");
-    expect(showing(state, puzzle.map).unsupported?.what).toBe("the keyword let");
+    const state = run(idle, "struct A;");
+    expect(showing(state, puzzle.map).unsupported?.what).toBe("the keyword struct");
   });
 
   it("gives the outcome of an empty program at once", () => {

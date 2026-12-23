@@ -79,7 +79,6 @@ describe("Messages", () => {
     "the keyword fn",
     "You do not need main here. Write the instructions on their own.",
   ] as const;
-  const twoNames = ["two names side by side", cannotTell] as const;
   const noBrackets = ["a name with no brackets after it", cannotTell] as const;
 
   it.each([
@@ -91,14 +90,9 @@ describe("Messages", () => {
     ["ferro.walk(2);", ...dot],
     ["walk(1)\nferro.turn_left();", ...dot],
     ["fn main() {\n    walk(2);\n}", ...main],
-    ["fn jump() {}", "the keyword fn", cannotTell],
-    ["def go():", ...twoNames],
-    ["walk turn_left();", ...twoNames],
     ["walk;", ...noBrackets],
-    ["jump 3;", ...noBrackets],
-    ["walk\nturn_left();", ...noBrackets],
     ["walk as;", ...noBrackets],
-    ["let x = 1;", "the keyword let", cannotTell],
+    ["struct Rock;", "the keyword struct", cannotTell],
   ])("says exactly this about %j", (source, what, then) => {
     const result = run(source, step.puzzle.commands);
     if (result.kind !== "unsupported") throw new Error(`expected unsupported, got ${result.kind}`);

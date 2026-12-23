@@ -1,0 +1,173 @@
+// The player's program as a tree. The parser builds it. check.ts then links every name to
+// its variable or function, and typecheck.ts writes the types in.
+import type { CommandSignature, Diagnostic, RustType, Span } from "./types";
+
+// One variable, parameter or loop variable. Every use of it points to this one object.
+export type Variable = {
+  name: string;
+  span: Span; // where it is made
+  mutable: boolean;
+  type: RustType | null; // null until typecheck.ts, and when the type could not be told
+};
+
+export type TypeNode = { type: RustType; span: Span };
+
+export type BinaryOperator =
+  | "+" | "-" | "*" | "/" | "%"
+  | "==" | "!=" | "<" | "<=" | ">" | ">="
+  | "&&" | "||"; // prettier-ignore
+
+export type AssignOperator = "=" | "+=" | "-=" | "*=" | "/=" | "%=";
+
+type Node = {
+  span: Span;
+  type: RustType | null; // what the expression gives. null until typecheck.ts
+};
+
+export type NumberExpr = Node & { kind: "number"; text: string }; // as written, such as 1_000u32
+export type BoolExpr = Node & { kind: "bool"; value: boolean };
+export type UnitExpr = Node & { kind: "unit" };
+export type NameExpr = Node & { kind: "name"; name: string; variable: Variable | null };
+export type CallExpr = Node & {
+  kind: "call";
+  name: string;
+  nameSpan: Span;
+  args: Expr[];
+  target: Target | null; // null until check.ts
+};
+export type UnaryExpr = Node & { kind: "unary"; operator: "-" | "!"; operand: Expr };
+export type BinaryExpr = Node & {
+  kind: "binary";
+  operator: BinaryOperator;
+  left: Expr;
+  right: Expr;
+};
+export type AssignExpr = Node & {
+  kind: "assign";
+  operator: AssignOperator;
+  target: NameExpr;
+  value: Expr;
+};
+export type BorrowExpr = Node & { kind: "borrow"; mutable: boolean; target: NameExpr };
+export type BlockExpr = Node & {
+  kind: "block";
+  statements: Statement[];
+  tail: Expr | null; // the last expression, when it has no ";"
+  cutShort: boolean; // a syntax error swallowed the rest of the block
+};
+export type IfExpr = Node & {
+  kind: "if";
+  condition: Expr;
+  then: BlockExpr;
+  otherwise: BlockExpr | IfExpr | null;
+};
+export type WhileExpr = Node & { kind: "while"; condition: Expr; body: BlockExpr };
+export type LoopExpr = Node & { kind: "loop"; keyword: Span; body: BlockExpr };
+export type ForExpr = Node & {
+  kind: "for";
+  header: Span; // from "for" to the end of the range
+  variable: Variable;
+  start: Expr;
+  end: Expr | null; // null when there is no range, which cannot run
+  inclusive: boolean;
+  body: BlockExpr;
+};
+export type JumpExpr = Node & { kind: "break" | "continue" };
+export type ReturnExpr = Node & { kind: "return"; value: Expr | null };
+
+export type Expr =
+  | NumberExpr
+  | BoolExpr
+  | UnitExpr
+  | NameExpr
+  | CallExpr
+  | UnaryExpr
+  | BinaryExpr
+  | AssignExpr
+  | BorrowExpr
+  | BlockExpr
+  | IfExpr
+  | WhileExpr
+  | LoopExpr
+  | ForExpr
+  | JumpExpr
+  | ReturnExpr;
+
+export type LetStatement = {
+  kind: "let";
+  variable: Variable;
+  annotation: TypeNode | null;
+  value: Expr | null;
+  span: Span; // up to the value, without the ";"
+};
+
+// semicolon is false for an if, a loop or a block that needs none.
+export type ExprStatement = { kind: "expr"; expr: Expr; semicolon: boolean };
+
+export type Statement = LetStatement | ExprStatement;
+
+export type FunctionItem = {
+  name: string;
+  nameSpan: Span;
+  params: { variable: Variable; annotation: TypeNode }[];
+  result: TypeNode | null; // null when it gives back nothing
+  body: BlockExpr;
+};
+
+// What a call runs: a robot command, or one of the player's own functions. rustc
+// reports a function that does not exist while it checks types, so check.ts leaves
+// that error here for typecheck.ts.
+export type Target =
+  | { kind: "command"; command: CommandSignature }
+  | { kind: "function"; item: FunctionItem }
+  | { kind: "unknown"; error: Diagnostic };
+
+// The body is that of the implied main. The functions are the ones written beside it.
+export type Program = { body: BlockExpr; functions: FunctionItem[] };
+
+// if, the loops and blocks need no ";" and are not ticks of their own.
+export function isBlockLike(expr: Expr): boolean {
+  const { kind } = expr;
+  return kind === "block" || kind === "if" || kind === "while" || kind === "loop" || kind === "for";
+}
+
+export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
+  switch (expr.kind) {
+    case "call":
+      return expr.args.forEach(visit);
+    case "unary":
+      return visit(expr.operand);
+    case "binary":
+      visit(expr.left);
+      return visit(expr.right);
+    case "assign":
+      visit(expr.target);
+      return visit(expr.value);
+    case "borrow":
+      return visit(expr.target);
+    case "block":
+      for (const statement of expr.statements) {
+        if (statement.kind === "expr") visit(statement.expr);
+        else if (statement.value) visit(statement.value);
+      }
+      if (expr.tail) visit(expr.tail);
+      return;
+    case "if":
+      visit(expr.condition);
+      visit(expr.then);
+      if (expr.otherwise) visit(expr.otherwise);
+      return;
+    case "while":
+      visit(expr.condition);
+      return visit(expr.body);
+    case "loop":
+      return visit(expr.body);
+    case "for":
+      visit(expr.start);
+      if (expr.end) visit(expr.end);
+      return visit(expr.body);
+    case "return":
+      if (expr.value) visit(expr.value);
+      return;
+  }
+}

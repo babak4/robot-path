@@ -1,203 +1,492 @@
-import { wants } from "./commands";
-import { digits, U32_MAX, Unsupported, type Token } from "./lexer";
-import type { CommandSignature, Diagnostic, Span } from "./types";
+// Builds the syntax tree. It reads what M2 accepts and nothing more: anything else is
+// unsupported, apart from a missing ";", which is judged as rustc judges it.
+import {
+  forEachChild,
+  type AssignOperator,
+  type BinaryOperator,
+  type BlockExpr,
+  type Expr,
+  type ForExpr,
+  type FunctionItem,
+  type IfExpr,
+  type LetStatement,
+  type NameExpr,
+  type Program,
+  type Statement,
+  type TypeNode,
+  type Variable,
+} from "./ast";
+import { commandTypes } from "./commands";
+import { Unsupported, type Token } from "./lexer";
+import { describe, isName, missingSemicolon } from "./syntax";
+import type { CommandSignature, Diagnostic, RustType, Span } from "./types";
 
-// A call of the form name(1, 2). span covers all of it.
-export type Call = { name: Token; args: Token[]; span: Span };
+export type Parsed = { program: Program; syntax: Diagnostic[] };
 
-export type Parsed = {
-  calls: Call[]; // the calls whose names and values rustc would go on to check
-  syntax: Diagnostic[];
+// How deep the tree may go. Every later pass walks it by recursion, so this keeps them
+// all from running out of stack.
+const MAX_DEPTH = 200;
+
+// A higher number binds more tightly. Comparisons cannot be chained.
+const PRECEDENCE: Record<string, number> = {
+  "||": 1,
+  "&&": 2,
+  "==": 3,
+  "!=": 3,
+  "<": 3,
+  "<=": 3,
+  ">": 3,
+  ">=": 3,
+  "+": 4,
+  "-": 4,
+  "*": 5,
+  "/": 5,
+  "%": 5,
 };
+const COMPARISON = 3;
+const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%="]);
+const BLOCK_LIKE = new Set(["{", "if", "while", "loop", "for"]);
+const STARTS_EXPRESSION = new Set(["(", "{", "[", "-", "!", "*", "&", "&&", "|", "||", "<", ".."]);
 
-const KEYWORDS = new Set(
-  (
-    "_ Self abstract as async await become box break const continue crate do dyn else enum " +
-    "extern false final fn for gen if impl in let loop macro match mod move mut override " +
-    "priv pub ref return self static struct super trait true try type typeof unsafe unsized " +
-    "use virtual where while yield"
-  ).split(" "),
-);
-
-// Keywords for which rustc asks for a ";" when they start the next line.
-const STARTS_STATEMENT = new Set(
-  "break const continue enum false fn for if impl let loop match mod pub return static struct trait true type unsafe use while".split(
-    " ",
-  ),
-);
-
-// Words Rust keeps back for later. rustc says so when it finds one.
-const RESERVED = new Set(
-  "abstract become box do final gen macro override priv try typeof unsized virtual yield".split(
-    " ",
-  ),
-);
-
-function isKeyword(text: string): boolean {
-  return KEYWORDS.has(text);
+// Whether "return" or "break" is given a value by this token.
+function startsExpression(token: Token | undefined): boolean {
+  if (!token) return false;
+  if (token.kind === "word") return !["else", "in", "as"].includes(token.text);
+  return token.kind === "number" || STARTS_EXPRESSION.has(token.text);
 }
 
-function found(token: Token): string {
-  const word = `\`${token.text}\``;
-  if (RESERVED.has(token.text)) return `reserved keyword ${word}`;
-  return isKeyword(token.text) ? `keyword ${word}` : word;
-}
+class Parser {
+  private at = 0;
+  private depth = 0;
+  private readonly heights = new WeakMap<Expr, number>();
+  private readonly types: string[];
+  readonly functions: FunctionItem[] = [];
+  readonly syntax: Diagnostic[] = [];
 
-// rustc's two messages differ: it can tell a forgotten ";" from a new line.
-function missingSemicolon(call: Call, close: Span, next: Token, sameLine: boolean): Diagnostic {
-  const rest = "so Rust knows where one instruction stops and the next one starts.";
-  if (sameLine) {
-    return {
-      code: null,
-      message: `expected one of \`.\`, \`;\`, \`?\`, \`}\`, or an operator, found ${found(next)}`,
-      plain: `Line ${close.line} needs a semicolon after the call to ${call.name.text}, ${rest}`,
-      span: next.span,
-      related: [],
+  constructor(
+    private readonly source: string,
+    private readonly tokens: Token[],
+    private readonly commands: CommandSignature[],
+  ) {
+    this.types = commandTypes(commands);
+  }
+
+  private peek(ahead = 0): Token | undefined {
+    return this.tokens[this.at + ahead];
+  }
+
+  private is(text: string): boolean {
+    return this.peek()?.text === text;
+  }
+
+  private take(text: string): Token | undefined {
+    return this.is(text) ? this.next() : undefined;
+  }
+
+  private next(): Token {
+    const token = this.peek();
+    if (!token) {
+      const end = this.source.length;
+      const line = this.source.split("\n").length;
+      throw new Unsupported({ start: end, end, line }, "a program that stops half way");
+    }
+    this.at += 1;
+    return token;
+  }
+
+  private refuse(token: Token, what = describe(token), advice?: string): never {
+    throw new Unsupported(token.span, what, advice);
+  }
+
+  private expect(text: string): Token {
+    const token = this.next();
+    return token.text === text ? token : this.refuse(token);
+  }
+
+  private name(): Token {
+    const token = this.next();
+    return isName(token) ? token : this.refuse(token);
+  }
+
+  // From the given place to the end of the last token read.
+  private spanFrom(first: Span): Span {
+    const end = this.tokens[this.at - 1]?.span.end ?? first.end;
+    return { start: first.start, end, line: first.line };
+  }
+
+  private tooDeep(span: Span): never {
+    throw new Unsupported(span, "brackets or sums inside one another this deeply");
+  }
+
+  private nested<T>(span: Span, parse: () => T): T {
+    this.depth += 1;
+    if (this.depth > MAX_DEPTH) this.tooDeep(span);
+    const result = parse();
+    this.depth -= 1;
+    return result;
+  }
+
+  // Every expression goes through here, so that no tree grows too tall.
+  private node<T extends Expr>(expr: T): T {
+    let below = 0;
+    forEachChild(expr, (child) => {
+      below = Math.max(below, this.heights.get(child) ?? 0);
+    });
+    if (below >= MAX_DEPTH) this.tooDeep(expr.span);
+    this.heights.set(expr, below + 1);
+    return expr;
+  }
+
+  program(): Program {
+    const { statements, tail, cutShort } = this.statements(true);
+    const span = { start: 0, end: this.source.length, line: 1 };
+    const body: BlockExpr = { kind: "block", statements, tail, cutShort, span, type: null };
+    return { body, functions: this.functions };
+  }
+
+  private statements(topLevel: boolean) {
+    const statements: Statement[] = [];
+    let tail: Expr | null = null;
+    let cutShort = false;
+    for (let token = this.peek(); token && token.text !== "}"; token = this.peek()) {
+      if (this.take(";")) continue;
+      if (token.text === "fn") {
+        this.functionItem(topLevel);
+        continue;
+      }
+      if (token.text === "let") {
+        const statement = this.letStatement();
+        if (this.take(";") || this.recover(null, true)) statements.push(statement);
+        else cutShort = true;
+        continue;
+      }
+      const blockLike = BLOCK_LIKE.has(token.text);
+      const expr = blockLike ? this.blockLike() : this.expression(false);
+      if (blockLike && [".", "?", "as"].includes(this.peek()?.text ?? "")) this.refuse(this.next());
+      if (this.take(";")) statements.push({ kind: "expr", expr, semicolon: true });
+      else if (!this.peek() || this.is("}")) tail = expr;
+      else if (blockLike) statements.push({ kind: "expr", expr, semicolon: false });
+      // rustc drops an instruction that has no ";", and checks it no further.
+      else cutShort = !this.recover(expr, false);
+    }
+    return { statements, tail, cutShort };
+  }
+
+  // Reports the missing ";". When the next instruction is on a new line, rustc carries
+  // on from there. If not, it throws away the rest of the block, and so do we.
+  private recover(expr: Expr | null, isLet: boolean): boolean {
+    const previous = this.tokens[this.at - 1];
+    if (!previous) return this.refuse(this.next());
+    const next = this.peek();
+    const sameLine =
+      next !== undefined && !this.source.slice(previous.span.end, next.span.start).includes("\n");
+    if (next?.kind === "number" && this.peek(1)?.text === ".") {
+      this.refuse(next, "a decimal number");
+    }
+    const call = expr?.kind === "call" ? expr.name : null;
+    const unfinished = { previous, next, sameLine, isLet, call };
+    this.syntax.push(missingSemicolon(unfinished, this.commands));
+    if (!sameLine) return true;
+    this.skipRestOfBlock();
+    return false;
+  }
+
+  private skipRestOfBlock(): void {
+    let open = 0;
+    for (let token = this.peek(); token && (open > 0 || token.text !== "}"); token = this.peek()) {
+      if (token.text === "{") open += 1;
+      if (token.text === "}") open -= 1;
+      this.at += 1;
+    }
+  }
+
+  private variable(token: Token, mutable: boolean): Variable {
+    return { name: token.text, span: token.span, mutable, type: null };
+  }
+
+  private letStatement(): LetStatement {
+    const first = this.next().span;
+    const mutable = this.take("mut") !== undefined;
+    const variable = this.variable(this.name(), mutable);
+    const annotation = this.take(":") ? this.typeNode() : null;
+    let value: Expr | null = null;
+    if (this.take("=")) value = this.expression(false);
+    else if (!this.is(";")) this.refuse(this.next());
+    return { kind: "let", variable, annotation, value, span: this.spanFrom(first) };
+  }
+
+  private typeNode(): TypeNode {
+    const first = this.next();
+    const type = this.typeFrom(first);
+    return { type, span: this.spanFrom(first.span) };
+  }
+
+  private typeFrom(token: Token): RustType {
+    const { text } = token;
+    if (text === "u32" || text === "i32" || text === "bool") return { kind: text };
+    if (this.types.includes(text)) return { kind: "named", name: text };
+    if (text === "(") {
+      this.expect(")");
+      return { kind: "unit" };
+    }
+    if (text === "&") {
+      const mutable = this.take("mut") !== undefined;
+      const to = this.nested(token.span, () => this.typeNode().type);
+      if (to.kind === "ref") this.refuse(token, "a reference to a reference");
+      return { kind: "ref", mutable, to };
+    }
+    if (text === "&&") this.refuse(token, "a reference to a reference");
+    return this.refuse(token, isName(token) ? `the type ${text}` : describe(token));
+  }
+
+  private functionItem(topLevel: boolean): void {
+    const keyword = this.next();
+    if (!topLevel) {
+      this.refuse(keyword, "a function inside curly brackets", "Write a function on its own.");
+    }
+    // People who know some Rust may write a main. A step needs none.
+    if (this.is("main")) {
+      this.refuse(
+        keyword,
+        describe(keyword),
+        "You do not need main here. Write the instructions on their own.",
+      );
+    }
+    const name = this.name();
+    this.expect("(");
+    const params: FunctionItem["params"] = [];
+    while (!this.take(")")) {
+      const variable = this.variable(this.name(), false);
+      this.expect(":");
+      params.push({ variable, annotation: this.typeNode() });
+      if (!this.take(",") && !this.is(")")) this.refuse(this.next());
+    }
+    const result = this.take("->") ? this.typeNode() : null;
+    const body = this.block();
+    this.functions.push({ name: name.text, nameSpan: name.span, params, result, body });
+  }
+
+  private block(): BlockExpr {
+    const open = this.expect("{").span;
+    return this.nested(open, () => {
+      const { statements, tail, cutShort } = this.statements(false);
+      this.expect("}");
+      const span = this.spanFrom(open);
+      return this.node({ kind: "block", statements, tail, cutShort, span, type: null });
+    });
+  }
+
+  // An if, a loop or a block, which needs no ";" after it.
+  private blockLike(): Expr {
+    if (this.is("{")) return this.block();
+    const keyword = this.next();
+    const first = keyword.span;
+    if (keyword.text === "if") return this.ifFrom(first);
+    if (keyword.text === "for") return this.forFrom(first);
+    if (keyword.text === "loop") {
+      const body = this.block();
+      return this.node({
+        kind: "loop",
+        keyword: first,
+        body,
+        span: this.spanFrom(first),
+        type: null,
+      });
+    }
+    const condition = this.expression(true);
+    const body = this.block();
+    return this.node({ kind: "while", condition, body, span: this.spanFrom(first), type: null });
+  }
+
+  private ifFrom(first: Span): IfExpr {
+    const condition = this.expression(true);
+    const then = this.block();
+    let otherwise: IfExpr["otherwise"] = null;
+    if (this.take("else")) {
+      const keyword = this.peek();
+      otherwise =
+        keyword?.text === "if"
+          ? this.nested(keyword.span, () => this.ifFrom(this.next().span))
+          : this.block();
+    }
+    const span = this.spanFrom(first);
+    return this.node({ kind: "if", condition, then, otherwise, span, type: null });
+  }
+
+  private forFrom(first: Span): ForExpr {
+    const variable = this.variable(this.name(), false);
+    this.expect("in");
+    const start = this.expression(true);
+    const range = this.take("..") ?? this.take("..=");
+    const end = range ? this.expression(true) : null;
+    const header = this.spanFrom(first);
+    const body = this.block();
+    return this.node({
+      kind: "for",
+      header,
+      variable,
+      start,
+      end,
+      inclusive: range?.text === "..=",
+      body,
+      span: this.spanFrom(first),
+      type: null,
+    });
+  }
+
+  // noStruct is set in a condition, where "name {" cannot start a struct.
+  private expression(noStruct: boolean): Expr {
+    const left = this.binary(1, noStruct);
+    const operator = this.peek();
+    if (!operator || !ASSIGN.has(operator.text)) return left;
+    if (left.kind !== "name") this.refuse(operator, "changing something that is not a variable");
+    this.next();
+    const value = this.nested(operator.span, () => this.expression(noStruct));
+    return this.node({
+      kind: "assign",
+      operator: operator.text as AssignOperator,
+      target: left,
+      value,
+      span: this.spanFrom(left.span),
+      type: null,
+    });
+  }
+
+  private binary(lowest: number, noStruct: boolean): Expr {
+    let left = this.unary(noStruct);
+    for (let token = this.peek(); token; token = this.peek()) {
+      const precedence = PRECEDENCE[token.text];
+      if (precedence === undefined || precedence < lowest) break;
+      this.next();
+      const right = this.binary(precedence + 1, noStruct);
+      const span = this.spanFrom(left.span);
+      const operator = token.text as BinaryOperator;
+      left = this.node({ kind: "binary", operator, left, right, span, type: null });
+      const after = this.peek();
+      if (precedence === COMPARISON && after && PRECEDENCE[after.text] === COMPARISON) {
+        this.refuse(after, "two comparisons in a row");
+      }
+    }
+    return left;
+  }
+
+  private unary(noStruct: boolean): Expr {
+    const token = this.peek();
+    const operator = token?.text;
+    if (token && (operator === "-" || operator === "!")) {
+      this.next();
+      const operand = this.nested(token.span, () => this.unary(noStruct));
+      const span = this.spanFrom(token.span);
+      return this.node({ kind: "unary", operator, operand, span, type: null });
+    }
+    if (token && operator === "&") {
+      this.next();
+      const mutable = this.take("mut") !== undefined;
+      const target = this.nested(token.span, () => this.unary(noStruct));
+      if (target.kind !== "name") this.refuse(token, "& before something that is not a variable");
+      const span = this.spanFrom(token.span);
+      return this.node({ kind: "borrow", mutable, target, span, type: null });
+    }
+    return this.postfix(noStruct);
+  }
+
+  // What follows a value can change what it means, and M2 has none of those.
+  private postfix(noStruct: boolean): Expr {
+    const expr = this.primary(noStruct);
+    const next = this.peek();
+    if (!next) return expr;
+    if (expr.kind === "name") this.afterName(expr, next, noStruct);
+    else if (next.text === ".") this.refuse(next, "a decimal number");
+    if (["(", "[", "?", "as"].includes(next.text)) this.refuse(next);
+    return expr;
+  }
+
+  private afterName({ name, span }: NameExpr, next: Token, noStruct: boolean): void {
+    const refuseName = (what: string, advice?: string): never => {
+      throw new Unsupported(span, what, advice);
     };
-  }
-  return {
-    code: null,
-    message: `expected \`;\`, found ${found(next)}`,
-    plain: `Line ${close.line} needs a semicolon at the end, ${rest}`,
-    span: { start: close.end, end: close.end, line: close.line },
-    related: [{ span: next.span, label: "unexpected token" }],
-  };
-}
-
-// The call we suggest must itself compile.
-function bracketHelp(command: CommandSignature, value: Token): string {
-  const { name, params } = command;
-  if (params.length === 0) return `${name} ${wants(command)}. Write it like this: ${name}().`;
-  if (params.length > 1) return `${name} ${wants(command)}.`;
-  const example = BigInt(digits(value.text)) > U32_MAX ? "3" : value.text;
-  return `${name} needs brackets around what you give it, like this: ${name}(${example}).`;
-}
-
-function missingBrackets(command: CommandSignature, value: Token): Diagnostic {
-  return {
-    code: null,
-    message: `expected one of \`!\`, \`.\`, \`::\`, \`;\`, \`?\`, \`{\`, \`}\`, or an operator, found \`${value.text}\``,
-    plain: bracketHelp(command, value),
-    span: value.span,
-    related: [],
-  };
-}
-
-// What a token is, when it turns up somewhere we do not expect it.
-function describe(token: Token): string {
-  if (token.text === "_") return "an underscore on its own";
-  if (isKeyword(token.text)) return `the keyword ${token.text}`;
-  if (token.kind === "word") return `the name ${token.text}`;
-  if (token.kind === "number") return "a number on its own";
-  if (token.text === "{" || token.text === "}") return "curly brackets";
-  return `the ${token.text} sign`;
-}
-
-function describeValue(token: Token, next: Token | undefined): string {
-  if (token.text === "-") return "a negative number";
-  if (token.text === "true" || token.text === "false") return "a true or false value";
-  if (token.kind === "word" && next?.text === "(") return "a call inside another call";
-  if (token.kind === "word" && !isKeyword(token.text)) return "a name inside the brackets";
-  return describe(token);
-}
-
-// Why a name that should start a call does not have its "(" next.
-function notACall(name: Token, next: Token | undefined): Unsupported {
-  if (next?.text === ".") {
-    const advice = "Here, you call a function by its name alone, without a dot.";
-    return new Unsupported(name.span, "a dot after a name", advice);
-  }
-  let what = "a name with no brackets after it";
-  if (next?.text === "!") what = "a macro";
-  else if (next?.kind === "word" && !isKeyword(next.text) && next.span.line === name.span.line) {
-    what = "two names side by side";
-  }
-  return new Unsupported(name.span, what);
-}
-
-// Reads name(values) from tokens[at]. close is the index of its ")".
-function parseCall(tokens: Token[], at: number, name: Token): { call: Call; close: number } {
-  const open = tokens[at + 1];
-  if (open?.text !== "(") throw notACall(name, open);
-  const args: Token[] = [];
-  let index = at + 2;
-  // The brackets pair up, so the ")" is there to be found.
-  for (let token = tokens[index]; token && token.text !== ")"; token = tokens[index]) {
-    if (token.kind !== "number") {
-      throw new Unsupported(token.span, describeValue(token, tokens[index + 1]));
+    const { text } = next;
+    if (text === ".") {
+      refuseName(
+        "a dot after a name",
+        "Here, you call a function by its name alone, without a dot.",
+      );
     }
-    args.push(token);
-    index += 1;
-    const after = tokens[index];
-    if (after?.text === ",") index += 1;
-    else if (after && after.text !== ")") {
-      let what = "a calculation";
-      if (after.text === ".") what = "a decimal number";
-      else if (after.kind !== "punct") what = "two values with no comma between them";
-      throw new Unsupported(after.span, what);
+    if (text === "!") refuseName("a macro");
+    if (text === "::") refuseName("two colons after a name");
+    if (text === "as" && this.commands.some((command) => command.name === name)) {
+      refuseName("a name with no brackets after it");
     }
+    if (text === "{" && !noStruct) refuseName("a name followed by curly brackets");
   }
-  const end = tokens[index]?.span.end ?? name.span.end;
-  const span = { start: name.span.start, end, line: name.span.line };
-  return { call: { name, args, span }, close: index };
+
+  private primary(noStruct: boolean): Expr {
+    const token = this.peek();
+    if (token && BLOCK_LIKE.has(token.text)) return this.blockLike();
+    const first = this.next();
+    const { span, text, kind } = first;
+    const leaf = { span, type: null };
+    if (kind === "number") return this.node({ ...leaf, kind: "number", text });
+    if (text === "true" || text === "false") {
+      return this.node({ ...leaf, kind: "bool", value: text === "true" });
+    }
+    if (text === "(") return this.bracketed(span);
+    if (text === "return") {
+      const value = startsExpression(this.peek())
+        ? this.nested(span, () => this.expression(noStruct))
+        : null;
+      return this.node({ kind: "return", value, span: this.spanFrom(span), type: null });
+    }
+    if (text === "break" || text === "continue") {
+      const next = this.peek();
+      if (next && startsExpression(next)) {
+        this.refuse(next, text === "break" ? "break with a value" : "a label");
+      }
+      return this.node({ ...leaf, kind: text });
+    }
+    if (!isName(first)) this.refuse(first);
+    if (this.is("(")) return this.call(first);
+    return this.node({ ...leaf, kind: "name", name: text, variable: null });
+  }
+
+  // (value) is the value, with the brackets counted in where it is.
+  private bracketed(open: Span): Expr {
+    if (this.take(")")) {
+      return this.node({ kind: "unit", span: this.spanFrom(open), type: null });
+    }
+    // Brackets are read afresh, so "name {" means what it usually does.
+    const inner = this.nested(open, () => this.expression(false));
+    this.expect(")");
+    inner.span = this.spanFrom(open);
+    return inner;
+  }
+
+  private call(name: Token): Expr {
+    this.next();
+    const args: Expr[] = [];
+    while (!this.take(")")) {
+      args.push(this.nested(name.span, () => this.expression(false)));
+      const after = this.peek();
+      if (after && !this.take(",") && after.text !== ")") {
+        const what =
+          after.kind === "punct" ? describe(after) : "two values with no comma between them";
+        this.refuse(after, what);
+      }
+    }
+    return this.node({
+      kind: "call",
+      name: name.text,
+      nameSpan: name.span,
+      args,
+      target: null,
+      span: this.spanFrom(name.span),
+      type: null,
+    });
+  }
 }
 
 export function parse(source: string, tokens: Token[], commands: CommandSignature[]): Parsed {
-  const calls: Call[] = [];
-  const syntax: Diagnostic[] = [];
-  let at = 0;
-
-  for (let name = tokens[at]; name; name = tokens[at]) {
-    if (name.text === ";") {
-      at += 1;
-      continue;
-    }
-    if (name.kind !== "word" || isKeyword(name.text)) {
-      // People who know some Rust may write a main. A step needs none.
-      const isMain = name.text === "fn" && tokens[at + 1]?.text === "main";
-      const advice = "You do not need main here. Write the instructions on their own.";
-      throw new Unsupported(name.span, describe(name), isMain ? advice : undefined);
-    }
-
-    // walk 3; stops rustc here. Calls before it are still checked.
-    const value = tokens[at + 1];
-    const command = commands.find((candidate) => candidate.name === name.text);
-    const missingOpening =
-      command &&
-      value?.kind === "number" &&
-      value.span.line === name.span.line &&
-      tokens[at + 2]?.text !== ".";
-    if (missingOpening) {
-      syntax.push(missingBrackets(command, value));
-      return { calls, syntax };
-    }
-
-    const { call, close } = parseCall(tokens, at, name);
-    const closeSpan = tokens[close]?.span ?? call.span;
-    const next = tokens[close + 1];
-    at = close + 1;
-    if (!next || next.text === ";") {
-      calls.push(call);
-      continue;
-    }
-
-    // There is no ";". rustc drops this call and does not check it further.
-    const sameLine = !source.slice(closeSpan.end, next.span.start).includes("\n");
-    const isName = next.kind === "word" && !isKeyword(next.text);
-    if (sameLine) {
-      // "as" carries the expression on, and "_" has its own wording.
-      const stops = next.kind === "word" && next.text !== "as" && next.text !== "_";
-      if (!stops) throw new Unsupported(next.span, describe(next));
-      syntax.push(missingSemicolon(call, closeSpan, next, true));
-      return { calls, syntax };
-    }
-    if (!isName && !STARTS_STATEMENT.has(next.text)) {
-      throw new Unsupported(next.span, describe(next));
-    }
-    syntax.push(missingSemicolon(call, closeSpan, next, false));
-    // We do not read on past a keyword. What follows could define a name used
-    // earlier, so no names are checked either.
-    if (!isName) return { calls: [], syntax };
-  }
-  return { calls, syntax };
+  const parser = new Parser(source, tokens, commands);
+  const program = parser.program();
+  return { program, syntax: parser.syntax };
 }

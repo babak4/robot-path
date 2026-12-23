@@ -1,0 +1,296 @@
+// Runs a program that has passed every check, and records what it does.
+//
+// Each method is a generator: to have something worked out, it yields the generator
+// that does it, and run() keeps them on a list of its own. So even very deep recursion
+// in the player's program cannot use up the JavaScript stack.
+import { compare, invert, isSum, negate, numberType, sum, type Sum } from "./arithmetic";
+import {
+  isBlockLike,
+  type AssignExpr,
+  type BinaryExpr,
+  type BlockExpr,
+  type CallExpr,
+  type Expr,
+  type ForExpr,
+  type IfExpr,
+  type Program,
+  type UnaryExpr,
+  type Variable,
+} from "./ast";
+import { digits } from "./lexer";
+import { TICK_LIMIT, type Span, type TraceEvent } from "./types";
+
+type Value = number | boolean | null; // null is ()
+type Work = Generator<Work, Value, Value>;
+
+// Thrown to leave the program, a loop or a function from wherever we are.
+const TICKS_USED_UP = Symbol("tick limit");
+const BREAK = Symbol("break");
+const CONTINUE = Symbol("continue");
+class Return {
+  constructor(readonly value: Value) {}
+}
+
+type Tick = { number: number; span: Span; recorded: boolean };
+
+class Interpreter {
+  readonly events: TraceEvent[] = [];
+  private ticks = 0;
+  // The tick of the instruction being worked on.
+  private tick: Tick | null = null;
+  private variables = new Map<Variable, Value>();
+
+  private record(command: string | null, args: number[], span: Span): void {
+    const { tick } = this;
+    // The type checker lets no call happen outside an instruction, so this is our bug.
+    if (!tick) throw new Error("Something happened outside any tick.");
+    tick.recorded = true;
+    this.events.push({ tick: tick.number, command, args, result: null, span });
+  }
+
+  // Every tick gives at least one event, so that each line that runs can be shown.
+  private recordIfSilent(): void {
+    if (this.tick && !this.tick.recorded) this.record(null, [], this.tick.span);
+  }
+
+  // Starts a tick. end() needs the tick of the instruction around it, which this gives.
+  private begin(span: Span): Tick | null {
+    // The instruction around this one has started, so it is shown first.
+    this.recordIfSilent();
+    if (this.ticks === TICK_LIMIT) throw TICKS_USED_UP;
+    const around = this.tick;
+    this.ticks += 1;
+    this.tick = { number: this.ticks, span, recorded: false };
+    return around;
+  }
+
+  private end(around: Tick | null): void {
+    this.recordIfSilent();
+    this.tick = around;
+  }
+
+  // Does work as one tick.
+  private *ticked(span: Span, work: Work): Work {
+    const around = this.begin(span);
+    try {
+      return yield work;
+    } finally {
+      this.end(around);
+    }
+  }
+
+  private read(variable: Variable | null): Value {
+    const value = variable ? this.variables.get(variable) : undefined;
+    // The checks refuse a name with no value, so this is our bug.
+    if (value === undefined) throw new Error("A variable was read before it had a value.");
+    return value;
+  }
+
+  // An instruction or a last value. An if, a loop or a block is not a tick itself.
+  private instruction(expr: Expr, span = expr.span): Work {
+    return isBlockLike(expr) ? this.value(expr) : this.ticked(span, this.value(expr));
+  }
+
+  private *block({ statements, tail }: BlockExpr): Work {
+    for (const statement of statements) {
+      if (statement.kind === "expr") {
+        yield this.instruction(statement.expr);
+        continue;
+      }
+      const { value, variable, span } = statement;
+      if (value) this.variables.set(variable, yield this.ticked(span, this.value(value)));
+    }
+    return tail ? yield this.instruction(tail) : null;
+  }
+
+  private *value(expr: Expr): Work {
+    switch (expr.kind) {
+      case "number":
+        return Number(digits(expr.text));
+      case "bool":
+        return expr.value;
+      case "unit":
+        return null;
+      case "name":
+        return this.read(expr.variable);
+      case "call":
+        return yield this.call(expr);
+      case "unary":
+        return yield this.unary(expr);
+      case "binary":
+        return yield this.binary(expr);
+      case "assign":
+        return yield this.assign(expr);
+      case "block":
+        return yield this.block(expr);
+      case "if":
+        return yield this.if(expr);
+      case "while":
+        for (;;) {
+          const test = yield this.ticked(expr.condition.span, this.value(expr.condition));
+          if (!test || !(yield this.pass(expr.body))) return null;
+        }
+      case "loop":
+        for (;;) {
+          // Each new pass is a tick, with nothing to work out.
+          this.end(this.begin(expr.keyword));
+          if (!(yield this.pass(expr.body))) return null;
+        }
+      case "for":
+        return yield this.for(expr);
+      case "break":
+        throw BREAK;
+      case "continue":
+        throw CONTINUE;
+      case "return":
+        throw new Return(expr.value ? yield this.value(expr.value) : null);
+      case "borrow":
+        // The type checker refuses these until the ownership checks arrive.
+        throw new Error("A borrow got as far as the interpreter.");
+    }
+  }
+
+  // One pass through the body of a loop. false means that it met a break.
+  private *pass(body: BlockExpr): Work {
+    try {
+      yield this.block(body);
+    } catch (signal) {
+      if (signal === BREAK) return false;
+      if (signal !== CONTINUE) throw signal;
+    }
+    return true;
+  }
+
+  private *if({ condition, then, otherwise }: IfExpr): Work {
+    const test = yield this.ticked(condition.span, this.value(condition));
+    const branch = test ? then : otherwise;
+    return branch ? yield this.value(branch) : null;
+  }
+
+  private *for({ variable, start, end, inclusive, body, header }: ForExpr): Work {
+    // The checks refuse a for over anything but a range.
+    if (!end) throw new Error("A for came with no range.");
+    let next = 0;
+    let last = 0;
+    for (let first = true; ; first = false) {
+      // Each check is a tick. The first one also works out both ends of the range.
+      const around = this.begin(header);
+      try {
+        if (first) {
+          next = Number(yield this.value(start));
+          last = Number(yield this.value(end));
+          if (!inclusive) last -= 1;
+        }
+      } finally {
+        this.end(around);
+      }
+      if (next > last) return null;
+      this.variables.set(variable, next);
+      next += 1;
+      if (!(yield this.pass(body))) return null;
+    }
+  }
+
+  private *call({ name, args, target, span }: CallExpr): Work {
+    const values: Value[] = [];
+    for (const arg of args) values.push(yield this.value(arg));
+    if (target?.kind === "command") {
+      // Every command of this kind takes numbers, or nothing.
+      this.record(name, values.map(Number), span);
+      return null;
+    }
+    // The checks refuse a call of anything else.
+    if (target?.kind !== "function") throw new Error(`There is no function called ${name}.`);
+    const caller = this.variables;
+    this.variables = new Map(
+      target.item.params.map(({ variable }, index) => [variable, values[index] ?? null]),
+    );
+    try {
+      return yield this.block(target.item.body);
+    } catch (signal) {
+      if (signal instanceof Return) return signal.value;
+      throw signal;
+    } finally {
+      this.variables = caller;
+    }
+  }
+
+  private *unary({ operator, operand, type, span }: UnaryExpr): Work {
+    // -2147483648 fits an i32, though 2147483648 does not.
+    if (operator === "-" && operand.kind === "number") return -Number(digits(operand.text)) + 0;
+    const value = yield this.value(operand);
+    if (typeof value === "boolean") return !value;
+    const number = numberType(type) ?? "i32";
+    return operator === "-" ? negate(Number(value), number, span) : invert(Number(value), number);
+  }
+
+  private *binary({ operator, left, right, type, span }: BinaryExpr): Work {
+    const first = yield this.value(left);
+    if (operator === "&&") return first ? yield this.value(right) : false;
+    if (operator === "||") return first ? true : yield this.value(right);
+    const second = yield this.value(right);
+    if (!isSum(operator)) return compare(operator, first as number, second as number);
+    return sum(operator, Number(first), Number(second), numberType(type) ?? "i32", span);
+  }
+
+  private *assign({ operator, target, value, span }: AssignExpr): Work {
+    const given = yield this.value(value);
+    const { variable } = target;
+    if (!variable) throw new Error(`There is no variable called ${target.name}.`);
+    if (operator === "=") {
+      this.variables.set(variable, given);
+      return null;
+    }
+    const sign = operator.slice(0, 1) as Sum;
+    const type = numberType(variable.type) ?? "i32";
+    const now = Number(this.read(variable));
+    this.variables.set(variable, sum(sign, now, Number(given), type, span));
+    return null;
+  }
+
+  *program({ body }: Program): Work {
+    return yield this.block(body);
+  }
+}
+
+// Works through the generators. What one of them throws is thrown into the one that
+// asked for it.
+function drive(first: Work): void {
+  const stack: Work[] = [first];
+  let answer: Value = null;
+  let thrown: { signal: unknown } | null = null;
+  for (let work = stack.at(-1); work; work = stack.at(-1)) {
+    try {
+      const step: IteratorResult<Work, Value> = thrown
+        ? work.throw(thrown.signal)
+        : work.next(answer);
+      thrown = null;
+      if (step.done) {
+        stack.pop();
+        answer = step.value;
+      } else {
+        stack.push(step.value);
+        answer = null;
+      }
+    } catch (signal) {
+      stack.pop();
+      thrown = { signal };
+    }
+  }
+  if (thrown) throw thrown.signal;
+}
+
+export function interpret(program: Program): {
+  events: TraceEvent[];
+  stopped: "finished" | "tickLimit";
+} {
+  const interpreter = new Interpreter();
+  try {
+    drive(interpreter.program(program));
+  } catch (signal) {
+    if (signal === TICKS_USED_UP) return { events: interpreter.events, stopped: "tickLimit" };
+    // A return in the main program ends it.
+    if (!(signal instanceof Return)) throw signal;
+  }
+  return { events: interpreter.events, stopped: "finished" };
+}
