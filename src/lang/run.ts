@@ -4,9 +4,10 @@ import { lower } from "./cfg";
 import { checkNames } from "./check";
 import { checkConstants, checkReach } from "./constants";
 import { Flow } from "./flow";
+import { checkGivenBack } from "./given-back";
 import { interpret } from "./interpret";
 import { checkBrackets, lex, Unsupported } from "./lexer";
-import { checkMoves, lendErrors } from "./moves";
+import { checkMoves, lendErrors, type Concerns } from "./moves";
 import { parse } from "./parser";
 import type { CommandSignature, Diagnostic, RunResult, RustType, Span } from "./types";
 import { typecheck } from "./typecheck";
@@ -19,32 +20,15 @@ const held = ({ code }: Diagnostic) => (code === "E0382" ? 1 : code === "E0596" 
 // value that has none yet.
 const rank = ({ code }: Diagnostic) => (code === "E0384" ? 0 : code === "E0381" ? 2 : 1);
 
-// A variable given back that may have no value, and whose reference may point to something
-// of the function's own, gets two errors at one place. Their order hangs on how rustc
-// shares the code that leaves a function, which we do not follow.
-function unordered(moves: Diagnostic[], borrows: Diagnostic[]): void {
-  const returned = new Set(
-    borrows
-      // Borrowed somewhere else, and so held in a variable.
-      .filter(
-        ({ code, span, related }) => code === "E0515" && related[0]?.span.start !== span.start,
-      )
-      .map(({ span }) => `${span.start}:${span.end}`),
-  );
-  const both = moves.find(
-    ({ code, span }) => code === "E0381" && returned.has(`${span.start}:${span.end}`),
-  );
-  if (both) throw new Unsupported(both.span, "a reference given back that may have no value");
-}
-
 // The ownership errors of one body, sorted by where they are, as rustc sorts them. Two
 // that mark the same text stay in the order that rustc comes to them.
 function ownershipErrors(body: BlockExpr, parameters: Variable[], result: RustType) {
   const flow = new Flow(lower(body, parameters, result));
   const found = new Map<Diagnostic, number>();
-  const { errors: moved, lends } = checkMoves(flow, found);
-  const { errors: borrows, silenced } = checkBorrows(flow, lends, found);
-  const moves = [...moved, ...lendErrors(lends, silenced)];
+  const concerns: Concerns = new Map();
+  const { errors: moved, lends } = checkMoves(flow, found, concerns);
+  const { errors: borrows, silenced, lending } = checkBorrows(flow, lends, found, concerns);
+  const moves = [...moved, ...lendErrors(lends, silenced, concerns)];
   // A += reads before it writes. When the read may not happen, rustc says no more of it.
   const unread = new Set(
     borrows.filter(({ code }) => code === "E0503").map(({ span }) => `${span.start}:${span.end}`),
@@ -52,9 +36,10 @@ function ownershipErrors(body: BlockExpr, parameters: Variable[], result: RustTy
   const kept = moves.filter(
     ({ code, span }) => code !== "E0384" || !unread.has(`${span.start}:${span.end}`),
   );
-  unordered(moves, borrows);
+  const errors = [...kept, ...borrows];
+  checkGivenBack(flow.graph, lending, errors, concerns);
   const at = (error: Diagnostic) => found.get(error) ?? Number.MAX_SAFE_INTEGER;
-  return [...kept, ...borrows].sort(
+  return errors.sort(
     (a, b) =>
       a.span.start - b.span.start ||
       a.span.end - b.span.end ||

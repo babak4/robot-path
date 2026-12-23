@@ -332,14 +332,11 @@ function pickedUp(g, depth, type) {
   const made = wanted === "Crate" ? "pick_up()" : "1";
   const start = `let ${mutWord(mutable)}${local}: ${wanted} = ${made};`;
   const lent = isMutRef(type) ? `&mut ${local}` : `&${local}`;
-  // Mostly mut with a value, and at times not mut or with none.
-  const declared = g.pick([
-    `let mut ${holder} = p;`,
-    `let mut ${holder} = p;`,
-    `let mut ${holder} = p;`,
-    `let ${holder} = p;`,
-    `let ${holder}: ${type};`,
-  ]);
+  // Now and then not mut, or with no value. rustc then speaks of the holder too, which the
+  // interpreter does not judge when the holder is given back.
+  const declared = g.chance(0.05)
+    ? g.pick([`let ${holder} = p;`, `let ${holder}: ${type};`])
+    : `let mut ${holder} = p;`;
   g.declare(local, wanted, { mutable });
   g.declare(holder, type, { mutable: declared.startsWith("let mut") });
   const leave = (value) => `if ${condition(g, depth)} ${braces([`return ${value};`])}`;
@@ -370,59 +367,6 @@ function pickedUp(g, depth, type) {
   return lines;
 }
 
-// The end of a body which gives back references from several places: a parameter, and
-// variables of its own, lent more than once and in loops. The conditions have a ! or an
-// && in them, which rustc lays out in their own ways.
-function scattered(g, type) {
-  const wanted = pointee(type);
-  const made = wanted === "Crate" ? "pick_up()" : "1";
-  const [first, second, holder, kept] = ["a", "b", "x", "y"];
-  for (const name of [first, second]) g.declare(name, wanted, { mutable: true });
-  g.declare(holder, type, { mutable: true });
-  const lent = () => `${isMutRef(type) ? "&mut " : "&"}${g.pick([first, first, second])}`;
-  const tests = ["c", "d", "!c", "!c", "c && d", "!(c && d)", "!c || d", "!(1 > 2)"];
-  const test = () => g.pick(tests);
-  const lines = [first, second].map((name) => `let mut ${name}: ${wanted} = ${made};`);
-  lines.push(`let mut ${holder} = ${g.chance(0.5) ? "p" : lent()};`);
-  const names = [holder, holder, "p"];
-  if (g.chance(0.3)) {
-    g.declare(kept, type);
-    lines.push(`let ${kept} = ${lent()};`);
-    names.push(kept);
-  }
-  const held = () => g.pick(names);
-  const give = () => `if ${test()} ${braces([`return ${held()};`])}`;
-  const relend = () => `${holder} = ${lent()};`;
-  // A reference of its own, given back from where it is made.
-  const own = () => `let s = ${lent()};\nif ${test()} ${braces(["return s;"])}`;
-  const inside = () => {
-    return Array.from({ length: 1 + g.int(2) }, () => g.pick([give, relend, relend, own])());
-  };
-  const turns = () => {
-    const inner = `while ${test()} ${braces([relend()])}`;
-    return `loop ${braces([inner, `if ${test()} { break; }`])}`;
-  };
-  const piece = () =>
-    g.pick([
-      // p given back first, and then x under a !.
-      () => `if d ${braces(["return p;"])}\nif !c ${braces([`return ${holder};`])}`,
-      // One loan given back from a loop of its own, then another in loops of loops.
-      () => `for i in 0..2 ${braces([own()])}\n${turns()}`,
-      give,
-      relend,
-      own,
-      () => `for i in 0..2 ${braces(inside())}`,
-      () => `while ${test()} ${braces(inside())}`,
-      turns,
-      () => `if ${test()} ${braces(inside())}`,
-      () => `if ${test()} ${braces(inside())} else ${braces(inside())}`,
-    ])();
-  lines.push(...Array.from({ length: 1 + g.int(4) }, piece));
-  const end = held();
-  lines.push(g.pick([end, end, `return ${end};`, `{ return ${end}; }`]));
-  return lines;
-}
-
 // A function with a random body, which takes one reference and gives one back.
 function finder(g, name, type) {
   g.variables = [];
@@ -434,17 +378,8 @@ function finder(g, name, type) {
     params.push({ name: "q", type: other });
   }
   g.result = type;
-  // Mostly not judged, so it is written seldom.
-  const several = g.chance(0.04);
-  if (several) {
-    for (const flag of ["c", "d"]) {
-      g.declare(flag, "bool");
-      params.push({ name: flag, type: "bool" });
-    }
-  }
   let body;
-  if (several) body = braces(scattered(g, type));
-  else if (g.chance(0.3)) body = braces([...g.statements(0, 2), ...pickedUp(g, 2, type)]);
+  if (g.chance(0.2)) body = braces([...g.statements(0, 2), ...pickedUp(g, 2, type)]);
   else body = braces([...g.statements(1, 3), ...ending(g, type)]);
   g.result = "()";
   g.functions.push({ name, params: params.map((param) => param.type), result: type });

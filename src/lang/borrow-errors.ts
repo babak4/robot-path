@@ -2,7 +2,7 @@
 import type { About, Access, Clash, Loan, Use } from "./borrows";
 import type { Local } from "./cfg";
 import type { At } from "./flow";
-import type { Found } from "./moves";
+import type { Concerns, Found } from "./moves";
 import { Unsupported } from "./lexer";
 import type { Diagnostic } from "./types";
 
@@ -126,25 +126,6 @@ function grouped<K, V>(list: V[], key: (item: V) => K): Map<K, V[]> {
   return groups;
 }
 
-// What a function gives back: the error, and the variable that it says is gone.
-type Returned = { error: Diagnostic; local: Local };
-
-// rustc puts its errors in the order of the text that they mark, and those of one text stay
-// in the order that it comes to them. So where two values that are given back are said to be
-// gone at one place, it must be sure which of the two it comes to first.
-function inOrder(returned: Returned[], about: About): void {
-  const places = grouped(returned, ({ error }) => `${error.span.start}:${error.span.end}`);
-  for (const list of places.values()) {
-    const said = new Map(list.map(({ error, local }) => [local, error.message]));
-    if (new Set(said.values()).size < 2) continue;
-    if (said.size < list.length || !about.goInTurn([...said.keys()])) {
-      const [first] = list as [Returned, ...Returned[]];
-      const what = "two references given back at once, in an order that cannot be told";
-      throw new Unsupported(first.error.span, what);
-    }
-  }
-}
-
 // Which loans rustc comes to the end of before it comes to the & that made them. ended
 // holds, for each loan, the clashes with the end of the variable that it lends. rustc marks
 // the & as dealt with, so it says nothing of what is wrong there.
@@ -168,26 +149,24 @@ function endedFirst(ended: Iterable<Clash[]>, about: About): Set<Loan> {
 // escaped holds the loans that last until the function is left, in the order they are
 // written. rustc reports each of those. Of the others it reports one at the end of each
 // variable. spoiled holds the loans that already have an error where they are made.
-// silenced gets where those loans are made that rustc says nothing of there.
+// silenced gets where those loans are made that rustc says nothing of there, and concerns
+// the variable of each error.
 export function borrowErrors(
   clashes: Clash[],
   escaped: Loan[],
   spoiled: Loan[],
   about: About,
   found: Found,
+  concerns: Concerns,
 ): { errors: Diagnostic[]; silenced: Set<number> } {
   const errors: Diagnostic[] = [];
-  const add = (at: At | null, error: Diagnostic) => {
+  const add = (at: At | null, loan: Loan, error: Diagnostic) => {
     errors.push(error);
+    concerns.set(error, loan.point.from);
     // Where the function is left comes after all else.
     if (at) found.set(error, about.position(at));
   };
-  const returned: Returned[] = [];
-  const giveBack = (at: At | null, loan: Loan) => {
-    const error = returns(loan, about);
-    returned.push({ error, local: loan.point.from });
-    add(at, error);
-  };
+  const giveBack = (at: At | null, loan: Loan) => add(at, loan, returns(loan, about));
   const seen = new Map<Local, number>();
   const number = (local: Local) => {
     let found = seen.get(local);
@@ -225,7 +204,7 @@ export function borrowErrors(
     if (reported.has(key)) continue;
     reported.add(key);
     if (kind === "reserve") reserved.add(where);
-    add(clash.at, clashError(clash, about));
+    add(clash.at, clash.loan, clashError(clash, about));
   }
   // The order of what follows matters where two errors mark the same text. rustc comes to
   // the ends of curly brackets first, then to the end of the function, where the
@@ -245,7 +224,7 @@ export function borrowErrors(
     if (gone.has(once(loan))) continue;
     gone.add(once(loan));
     if (about.escapes(loan)) giveBack(first.at, loan);
-    else add(first.at, clashError(first, about));
+    else add(first.at, loan, clashError(first, about));
   }
   const owned = (loan: Loan) => Number(loan.point.from.origin !== "parameter");
   for (const loan of [...escaped].sort((a, b) => owned(a) - owned(b))) {
@@ -253,6 +232,5 @@ export function borrowErrors(
     gone.add(once(loan));
     giveBack(about.returned(loan), loan);
   }
-  inOrder(returned, about);
   return { errors, silenced };
 }

@@ -556,34 +556,6 @@
     ]
   },
   {
-    "name": "E0505: given away while the function result borrows it",
-    "source": "fn h(a: &Crate) -> &Crate {\n  let x = pick_up();\n  let r = &x;\n  give(x);\n  r\n}",
-    "expect": [
-      {
-        "code": "E0505",
-        "line": 4
-      },
-      {
-        "code": "E0515",
-        "line": 5
-      }
-    ]
-  },
-  {
-    "name": "E0505: a parameter given away while lent to the result",
-    "source": "fn h(a: &Crate, b: Crate) -> &Crate {\n  let r = &b;\n  give(b);\n  r\n}",
-    "expect": [
-      {
-        "code": "E0505",
-        "line": 3
-      },
-      {
-        "code": "E0515",
-        "line": 4
-      }
-    ]
-  },
-  {
     "name": "E0381: lent before it has a value",
     "source": "let c;\nlet a = &c;\ngive(c);\nscan(a);",
     "expect": [
@@ -692,34 +664,6 @@
       {
         "code": "E0506",
         "line": 3
-      }
-    ]
-  },
-  {
-    "name": "E0506: a new value while the result borrows it",
-    "source": "fn h(a: &Crate) -> &Crate {\n  let mut x = pick_up();\n  let r = &x;\n  x = pick_up();\n  r\n}",
-    "expect": [
-      {
-        "code": "E0506",
-        "line": 4
-      },
-      {
-        "code": "E0515",
-        "line": 5
-      }
-    ]
-  },
-  {
-    "name": "E0515: a new value after a return of the loan",
-    "source": "fn h(a: &Crate) -> &Crate {\n  let mut x = pick_up();\n  let r = &x;\n  if true {\n    return r;\n  }\n  x = pick_up();\n  a\n}",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 5
-      },
-      {
-        "code": "E0506",
-        "line": 7
       }
     ]
   },
@@ -1056,16 +1000,6 @@
       {
         "code": "E0515",
         "line": 3
-      }
-    ]
-  },
-  {
-    "name": "E0515: the shorter way to the result",
-    "source": "fn h(a: &Crate) -> &Crate {\n  let x = pick_up();\n  let r = &x;\n  let s = r;\n  if true {\n    return s;\n  }\n  r\n}",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 8
       }
     ]
   },
@@ -1496,62 +1430,6 @@
     "expect": []
   },
   {
-    "name": "E0506: a call between the loan and a new value",
-    "source": "fn h(a: &u32) -> &u32 {\n  let mut x = 1;\n  let r = &x;\n  walk(0);\n  x = 2;\n  r\n}",
-    "expect": [
-      {
-        "code": "E0506",
-        "line": 5
-      },
-      {
-        "code": "E0515",
-        "line": 6
-      }
-    ]
-  },
-  {
-    "name": "E0506: a call inside an if between the loan and a new value",
-    "source": "fn h(a: &u32) -> &u32 {\n  let mut x = 1;\n  let r = &x;\n  if true {\n    walk(0);\n  }\n  x = 2;\n  r\n}",
-    "expect": [
-      {
-        "code": "E0506",
-        "line": 7
-      },
-      {
-        "code": "E0515",
-        "line": 8
-      }
-    ]
-  },
-  {
-    "name": "E0506: a sum between the loan and a new value",
-    "source": "fn h(a: &u32) -> &u32 {\n  let mut x = 1;\n  let r = &x;\n  let n = 1 + 1;\n  x = 2;\n  r\n}",
-    "expect": [
-      {
-        "code": "E0506",
-        "line": 5
-      },
-      {
-        "code": "E0515",
-        "line": 6
-      }
-    ]
-  },
-  {
-    "name": "E0506: a loop between the loan and a new value",
-    "source": "fn h(a: &u32) -> &u32 {\n  let mut x = 1;\n  let r = &x;\n  loop {\n    break;\n  }\n  x = 2;\n  r\n}",
-    "expect": [
-      {
-        "code": "E0506",
-        "line": 7
-      },
-      {
-        "code": "E0515",
-        "line": 8
-      }
-    ]
-  },
-  {
     "name": "E0515: two loans still lent at a call",
     "source": "fn h(a: &Crate) -> &Crate {\n  let x = pick_up();\n  let r = &x;\n  let s = &x;\n  walk(0);\n  if true {\n    return r;\n  }\n  s\n}",
     "expect": [
@@ -1643,48 +1521,6 @@
     ]
   },
   {
-    "name": "E0381: a value with none yet comes before the reference that outlives it",
-    "source": "fn h(a: &Crate) -> &Crate {\n  let steps;\n  &steps\n}",
-    "expect": [
-      {
-        "code": "E0381",
-        "line": 3
-      },
-      {
-        "code": "E0515",
-        "line": 3
-      }
-    ]
-  },
-  {
-    "name": "E0381: a value with none yet is not said to lack mut",
-    "source": "fn h(a: &Crate) -> &Crate {\n  let steps;\n  &mut steps\n}",
-    "expect": [
-      {
-        "code": "E0381",
-        "line": 3
-      },
-      {
-        "code": "E0515",
-        "line": 3
-      }
-    ]
-  },
-  {
-    "name": "E0515: a moved value is reported after the reference that outlives it",
-    "source": "fn h(p: &Crate, q: Crate) -> &Crate {\n  give(q);\n  &q\n}",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 3
-      },
-      {
-        "code": "E0382",
-        "line": 3
-      }
-    ]
-  },
-  {
     "name": "E0382: a use through the reference takes the place of a plain one",
     "source": "fn h(p: &mut Crate) -> &Crate {\n  loop {\n    if true {\n      break;\n    }\n    p;\n  }\n  p\n}",
     "expect": [
@@ -1727,16 +1563,6 @@
   {
     "name": "E0515: a first return of an if is lent on as a whole",
     "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let mut y = pick_up();\n  return if false {\n    &mut y\n  } else {\n    p\n  };\n}",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 3
-      }
-    ]
-  },
-  {
-    "name": "E0515: a return of a block is not lent on as a whole",
-    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let mut y = pick_up();\n  return { &mut y };\n}",
     "expect": [
       {
         "code": "E0515",
@@ -1799,20 +1625,6 @@
       {
         "code": "E0503",
         "line": 3
-      }
-    ]
-  },
-  {
-    "name": "E0515: the end of the brackets is reported before the end of the function",
-    "source": "fn h(p: &Crate, q: Crate) -> &Crate {\n  let mut steps = &q;\n  {\n    let count = pick_up();\n    steps = &count;\n  }\n  steps\n}",
-    "expect": [
-      {
-        "code": "E0515",
-        "line": 7
-      },
-      {
-        "code": "E0515",
-        "line": 7
       }
     ]
   },
@@ -1961,20 +1773,6 @@
     ]
   },
   {
-    "name": "E0499: lent to a command in the for, then to the reference",
-    "source": "fn f(p: &mut Crate) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nfor i in 0..2 {\nrepair(&mut q);\nr = &mut q;\n}\nr\n}",
-    "expect": [
-      {
-        "code": "E0499",
-        "line": 5
-      },
-      {
-        "code": "E0515",
-        "line": 8
-      }
-    ]
-  },
-  {
     "name": "E0499: in a loop with a break, rustc comes to the lending first",
     "source": "fn f(p: &mut Crate) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nloop {\nr = &mut q;\nif 1 > 0 { break; }\n}\nr\n}",
     "expect": [
@@ -1991,38 +1789,6 @@
       {
         "code": "E0515",
         "line": 7
-      }
-    ]
-  },
-  {
-    "name": "E0499: not mut, lent again after the for",
-    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet q = pick_up();\nlet mut r = p;\nfor i in 0..2 {\nr = &mut q;\n}\nif c { repair(&mut q); }\nr\n}\n",
-    "expect": [
-      {
-        "code": "E0499",
-        "line": 7
-      },
-      {
-        "code": "E0596",
-        "line": 7
-      },
-      {
-        "code": "E0515",
-        "line": 8
-      }
-    ]
-  },
-  {
-    "name": "E0596: not mut, lent before and in the for",
-    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet q = pick_up();\nlet mut r = p;\nrepair(&mut q);\nfor i in 0..2 {\nr = &mut q;\n}\nr\n}\n",
-    "expect": [
-      {
-        "code": "E0596",
-        "line": 4
-      },
-      {
-        "code": "E0515",
-        "line": 8
       }
     ]
   },
@@ -2113,38 +1879,6 @@
     "name": "accepted: a reference lent in a for, given back inside it",
     "source": "fn f(a: &mut Crate) -> &mut Crate {\nfor i in 0..2 {\nif i > 0 { return a; }\nrepair(a);\n}\na\n}\nlet mut c = pick_up();\nrepair(f(&mut c));",
     "expect": []
-  },
-  {
-    "name": "E0596: a parameter lent for changes, then in a loop: rustc comes to the return first",
-    "source": "fn f(p: &Crate, q: Crate) -> &Crate {\nlet mut x: &Crate = &mut q;\nwhile true {\nx = &q;\n}\nx\n}",
-    "expect": [
-      {
-        "code": "E0596",
-        "line": 2
-      },
-      {
-        "code": "E0515",
-        "line": 6
-      }
-    ]
-  },
-  {
-    "name": "E0596: the same with a value made without mut",
-    "source": "fn f(p: &Crate, q: Crate) -> &Crate {\nlet x: &Crate = &mut q;\nwhile true {\nx = &q;\n}\nx\n}",
-    "expect": [
-      {
-        "code": "E0596",
-        "line": 2
-      },
-      {
-        "code": "E0384",
-        "line": 4
-      },
-      {
-        "code": "E0515",
-        "line": 6
-      }
-    ]
   },
   {
     "name": "E0597: a block gives a &mut to a call that is never made",
@@ -2240,40 +1974,172 @@
     ]
   },
   {
-    "name": "E0515: two locals that may be the one given back",
-    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nlet y: u32 = 2;\nlet r = if c { &x } else { &y };\nr\n}",
+    "name": "E0502, E0515: an unrelated clash before a local is given back",
+    "source": "fn f(p: &Crate) -> &Crate {\nlet mut m = pick_up();\nlet r = &m;\nrepair(&mut m);\nscan(r);\nlet x = pick_up();\n&x\n}",
     "expect": [
       {
-        "code": "E0515",
-        "line": 5
+        "code": "E0502",
+        "line": 4
       },
       {
         "code": "E0515",
-        "line": 5
+        "line": 7
       }
     ]
   },
   {
-    "name": "E0515: the same after a return that comes before them",
-    "source": "fn f(p: &u32, c: bool) -> &u32 {\nif c { return p; }\nlet x: u32 = 1;\nlet y: u32 = 2;\nlet r = if c { &x } else { &y };\nr\n}",
+    "name": "E0505, E0515: an unrelated value given away while lent",
+    "source": "fn f(p: &Crate, c: bool) -> &Crate {\nlet m = pick_up();\nlet r = &m;\ngive(m);\nscan(r);\nif c { return p; }\nlet x = pick_up();\n&x\n}",
     "expect": [
       {
-        "code": "E0515",
-        "line": 6
+        "code": "E0505",
+        "line": 4
       },
       {
         "code": "E0515",
-        "line": 6
+        "line": 8
       }
     ]
   },
   {
-    "name": "E0515: two returns of one reference, each on the same line",
-    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nlet r = &x;\nif c { return r; } r\n}",
+    "name": "E0506, E0515: an unrelated value written while lent",
+    "source": "fn f(p: &u32) -> &u32 {\nlet mut m: u32 = 1;\nlet r = &m;\nm = 2;\nshow(r);\nlet x: u32 = 1;\nreturn &x;\n}\nfn show(a: &u32) {}",
+    "expect": [
+      {
+        "code": "E0506",
+        "line": 4
+      },
+      {
+        "code": "E0515",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0382, E0515: an unrelated value used after it moved",
+    "source": "fn f(p: &Crate) -> &Crate {\nlet x = pick_up();\nlet r = &x;\nlet m = pick_up();\ngive(m);\nscan(&m);\nr\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 6
+      },
+      {
+        "code": "E0515",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0515: a reference in curly brackets after an early return of a parameter",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nif c { return p; }\n{ &x }\n}",
     "expect": [
       {
         "code": "E0515",
         "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: a reference passed through a call after an early return of a parameter",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nif c { return p; }\nview(&x)\n}\nfn view(a: &u32) -> &u32 { a }",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: one variable borrowing a local, given back after returns of a parameter in loops",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nfor i in 0..2 { if c { return p; } }\nwhile c { return p; }\nlet r = &x;\nshow(r);\nreturn r;\n}\nfn show(a: &u32) {}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0515: a reference to a local of inner curly brackets, handed out of them",
+    "source": "fn f(p: &u32) -> &u32 {\nlet t;\n{\nlet z: u32 = 1;\nlet s = &z;\nt = s;\n}\nt\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0515: a changing reference to a local, from curly brackets",
+    "source": "fn f(p: &mut Crate) -> &mut Crate {\nlet mut a = pick_up();\n{ &mut a }\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0515: a reference to a local made in a for",
+    "source": "fn f(p: &Crate) -> &Crate {\nfor i in 0..2 {\nlet z = pick_up();\nreturn &z;\n}\np\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0499, E0515: two changing references to one local, and another local given back",
+    "source": "fn f(p: &Crate) -> &Crate {\nlet mut m = pick_up();\nlet a = &mut m;\nlet b = &mut m;\nrepair(a);\nrepair(b);\nlet x = pick_up();\n&x\n}",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 4
+      },
+      {
+        "code": "E0515",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0515: a variable that may hold a parameter or a local",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nlet mut r = p;\nif c { r = &x; }\nr\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0515: a return of a block is not lent on as a whole",
+    "source": "fn h(p: &mut Crate) -> &mut Crate {\n  let mut y = pick_up();\n  return { &mut y };\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0515: a return from inside a loop of a reference to a local",
+    "source": "fn f(p: &u32) -> &u32 {\nlet x: u32 = 1;\nloop {\nreturn &x;\n}\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: the same after early returns of a parameter",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nif c { return p; }\nif c { return p; }\nloop {\nreturn &x;\n}\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 6
       }
     ]
   }

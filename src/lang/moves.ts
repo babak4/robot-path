@@ -137,6 +137,9 @@ function emptyWords(flow: Flow, local: Local, use: At, span: Span, choices: Choi
 // Where rustc comes to each error, as it walks through the body.
 export type Found = Map<Diagnostic, number>;
 
+// The variable that each error is about.
+export type Concerns = Map<Diagnostic, Local>;
+
 class Ownership {
   private readonly bit = new Map<Local, bigint>();
   private readonly other: Diagnostic[] = [];
@@ -151,6 +154,7 @@ class Ownership {
   constructor(
     private readonly flow: Flow,
     private readonly found: Found,
+    private readonly concerns: Concerns,
   ) {
     this.moves = new Moves(flow);
     flow.graph.variables.forEach((local, index) => this.bit.set(local, 1n << BigInt(index)));
@@ -200,7 +204,7 @@ class Ownership {
       if (this.emptyReported.has(local)) return;
       this.emptyReported.add(local);
       const how = emptyWords(this.flow, local, at, span, this.flow.graph.choices);
-      this.add(at, {
+      this.add(at, local, {
         code: "E0381",
         message: `used binding \`${name}\` ${how}`,
         plain: `${name} has no value yet on line ${span.line}. Give it one before you use it.`,
@@ -223,6 +227,7 @@ class Ownership {
           label: back ? "value moved here, in previous iteration of loop" : "value moved here",
         })),
     };
+    this.concerns.set(error, local);
     this.addMoved(error, sites, borrowed && point.deref);
   }
 
@@ -251,7 +256,8 @@ class Ownership {
     }
   }
 
-  private add(at: At, error: Diagnostic): void {
+  private add(at: At, local: Local, error: Diagnostic): void {
+    this.concerns.set(error, local);
     this.other.push(error);
     this.found.set(error, this.flow.position(at));
   }
@@ -267,7 +273,7 @@ class Ownership {
       local.origin === "parameter"
         ? "cannot assign to immutable argument"
         : "cannot assign twice to immutable variable";
-    this.add(at, {
+    this.add(at, local, {
       code: "E0384",
       message: `${what} \`${name}\``,
       plain: `${name} was made without mut, so its value cannot change on line ${span.line}. ${advice}`,
@@ -288,7 +294,7 @@ export type Lends = Map<Local, Span[]>;
 
 // rustc puts every &mut of one variable into one error. It says nothing of one that starts
 // where unsaid holds.
-export function lendErrors(lends: Lends, unsaid: Set<number>): Diagnostic[] {
+export function lendErrors(lends: Lends, unsaid: Set<number>, concerns: Concerns): Diagnostic[] {
   const errors: Diagnostic[] = [];
   for (const [local, all] of lends) {
     const sites = all.filter(({ start }) => !unsaid.has(start));
@@ -299,20 +305,26 @@ export function lendErrors(lends: Lends, unsaid: Set<number>): Diagnostic[] {
       local.origin === "let"
         ? `Write let mut ${name} on line ${local.span.line}.`
         : `Write let mut ${name} = ${name}; before you lend it.`;
-    errors.push({
+    const error: Diagnostic = {
       code: "E0596",
       message: `cannot borrow \`${name}\` as mutable, as it is not declared as mutable`,
       plain: `${name} was made without mut, so it cannot be lent out for changes on line ${first.line}. ${advice}`,
       // With more than one, rustc points at where the variable is made.
       span: sites.length > 1 ? local.span : first,
       related: sites.map((span) => ({ span, label: "cannot borrow as mutable" })),
-    });
+    };
+    concerns.set(error, local);
+    errors.push(error);
   }
   return errors;
 }
 
 // The errors of one body, but for those of lending, which borrows.ts has a say in.
-// found is given where rustc comes to each.
-export function checkMoves(flow: Flow, found: Found): { errors: Diagnostic[]; lends: Lends } {
-  return new Ownership(flow, found).check();
+// found is given where rustc comes to each, and concerns the variable of each.
+export function checkMoves(
+  flow: Flow,
+  found: Found,
+  concerns: Concerns,
+): { errors: Diagnostic[]; lends: Lends } {
+  return new Ownership(flow, found, concerns).check();
 }

@@ -33,6 +33,7 @@ export type Local = {
   ref: boolean; // it holds a reference
   origin: "let" | "parameter" | "for" | null;
   goes: Destination;
+  inner?: true; // it is made in curly brackets inside those of the body
 };
 
 // from is read and to is written.
@@ -86,7 +87,7 @@ export type Graph = {
   parameters: Local[]; // those that have a value from the start
   result: Local; // what the body gives back, which is used in the last block
   choices: Choice[];
-  returns: boolean[]; // for each return, whether it gives back just a parameter
+  returns: { span: Span; plain: boolean }[]; // plain: it gives back just a parameter
   wholes: Span[]; // what the body ends with or returns, when that is more than a name or a &
 };
 
@@ -171,7 +172,9 @@ class Lowering {
     const { name, span, mutable, type } = variable;
     const copy = type?.kind !== "named" && !(type?.kind === "ref" && type.mutable);
     const goes: Destination = { kind: "variable", name };
-    const local = { name, span, mutable, copy, ref: type?.kind === "ref", origin, goes };
+    const local: Local = { name, span, mutable, copy, ref: type?.kind === "ref", origin, goes };
+    // Only the body's own curly brackets are around a variable that is not inner.
+    if (this.scopes.length > 1) local.inner = true;
     this.locals.set(variable, local);
     this.graph.variables.push(local);
     return local;
@@ -452,7 +455,7 @@ class Lowering {
   private return({ value, span }: ReturnExpr): void {
     this.noteWhole(value);
     const named = value?.kind === "name" && value.variable ? this.locals.get(value.variable) : null;
-    this.graph.returns.push(named?.origin === "parameter");
+    this.graph.returns.push({ span, plain: named?.origin === "parameter" });
     if (value) this.lower(value, this.graph.result);
     else this.assign(this.graph.result, span);
     this.forget(0, span, true);

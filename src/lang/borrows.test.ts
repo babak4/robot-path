@@ -227,20 +227,19 @@ describe("a reference to a value that is gone", () => {
   });
 
   it("says why a value stays lent in a function that gives the reference back", () => {
-    const [, second] = diagnostics(
-      "fn find(a: &Crate) -> &Crate {",
-      "  let mut lamp = pick_up();",
-      "  let reader = &lamp;",
+    const [first] = diagnostics(
+      "fn find(a: &mut Crate) -> &Crate {",
+      "  let reader: &Crate = a;",
       "  if true {",
       "    return reader;",
       "  }",
-      "  lamp = pick_up();",
+      "  repair(a);",
       "  a",
       "}",
     );
-    expect(second?.plain).toBe(
-      "lamp stays lent until this function ends, because the function gives back " +
-        "a reference to it. So lamp cannot be given a new value on line 7.",
+    expect(first?.plain).toBe(
+      "a stays lent until this function ends, because the function gives back " +
+        "a reference to it. So what a refers to cannot be lent out for changes on line 6.",
     );
   });
 });

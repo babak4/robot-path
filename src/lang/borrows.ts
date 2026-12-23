@@ -8,7 +8,8 @@ import { borrowErrors } from "./borrow-errors";
 import type { Local, Point } from "./cfg";
 import { writes, type At, type Flow } from "./flow";
 import { Unsupported } from "./lexer";
-import type { Found, Lends } from "./moves";
+import type { GivenBack, Lending } from "./given-back";
+import type { Concerns, Found, Lends } from "./moves";
 import type { Diagnostic, Span } from "./types";
 
 type Borrow = Point & { kind: "borrow" };
@@ -26,7 +27,7 @@ export type Access = {
 };
 
 // A reference passed on: what `from` holds may be held by `to` from this point.
-type Step = { to: Local; span: Span; length: number };
+type Step = { to: Local; span: Span };
 
 // Past this much work a program takes too long to check. No player writes one.
 const MOST_WORK = 20_000_000;
@@ -49,7 +50,7 @@ export type Use = { local: Local; span: Span; stored: boolean };
 export type About = {
   // The next use of the loan's reference from a place on, and the value used.
   laterUse(loan: Loan, after: At): Use | null;
-  returnSpan(loan: Loan): Span; // where rustc says it gets into the result
+  returnSpan(loan: Loan): Span; // where it gets into the result
   escapes(loan: Loan): boolean; // the result can hold its reference
   // Where the function returns, if the loan lasts that far.
   returned(loan: Loan): At | null;
@@ -57,8 +58,6 @@ export type About = {
   // Whether rustc comes to the end of a variable here later than we do. It drops all that
   // leaves through several jumps in one place, after the last of them.
   endsLater(at: At): boolean;
-  // Whether rustc is sure to come to the ends of these variables in the order that we do.
-  goInTurn(locals: Local[]): boolean;
 };
 
 // What a point reads of the values that hold references.
@@ -74,15 +73,11 @@ function passedOn(point: Point): [Local, Step][] {
   const { span } = point;
   if (point.kind === "assign") {
     if (!point.to.ref) return [];
-    // A value written with = was worked out first, and is only handed over here.
-    const length = point.call ? 1 : 0;
-    return used(point).map((from) => [from, { to: point.to, span, length }]);
+    return used(point).map((from) => [from, { to: point.to, span }]);
   }
   if (point.kind !== "move" && point.kind !== "copy" && point.kind !== "borrow") return [];
   if (!point.from.ref || !point.to.ref) return [];
-  // rustc takes two steps to lend a reference on.
-  const length = point.kind === "borrow" ? 2 : 1;
-  return [[point.from, { to: point.to, span, length }]];
+  return [[point.from, { to: point.to, span }]];
 }
 
 class Borrows {
@@ -372,58 +367,53 @@ class Borrows {
     return null;
   }
 
-  // Where rustc says that a loan gets into the result: the last step of the shortest way
-  // there.
-  private returnSpan(loan: Loan): Span {
-    const span = this.lastStep(loan);
-    // After two or more returns, the last of them of more than a parameter, rustc may speak
-    // of the whole of what the body ends with or returns.
-    const { returns, wholes } = this.flow.graph;
-    const inside = wholes.some(({ start, end }) => start < span.start && span.end <= end);
-    if (inside && returns.length > 1 && !returns.at(-1)) {
-      throw new Unsupported(span, "a reference given back from inside brackets after returns");
-    }
-    return span;
-  }
-
-  private lastStep(loan: Loan): Span {
+  // Every place where the reference of a loan is put into the result, or may be.
+  private places({ point }: Loan): Span[] {
     const { result } = this.flow.graph;
-    const { to, span } = loan.point;
-    if (to === result) return span;
-    const holders = this.holders(to, span);
-    const length = new Map<Local, number>([[to, 0]]);
-    let shortest = Infinity;
-    let last: Step[] = [];
-    const queue = [to];
-    for (const local of queue) {
-      const here = length.get(local) ?? 0;
-      this.count(holders.size, span);
-      for (const step of this.flows.get(local) ?? []) {
-        const total = here + step.length;
-        if (step.to === result) {
-          if (total < shortest) [shortest, last] = [total, []];
-          if (total === shortest) last.push(step);
-        } else if (total < (length.get(step.to) ?? Infinity)) {
-          length.set(step.to, total);
-          queue.push(step.to);
-        }
-      }
-    }
-    return this.oneWay(last, span) ?? span;
+    const { to, span } = point;
+    if (to === result) return [span];
+    return [...this.holders(to, span)].flatMap((holder) =>
+      (this.flows.get(holder) ?? []).filter((step) => step.to === result).map((step) => step.span),
+    );
   }
 
-  // Of ways that are as short as each other, rustc takes one by how it numbers its blocks,
-  // which we do not copy. So they must all say the same of it: the same line, and whether
-  // it is the & itself.
-  private oneWay(steps: Step[], lent: Span): Span | undefined {
-    const [step] = [...steps].sort((a, b) => a.span.start - b.span.start);
-    if (!step) return undefined;
-    const first = step.span;
-    const said = ({ line, start }: Span) => `${line} ${start === lent.start}`;
-    if (steps.some(({ span }) => said(span) !== said(first))) {
-      throw new Unsupported(first, "a reference given back in more than one place");
+  // Whether a holder of a reference passes it on once, and is used for nothing else.
+  private passesOnOnce(holder: Local): boolean {
+    // Not counted: the look at a new variable, and the call that an argument goes to.
+    const reads = (this.uses.get(holder) ?? []).filter((at) => {
+      const point = this.point(at);
+      return point?.kind !== "use" || (!point.stored && !point.call);
+    });
+    return reads.length === 1 && this.flows.get(holder)?.length === 1;
+  }
+
+  // What the list in given-back.ts needs to know.
+  private lending(): Lending {
+    const { result } = this.flow.graph;
+    const givenBack: GivenBack[] = [];
+    const links = new Map<Local, Local[]>();
+    const link = (a: Local, b: Local) => {
+      this.listOf(links, a).push(b);
+      this.listOf(links, b).push(a);
+    };
+    for (const [from, steps] of this.flows) for (const { to } of steps) link(from, to);
+    for (const loan of this.loans) {
+      const { from, to, deref, span } = loan.point;
+      if (deref) continue;
+      link(from, to);
+      const all = this.holders(to, span);
+      if (!result.ref || !all.has(result)) continue;
+      const holders = [...all].filter((holder) => holder !== result);
+      givenBack.push({
+        places: this.places(loan),
+        holders,
+        inner: from.inner === true,
+        oneWay: holders.every((holder) => this.passesOnOnce(holder)),
+      });
     }
-    return first;
+    const linked = new Set([result]);
+    for (const local of linked) for (const next of links.get(local) ?? []) linked.add(next);
+    return { givenBack, linked };
   }
 
   // The points at which the curly brackets of a variable end.
@@ -438,27 +428,6 @@ class Borrows {
       this.ends = ends;
     }
     return this.ends.get(local) ?? [];
-  }
-
-  // Whether rustc is sure to be done with these variables in one order. Each must go in one
-  // place, and those places must follow one another. A parameter goes after them all, but of
-  // two parameters we cannot tell which is first.
-  private goInTurn(locals: Local[]): boolean {
-    const ends: At[] = [];
-    let parameters = 0;
-    for (const local of locals) {
-      const [end, ...others] = this.endsOf(local);
-      if (others.length > 0) return false;
-      if (end) ends.push(end);
-      else if (local.origin !== "parameter" || ++parameters > 1) return false;
-    }
-    ends.sort((a, b) => this.flow.position(a) - this.flow.position(b));
-    let before: At | undefined;
-    return ends.every((end) => {
-      const follows = !before || this.flow.dominates(before, end);
-      before = end;
-      return follows;
-    });
   }
 
   private endsLater(at: At): boolean {
@@ -480,9 +449,10 @@ class Borrows {
     return (this.accesses.get(this.id(at)) ?? []).some((access) => this.clashes.has(access));
   }
 
-  check(found: Found): Borrowed {
+  check(found: Found, concerns: Concerns): Borrowed {
     this.gather();
-    if (this.loans.length === 0) return { errors: [], silenced: new Set() };
+    const lending = () => this.lending();
+    if (this.loans.length === 0) return { errors: [], silenced: new Set(), lending };
     this.findAccesses();
     for (const loan of this.loans) this.follow(loan);
     // The points are numbered in the order that rustc looks at them.
@@ -501,22 +471,22 @@ class Borrows {
     const about: About = {
       position: (at) => this.flow.position(at),
       laterUse: (loan, after) => this.laterUse(loan, after),
-      returnSpan: (loan) => this.returnSpan(loan),
+      returnSpan: (loan) => this.places(loan)[0] ?? loan.point.span,
       escapes: (loan) => this.region(loan.point.to, loan.point.span) === "everywhere",
       endsLater: (at) => this.endsLater(at),
-      goInTurn: (locals) => this.goInTurn(locals),
       returned: (loan) => (this.returned.has(loan) ? this.returnsAt : null),
     };
-    return borrowErrors(clashes, escaped, spoiled, about, found);
+    return { ...borrowErrors(clashes, escaped, spoiled, about, found, concerns), lending };
   }
 }
 
-// The errors, and where each & starts that rustc says nothing of.
-export type Borrowed = { errors: Diagnostic[]; silenced: Set<number> };
+// The errors, where each & starts that rustc says nothing of, and what there is to know of
+// the references that the function can give back.
+export type Borrowed = { errors: Diagnostic[]; silenced: Set<number>; lending: () => Lending };
 
 // The errors of one body, in the order that rustc finds them. lends holds where moves.ts
 // found a variable lent for changes though not made with mut.
-export function checkBorrows(flow: Flow, lends: Lends, found: Found): Borrowed {
+export function checkBorrows(flow: Flow, lends: Lends, found: Found, concerns: Concerns): Borrowed {
   const withoutMut = [...lends.values()].flat().map(({ start }) => start);
-  return new Borrows(flow, new Set(withoutMut)).check(found);
+  return new Borrows(flow, new Set(withoutMut)).check(found, concerns);
 }

@@ -2,7 +2,8 @@
 //
 //   npm run fuzz:rust -- --seed 1 --count 1000
 //
-// The same seed and count give the same programs. For each program that the interpreter
+// --features a,b uses those features of generate.mjs in place of the usual ones.
+// The same seed, count and features give the same programs. For each program that the interpreter
 // can judge, rustc must give the same errors: the same codes, lines and messages, in the
 // same order. A program that both accept is also run, and must give Ferro the same
 // commands. When a program does not agree, it is made as small as it can be while it
@@ -30,6 +31,7 @@ function options() {
     options: {
       seed: { type: "string", default: "1" },
       count: { type: "string", default: "1000" },
+      features: { type: "string", default: FEATURES.join(",") },
     },
   });
   const whole = (name) => {
@@ -37,7 +39,7 @@ function options() {
     if (Number.isSafeInteger(number) && number > 0) return number;
     throw new Error(`--${name} needs a whole number above 0, not ${values[name]}.`);
   };
-  return { seed: whole("seed"), count: whole("count") };
+  return { seed: whole("seed"), count: whole("count"), features: values.features.split(",") };
 }
 
 const show = (errors) =>
@@ -262,9 +264,9 @@ function summary(verdicts) {
 }
 
 // Returns whether every program agreed.
-async function fuzz(rustc, dir, { seed, count }) {
+async function fuzz(rustc, dir, { seed, count, features }) {
   const sources = Array.from({ length: count }, (_, index) =>
-    generate(seeded(seed, index), FEATURES),
+    generate(seeded(seed, index), features),
   );
   const verdicts = [];
   for (let start = 0; start < count; start += BATCH) {

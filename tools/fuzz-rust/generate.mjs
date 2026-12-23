@@ -11,14 +11,17 @@
 //                             twice to have it written more often.
 //   items(g)                  fn items for the top level of the program
 //   changes                   ways to break a program: (g, tokens) => new tokens, or null
+//   program(g)                a whole program of its own, which nothing then changes
 // g is the Writer. It keeps the variables in sight (declare, find, scoped), and
 // writes values, statements and blocks of every feature that was asked for. A feature
-// has to be in FEATURES for the fuzzer to use it.
+// has to be in FEATURES for the fuzzer to use it without being asked. One with a program
+// of its own stays out of it, and is used alone.
 
 import { borrows } from "./borrows.mjs";
 import { CHANGES, pairs, relaid, tokens } from "./changes.mjs";
 import { control } from "./control.mjs";
 import { functions } from "./functions.mjs";
+import { givenBack } from "./given-back.mjs";
 import { moves } from "./moves.mjs";
 import { traps } from "./traps.mjs";
 import { values } from "./values.mjs";
@@ -37,8 +40,8 @@ export function seeded(seed, index) {
   };
 }
 
-export const FEATURE_SETS = { values, control, functions, traps, moves, borrows };
-export const FEATURES = Object.keys(FEATURE_SETS);
+export const FEATURE_SETS = { values, control, functions, traps, moves, borrows, givenBack };
+export const FEATURES = Object.keys(FEATURE_SETS).filter((name) => !FEATURE_SETS[name].program);
 
 export function generate(random, features) {
   const chosen = features.map((name) => {
@@ -46,6 +49,10 @@ export function generate(random, features) {
     return FEATURE_SETS[name];
   });
   const g = new Writer(random, chosen);
+  const own = chosen.find((feature) => feature.program);
+  if (own && chosen.length > 1)
+    throw new Error("A feature with a program of its own is used alone.");
+  if (own) return own.program(g);
   g.stray = g.chance(0.1);
   // Most are broken: by one small change, by a few, or by wrong values here and there.
   const size = g.random();

@@ -606,6 +606,44 @@ describe("what M2 does not cover yet", () => {
     "fn f(p: &Crate, a: Crate, b: Crate, c: bool) -> &Crate { let r = if c { &a } else { &b };\nr }",
     // A variable lent twice in loops, where rustc may come to an end of it before either &.
     "fn f(p: &mut Crate, c: bool, d: bool, n: u32) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nif !(1 > 2) {\nfor i in 0..2 {\nlet s = &mut q;\nif c && d { return s; }\n}\n}\nloop {\nwhile c {\nr = &mut q;\n}\nif c { break; }\n}\nreturn r;\n}",
+    // Given back in two places, of which rustc blames one by the length of the ways there.
+    "fn f(p: &u32, c: bool, d: bool) -> &u32 {\nlet x = 1;\nlet r = &x;\nif d { return p; }\nlet s = r;\nif c { return s; }\nr\n}",
+    // After a return of more than a parameter, rustc may speak of more than the &.
+    "fn f(p: &u32, c: bool, d: bool) -> &u32 {\nlet b: u32 = 3;\nlet e: u32 = 7;\nlet t = &b;\nif c { return p; }\nif d { return t; }\nif c { &e } else { p }\n}",
+    "fn f(p: &u32, c: bool, d: bool) -> &u32 {\nlet x = 1;\nif c { return p; }\nif c { return view(p); }\nif d { return p; }\nif c { &x } else { p }\n}\nfn view(a: &u32) -> &u32 { a }",
+    // Several & that are given back and linked, where rustc may say E0597 or take another order.
+    "fn f(p: &Crate, c: bool, d: bool) -> &Crate {\nlet mut a = pick_up();\nlet mut e = pick_up();\nlet mut r = &e;\nlet mut s = r;\nlet mut t = &a;\nif c {\nlet mut z = pick_up();\ns = &z;\nt = if c { s } else { r };\n}\nif d { return s; }\nt = t;\nreturn r;\n}",
+    "fn f(p: &mut Crate, c: bool, d: bool) -> &mut Crate {\nlet mut a = pick_up();\nlet mut r = &mut a;\nlet mut s = &mut a;\ns = r;\nif c { return r; }\nreturn s;\n}",
+    "fn f(p: &Crate, c: bool) -> &Crate {\nlet a = pick_up();\nlet b = pick_up();\nlet r = &a;\nlet mut s = r;\ns = &b;\nif c { view(r) } else { s }\n}\nfn view(a: &Crate) -> &Crate { a }",
+    "fn f(p: &Crate, c: bool) -> &Crate {\nlet a = pick_up();\nlet b = pick_up();\nlet r = &a;\nlet mut s = r;\nloop { s = &b; break; }\nif c { view(r) } else { s }\n}\nfn view(a: &Crate) -> &Crate { a }",
+    // A reference from inner curly brackets that goes two ways, where rustc says E0597.
+    "fn f(p: &u32) -> &u32 {\nlet mut s = p;\nlet t;\n{ let z = 1; s = &z; t = s; }\nshow(t);\ns\n}\nfn show(a: &u32) {}",
+    // Another mistake with the variable that is given back.
+    "fn f(p: &mut Crate) -> &mut Crate {\nlet mut a = pick_up();\nlet r = &mut a;\nlet s = &mut a;\nrepair(s);\nreturn r;\n}",
+    // Another mistake with a variable that a reference links to what is given back.
+    "fn h(a: &Crate) -> &Crate {\n  let x = pick_up();\n  let r = &x;\n  give(x);\n  r\n}",
+    "fn h(a: &Crate, b: Crate) -> &Crate {\n  let r = &b;\n  give(b);\n  r\n}",
+    "fn h(a: &Crate) -> &Crate {\n  let mut x = pick_up();\n  let r = &x;\n  x = pick_up();\n  r\n}",
+    "fn h(a: &Crate) -> &Crate {\n  let mut x = pick_up();\n  let r = &x;\n  if true {\n    return r;\n  }\n  x = pick_up();\n  a\n}",
+    "fn h(a: &u32) -> &u32 {\n  let mut x = 1;\n  let r = &x;\n  walk(0);\n  x = 2;\n  r\n}",
+    "fn h(a: &u32) -> &u32 {\n  let mut x = 1;\n  let r = &x;\n  if true {\n    walk(0);\n  }\n  x = 2;\n  r\n}",
+    "fn h(a: &u32) -> &u32 {\n  let mut x = 1;\n  let r = &x;\n  let n = 1 + 1;\n  x = 2;\n  r\n}",
+    "fn h(a: &u32) -> &u32 {\n  let mut x = 1;\n  let r = &x;\n  loop {\n    break;\n  }\n  x = 2;\n  r\n}",
+    "fn h(a: &Crate) -> &Crate {\n  let steps;\n  &steps\n}",
+    "fn h(a: &Crate) -> &Crate {\n  let steps;\n  &mut steps\n}",
+    "fn h(p: &Crate, q: Crate) -> &Crate {\n  give(q);\n  &q\n}",
+    "fn f(p: &mut Crate) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nfor i in 0..2 {\nrepair(&mut q);\nr = &mut q;\n}\nr\n}",
+    "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet q = pick_up();\nlet mut r = p;\nfor i in 0..2 {\nr = &mut q;\n}\nif c { repair(&mut q); }\nr\n}\n",
+    "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet q = pick_up();\nlet mut r = p;\nrepair(&mut q);\nfor i in 0..2 {\nr = &mut q;\n}\nr\n}\n",
+    // One & whose reference gets into the result in two places.
+    "fn h(a: &Crate) -> &Crate {\n  let x = pick_up();\n  let r = &x;\n  let s = r;\n  if true {\n    return s;\n  }\n  r\n}",
+    "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nlet r = &x;\nif c { return r; } r\n}",
+    // Two & that are given back, where one variable may hold both.
+    "fn h(p: &Crate, q: Crate) -> &Crate {\n  let mut steps = &q;\n  {\n    let count = pick_up();\n    steps = &count;\n  }\n  steps\n}",
+    "fn f(p: &Crate, q: Crate) -> &Crate {\nlet mut x: &Crate = &mut q;\nwhile true {\nx = &q;\n}\nx\n}",
+    "fn f(p: &Crate, q: Crate) -> &Crate {\nlet x: &Crate = &mut q;\nwhile true {\nx = &q;\n}\nx\n}",
+    "fn f(p: &u32, c: bool) -> &u32 {\nlet x: u32 = 1;\nlet y: u32 = 2;\nlet r = if c { &x } else { &y };\nr\n}",
+    "fn f(p: &u32, c: bool) -> &u32 {\nif c { return p; }\nlet x: u32 = 1;\nlet y: u32 = 2;\nlet r = if c { &x } else { &y };\nr\n}",
   ])("%s", (source) => {
     const result = run(source, corpusCommands);
     expect(result.kind).toBe("unsupported");
