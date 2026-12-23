@@ -322,7 +322,9 @@ class Checker {
   }
 
   private borrow({ mutable, target }: BorrowExpr): Ty {
-    return { kind: "ref", mutable, to: this.typeOf(target, null) };
+    const to = this.typeOf(target, null);
+    // rustc says no more about a value that it could not type.
+    return resolve(to).kind === "error" ? ERROR : { kind: "ref", mutable, to };
   }
 
   private called(target: Exclude<Target, { kind: "unknown" }>, nameSpan: Span): Called {

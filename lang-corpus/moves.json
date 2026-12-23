@@ -1406,5 +1406,15 @@
         "line": 2
       }
     ]
+  },
+  {
+    "name": "nothing more is said about lending an unknown value",
+    "source": "repair(&x);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
   }
 ]

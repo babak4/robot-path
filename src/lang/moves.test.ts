@@ -213,6 +213,9 @@ describe("what is not judged yet", () => {
     [
       "let c = pick_up();\nlet x = 0;\nif x > 0 { give(c); } else { give(c); }\nif x > 0 { scan(&c); }\nscan(&c);",
     ],
+    // rustc lints this function, though another has an error, and sees that z never
+    // changes.
+    ["fn f() -> bool {}\nfn g(c: bool) { let z = 0;\nwhile c { break; z += 0 }\nwalk(z - 1); }"],
     // rustc lints after this mistake in the syntax, and sees that z never changes.
     ["let z = 0\nfor i in 0..0 { continue; z = 0 }\nwalk(z - 1);"],
   ])("%j", (source) => {

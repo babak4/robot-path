@@ -47,9 +47,9 @@ function judge(source: string, commands: CommandSignature[]): RunResult {
   const skipped = [...names.map(({ span }) => span), ...program.dropped];
   const ownership = checkOwnership(program, failed, skipped);
   let diagnostics = [...syntax, ...names, ...errors, ...ownership.errors];
-  // rustc goes on to its lints, which see only what can be reached. It can do this even
-  // after a mistake in the syntax, or one in the moves of another body.
-  if (names.length === 0 && errors.length === 0) checkReach(ownership.clean);
+  // rustc goes on to its lints, which see only what can be reached. It can do this for a
+  // body with nothing wrong even after a mistake in the syntax or in another body.
+  checkReach(ownership.clean);
   if (diagnostics.length === 0) diagnostics = tooBig;
   if (diagnostics.length > 0) return { kind: "error", diagnostics };
 
