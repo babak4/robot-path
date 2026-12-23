@@ -163,6 +163,7 @@ class Checker {
       case "binary":
         return this.binary(expr);
       case "assign": {
+        const boolean = wanted !== null && resolve(wanted.ty).kind === "bool";
         const target = this.check(expr.target, null);
         if (expr.operator !== "=") {
           this.sum(target, this.check(expr.value, null), expr.span);
@@ -174,8 +175,14 @@ class Checker {
         if (variable && this.refParameters.has(variable)) {
           throw new Unsupported(expr.span, "a new reference given to a parameter");
         }
-        const wanted = { ty: target, lead: `${expr.target.name} holds` };
-        const value = this.check(expr.value, wanted);
+        // Where only true or false will do, rustc reports the assignment and never compares
+        // the value with the variable, which so learns nothing from it.
+        if (boolean) {
+          this.check(expr.value, null);
+          return UNIT;
+        }
+        const asked = { ty: target, lead: `${expr.target.name} holds` };
+        const value = this.check(expr.value, asked);
         // rustc says no more about an assignment that it could not type, nor about a
         // variable that had no type yet.
         const open = resolve(target);

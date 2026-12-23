@@ -1870,5 +1870,39 @@
         "line": 5
       }
     ]
+  },
+  {
+    "name": "E0308: an assignment as a condition teaches a new variable nothing",
+    "source": "let n;\nif n = 0 {}\nn",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: an assignment as a condition is reported once",
+    "source": "let mut n = 1;\nif n = true {}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: an assignment as an argument is compared as well",
+    "source": "let mut n = 1;\nwalk(n = true);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
   }
 ]
