@@ -573,7 +573,14 @@ describe("what M2 does not cover yet", () => {
     // rustc reports one of these two loans, by how it shares the code that leaves.
     "fn f(p: &u32, c: bool) -> &u32 { let a: u32 = 1; let y; if c { y = p; } else { y = &a; } if c {\nreturn y; }\n&a }",
     // rustc blames one of the two returns by how it numbers its blocks.
-    "fn f(p: &u32, q: u32, c: bool) -> &u32 { let t = &q;\nif !c {\nreturn t; }\nt }",
+    "fn f(p: &u32, q: u32, c: bool) -> &u32 { let t = &q;\nif !(q > 1) {\nreturn t; }\nt }",
+    // What comes after a for may be numbered before what is inside it.
+    "fn f(p: &u32, q: u32) -> &u32 { let t = &q;\nfor i in 0..2 { if i > 0 {\nreturn t; } }\nt }",
+    "fn f(p: &u32, q: u32, c: bool) -> &u32 { let t = &q;\nfor i in 0..2 {}\nif c { walk(1);\nreturn t; }\nt }",
+    // rustc drops what two returns leave behind in one place, after both of them.
+    "fn f(p: &u32, c: bool) -> &u32 { let q = 1;\nlet mut r = p;\nloop {\nif !c { return r; }\nif !c { return r; }\nr = &q;\n}\n}",
+    // After returns of calls, rustc may speak of all the curly brackets that the body ends with.
+    "fn f(p: &u32, q: u32, c: bool) -> &u32 {\nif c { return p; }\nif c { return k(p); }\n{\n&q\n}\n}\nfn k(a: &u32) -> &u32 { a }",
   ])("%s", (source) => {
     const result = run(source, corpusCommands);
     expect(result.kind).toBe("unsupported");
@@ -718,7 +725,7 @@ describe("how long checking takes", () => {
     Array.from({ length: levels }).reduce<string>(wrap, start);
   const milliseconds = (source: string) => {
     const before = performance.now();
-    run(source, commands);
+    run(source, corpusCommands);
     return performance.now() - before;
   };
 
@@ -739,7 +746,7 @@ describe("how long checking takes", () => {
     ["loops in loops", nest(40, "", (body) => `loop { ${body} break; }`)],
     ["fors in fors", nest(40, "", (body) => `for i in 0..1 { ${body} }`)],
   ])("does not double with each level of %s", (_, source) => {
-    expect(run(source, commands).kind).toBe("trace");
+    expect(run(source, corpusCommands).kind).toBe("trace");
     expect(milliseconds(source)).toBeLessThan(500);
   });
 
@@ -799,11 +806,36 @@ describe("how long checking takes", () => {
   ])(
     "copes with many %s",
     (_, source) => {
-      expect(["trace", "error", "unsupported"]).toContain(run(source, commands).kind);
+      expect(["trace", "error", "unsupported"]).toContain(run(source, corpusCommands).kind);
       expect(milliseconds(source)).toBeLessThan(3000);
     },
     30_000,
   );
+
+  // Longer than any player writes. Refusing these would pass the tests above.
+  const block = (i: number) =>
+    `let mut c${i} = pick_up();\nlet r${i} = &c${i};\nscan(r${i});\nrepair(&mut c${i});\n` +
+    `for j in 0..2 { if j > 0 { scan(&c${i}); } else { repair(&mut c${i}); } }\ngive(c${i});`;
+  it.each([
+    ["values lent and given away", lines(150, block), "trace"],
+    ["values lent, with a mistake at the end", lines(150, block) + "\nscan(&c0);", "error"],
+    [
+      "functions that give back a reference",
+      lines(150, (i) => `fn f${i}(a: &Crate, n: u32) -> &Crate { if n > 1 { return a; } a }`) +
+        "\nlet c = pick_up();\n" +
+        lines(150, (i) => `scan(f${i}(&c, ${i}));`),
+      "trace",
+    ],
+    [
+      "references in one variable, one after another",
+      "let c = pick_up();\nlet d = pick_up();\nlet mut r = &c;\n" +
+        lines(100, () => "scan(r);\nr = &d;\nscan(r);\nr = &c;"),
+      "trace",
+    ],
+  ])("judges a long program of %s", (_, source, kind) => {
+    expect(run(source, corpusCommands).kind).toBe(kind);
+    expect(milliseconds(source)).toBeLessThan(2000);
+  });
 
   it.each([
     ["sums of one variable", "let a = 1;\n" + lines(20000, () => "let b = a + 1;")],

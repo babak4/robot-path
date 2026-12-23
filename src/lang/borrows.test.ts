@@ -167,6 +167,22 @@ describe("a reference to a value that is gone", () => {
     });
   });
 
+  it("does not ask for the number of a for to be made somewhere else", () => {
+    const [found] = diagnostics(
+      "let n = 0;",
+      "let mut reader = &n;",
+      "for turn in 0..3 {",
+      "  reader = &turn;",
+      "}",
+      "show(reader);",
+      "fn show(a: &u32) {}",
+    );
+    expect(found?.plain).toBe(
+      "turn is gone at the end of each turn of the for, but reader still borrows it. " +
+        "reader is used again on line 6. Keep the value itself, not a reference to it.",
+    );
+  });
+
   it("names the call when the reference has no name", () => {
     const [found] = diagnostics(
       "take({ let lamp = pick_up(); &lamp }, 1);",

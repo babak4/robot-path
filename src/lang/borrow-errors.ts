@@ -90,7 +90,14 @@ function clashError(clash: Clash, about: About): Diagnostic {
   if (access.kind !== "forget") {
     return { code, message, plain: words(clash, use), span, related: [lent, ...later] };
   }
-  const gone = `${name} is gone when its curly brackets end`;
+  // The variable of a for is made by the for itself, so it cannot be made anywhere else.
+  const each = local.origin === "for";
+  const gone = each
+    ? `${name} is gone at the end of each turn of the for`
+    : `${name} is gone when its curly brackets end`;
+  const advice = each
+    ? "Keep the value itself, not a reference to it."
+    : `Make ${name} outside those brackets.`;
   const holder = use?.local.name;
   let still = "but a reference to it is still in use";
   if (holder) {
@@ -102,23 +109,44 @@ function clashError(clash: Clash, about: About): Diagnostic {
   return {
     code,
     message,
-    plain: `${gone}, ${still}. Make ${name} outside those brackets.`,
+    plain: `${gone}, ${still}. ${advice}`,
     // rustc marks the & that made the loan.
     span: loan.point.span,
     related: [{ span, label: `\`${name}\` dropped here while still borrowed` }, ...later],
   };
 }
 
+// Which loans rustc comes to the end of before it comes to the & that made them. ended
+// holds, for each variable, the clashes with the end of it. rustc marks the & as dealt
+// with, so it says nothing of what is wrong there.
+function endedFirst(ended: Iterable<Clash[]>, about: About): Set<Loan> {
+  const early = new Set<Loan>();
+  for (const list of ended) {
+    const [first] = list;
+    if (!first) continue;
+    const made = about.position(first.loan.at);
+    const before = ({ at }: Clash) => about.position(at) < made;
+    if (!before(first)) continue;
+    if (!list.some((clash) => before(clash) && !about.endsLater(clash.at))) {
+      const what = "a reference that may be gone before or after rustc comes to it";
+      throw new Unsupported(first.loan.point.span, what);
+    }
+    early.add(first.loan);
+  }
+  return early;
+}
+
 // escaped holds the loans that last until the function is left, in the order they are
 // written. rustc reports each of those. Of the others it reports one at the end of each
 // variable. spoiled holds the loans that already have an error where they are made.
+// silenced gets where those loans are made that rustc says nothing of there.
 export function borrowErrors(
   clashes: Clash[],
   escaped: Loan[],
   spoiled: Loan[],
   about: About,
   found: Found,
-): Diagnostic[] {
+): { errors: Diagnostic[]; silenced: Set<number> } {
   const errors: Diagnostic[] = [];
   const add = (at: At | null, error: Diagnostic) => {
     errors.push(error);
@@ -137,17 +165,25 @@ export function borrowErrors(
   // The loans whose value has been said to be gone too soon, by where they are made.
   const gone = new Set<string>();
   const once = (loan: Loan) => `${number(loan.point.from)}:${loan.point.span.start}`;
-  for (const loan of spoiled) gone.add(once(loan));
   // What rustc could say where the curly brackets of each variable end.
   const ended = new Map<Local, Clash[]>();
   for (const clash of clashes) {
+    const { kind, local } = clash.access;
+    if (kind !== "forget") continue;
+    const list = ended.get(local);
+    if (list) list.push(clash);
+    else ended.set(local, [clash]);
+  }
+  const early = endedFirst(ended.values(), about);
+  const silenced = new Set([...early].map(({ point }) => point.span.start));
+  for (const loan of spoiled) if (!early.has(loan)) gone.add(once(loan));
+  // Where those are made, rustc looks at nothing.
+  const unsaid = new Set([...early].map(({ at }) => about.position(at)));
+  for (const clash of clashes) {
     const { kind, local, deref, span } = clash.access;
-    if (kind === "forget") {
-      const list = ended.get(local);
-      if (list) list.push(clash);
-      else ended.set(local, [clash]);
-      continue;
-    }
+    if (kind === "forget") continue;
+    const borrows = kind === "lend" || kind === "change" || kind === "reserve";
+    if (borrows && unsaid.has(about.position(clash.at))) continue;
     const where = `${number(local)}${deref ? "*" : ""}`;
     if (kind === "activate" && reserved.has(where)) continue;
     const key = `${where}:${span.start}:${span.end}`;
@@ -181,5 +217,5 @@ export function borrowErrors(
     gone.add(once(loan));
     add(null, returns(loan, about));
   }
-  return errors;
+  return { errors, silenced };
 }

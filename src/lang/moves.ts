@@ -141,8 +141,7 @@ class Ownership {
   private readonly bit = new Map<Local, bigint>();
   private readonly other: Diagnostic[] = [];
   private readonly moved: Diagnostic[] = [];
-  // rustc puts every &mut of one variable into one error.
-  private readonly lent = new Map<Local, Diagnostic>();
+  private readonly lent: Lends = new Map();
   private readonly emptyReported = new Set<Local>();
   // The sets of moves already reported, each with its error, and whether that is about
   // what the variable refers to.
@@ -157,7 +156,7 @@ class Ownership {
     flow.graph.variables.forEach((local, index) => this.bit.set(local, 1n << BigInt(index)));
   }
 
-  check(): Diagnostic[] {
+  check(): { errors: Diagnostic[]; lends: Lends } {
     const starts = states(this.flow, this.bit);
     for (const block of this.flow.blocks) {
       const state = { ...(starts[block] ?? { empty: 0n, given: 0n }) };
@@ -166,8 +165,7 @@ class Ownership {
         apply(state, point, this.bit);
       });
     }
-    const found = [...this.other, ...this.moved, ...this.lent.values()];
-    return found.sort((a, b) => a.span.start - b.span.start || a.span.end - b.span.end);
+    return { errors: [...this.other, ...this.moved], lends: this.lent };
   }
 
   private has(set: bigint, local: Local): boolean {
@@ -180,7 +178,8 @@ class Ownership {
       if (!to.mutable && this.has(state.given, to)) this.assignedTwice(to, at, span);
       return;
     }
-    if (point.kind === "storageEnd" || point.kind === "branch" || point.kind === "activate") return;
+    if (point.kind === "storageStart" || point.kind === "storageEnd") return;
+    if (point.kind === "branch" || point.kind === "activate") return;
     const { from, span } = point;
     // What a reference points to may be changed even though the reference may not.
     const lentToChange = point.kind === "borrow" && point.mutable && !point.deref;
@@ -278,31 +277,42 @@ class Ownership {
   }
 
   private lentToChange(local: Local, span: Span): void {
-    const lending = { span, label: "cannot borrow as mutable" };
-    const found = this.lent.get(local);
-    if (found) {
-      // With more than one, rustc points at where the variable is made.
-      found.span = local.span;
-      found.related.push(lending);
-      return;
-    }
+    const sites = this.lent.get(local);
+    if (sites) sites.push(span);
+    else this.lent.set(local, [span]);
+  }
+}
+
+// Each variable lent out for changes though not made with mut, and where that is done.
+export type Lends = Map<Local, Span[]>;
+
+// rustc puts every &mut of one variable into one error. It says nothing of one that starts
+// where unsaid holds.
+export function lendErrors(lends: Lends, unsaid: Set<number>): Diagnostic[] {
+  const errors: Diagnostic[] = [];
+  for (const [local, all] of lends) {
+    const sites = all.filter(({ start }) => !unsaid.has(start));
+    const [first] = sites;
+    if (!first) continue;
     const name = local.name ?? "";
     const advice =
       local.origin === "let"
         ? `Write let mut ${name} on line ${local.span.line}.`
         : `Write let mut ${name} = ${name}; before you lend it.`;
-    this.lent.set(local, {
+    errors.push({
       code: "E0596",
       message: `cannot borrow \`${name}\` as mutable, as it is not declared as mutable`,
-      plain: `${name} was made without mut, so it cannot be lent out for changes on line ${span.line}. ${advice}`,
-      span,
-      related: [lending],
+      plain: `${name} was made without mut, so it cannot be lent out for changes on line ${first.line}. ${advice}`,
+      // With more than one, rustc points at where the variable is made.
+      span: sites.length > 1 ? local.span : first,
+      related: sites.map((span) => ({ span, label: "cannot borrow as mutable" })),
     });
   }
+  return errors;
 }
 
-// The errors of one body, in the order rustc gives them.
+// The errors of one body, but for those of lending, which borrows.ts has a say in.
 // found is given where rustc comes to each.
-export function checkMoves(flow: Flow, found: Found): Diagnostic[] {
+export function checkMoves(flow: Flow, found: Found): { errors: Diagnostic[]; lends: Lends } {
   return new Ownership(flow, found).check();
 }

@@ -8,7 +8,7 @@ import { borrowErrors } from "./borrow-errors";
 import type { Local, Point } from "./cfg";
 import { writes, type At, type Flow } from "./flow";
 import { Unsupported } from "./lexer";
-import type { Found } from "./moves";
+import type { Found, Lends } from "./moves";
 import type { Diagnostic, Span } from "./types";
 
 type Borrow = Point & { kind: "borrow" };
@@ -27,6 +27,7 @@ export type Access = {
 
 // A reference passed on: what `from` holds may be held by `to` from this point.
 type Flowing = { to: Local; span: Span; length: number };
+type Step = Flowing & { block: number }; // and where it is made
 
 // Past this much work a program takes too long to check. No player writes one.
 const MOST_WORK = 20_000_000;
@@ -52,12 +53,16 @@ export type About = {
   returnSpan(loan: Loan): Span; // where rustc says it gets into the result
   escapes(loan: Loan): boolean; // the result can hold its reference
   position(at: At): number; // where rustc comes to a place
+  // Whether rustc comes to the end of a variable here later than we do. It drops all that
+  // leaves through several jumps in one place, after the last of them.
+  endsLater(at: At): boolean;
 };
 
 // What a point reads of the values that hold references.
 function used(point: Point): Local[] {
   if (point.kind === "assign") return point.from.filter(({ ref }) => ref);
-  if (point.kind === "storageEnd" || point.kind === "branch") return [];
+  if (point.kind === "storageStart" || point.kind === "storageEnd") return [];
+  if (point.kind === "branch") return [];
   return point.from.ref ? [point.from] : [];
 }
 
@@ -81,7 +86,7 @@ class Borrows {
   private readonly start: number[] = []; // the number of each block's first point
   private readonly size: number; // the number of points
   private readonly loans: Loan[] = [];
-  private readonly flows = new Map<Local, Flowing[]>();
+  private readonly flows = new Map<Local, Step[]>();
   private readonly uses = new Map<Local, At[]>();
   private readonly accesses = new Map<number, Access[]>(); // by point
   // For each access of each point, the first written of the loans that it clashes with.
@@ -92,6 +97,7 @@ class Borrows {
   private readonly escaped = new Set<Loan>();
   private readonly holderSets = new Map<Local, Set<Local>>();
   private readonly regions = new Map<Local, Region>();
+  private jumps = new Map<Local, Set<number>>(); // where each variable is jumped out of
   private readonly liveSets = new Map<Local, Uint32Array>();
   private work = 0;
 
@@ -132,7 +138,9 @@ class Borrows {
       this.flow.points(block).forEach((point, index) => {
         const at = { block, index };
         for (const local of used(point)) this.listOf(this.uses, local).push(at);
-        for (const [from, flowing] of passedOn(point)) this.listOf(this.flows, from).push(flowing);
+        for (const [from, flowing] of passedOn(point)) {
+          this.listOf(this.flows, from).push({ ...flowing, block });
+        }
       });
     }
   }
@@ -230,7 +238,8 @@ class Borrows {
 
   // Whether what the value held before this point is gone after it.
   private forgets(point: Point, local: Local): boolean {
-    return writes(point) === local || (point.kind === "storageEnd" && point.local === local);
+    if (point.kind === "storageStart" || point.kind === "storageEnd") return point.local === local;
+    return writes(point) === local;
   }
 
   // The points at which a loan that starts in this value still lasts.
@@ -278,6 +287,8 @@ class Borrows {
     const { from, to, twoPhase, span } = loan.point;
     const region = this.region(to, span);
     const passed = new Set<number>();
+    // To rustc a loan's region always holds the point where it is made.
+    const made = this.id(loan.at);
     const stack = [{ block: loan.at.block, index: loan.at.index + 1, active: !twoPhase }];
     for (let way = stack.pop(); way; way = stack.pop()) {
       const { block } = way;
@@ -286,7 +297,7 @@ class Borrows {
       let ended = false;
       for (; index <= points.length && !ended; index++) {
         const id = this.id({ block, index });
-        if (region !== "everywhere" && !has(region, id)) break;
+        if (region !== "everywhere" && id !== made && !has(region, id)) break;
         this.count(1, span);
         // What the result can hold must still be there when the function is left.
         if (region === "everywhere" && !loan.point.deref && this.exits.has(id)) {
@@ -344,13 +355,25 @@ class Borrows {
   // Where rustc says that a loan gets into the result: the last step of the shortest way
   // there.
   private returnSpan(loan: Loan): Span {
+    const span = this.lastStep(loan);
+    // After two or more returns, the last of them of a call, rustc may speak of the whole
+    // of what the body ends with.
+    const { returns, tail } = this.flow.graph;
+    const inTail = tail && tail.start < span.start && span.end <= tail.end;
+    if (inTail && returns.length > 1 && returns.at(-1)) {
+      throw new Unsupported(span, "a reference given back from inside brackets after returns");
+    }
+    return span;
+  }
+
+  private lastStep(loan: Loan): Span {
     const { result } = this.flow.graph;
     const { to, span } = loan.point;
     if (to === result) return span;
     const holders = this.holders(to, span);
     const length = new Map<Local, number>([[to, 0]]);
     let shortest = Infinity;
-    let last: Flowing[] = [];
+    let last: Step[] = [];
     const queue = [to];
     for (const local of queue) {
       const here = length.get(local) ?? 0;
@@ -370,23 +393,54 @@ class Borrows {
   }
 
   // Of ways that are as short as each other, rustc takes one by how it numbers its blocks.
-  // That is mostly the first that is written. Where it is not, we cannot tell.
-  private firstWritten(steps: Flowing[], lent: Span): Span | undefined {
-    const [first] = steps.map(({ span }) => span).sort((a, b) => a.start - b.start);
-    if (!first) return undefined;
+  // That is mostly the first that is written. Where it may not be, we cannot tell.
+  private firstWritten(steps: Step[], lent: Span): Span | undefined {
+    const [step] = [...steps].sort((a, b) => a.span.start - b.span.start);
+    if (!step) return undefined;
+    const first = step.span;
+    const others = steps.filter(({ span }) => span.start !== first.start);
+    if (others.length === 0) return first;
+
+    const { loops, denied, negated, choices } = this.flow.graph;
+    const within = (outer: Span, span: Span) => outer.start <= span.start && span.end <= outer.end;
+    const unsure = (why: string) => {
+      throw new Unsupported(first, `a reference given back in more than one place, ${why}`);
+    };
+    // rustc numbers what comes after a for before what is inside it.
+    const leftFor = loops.some(
+      ({ span, each }) =>
+        each && within(span, first) && others.some((other) => !within(span, other.span)),
+    );
+    if (leftFor) unsure("one of them inside a for");
+    // After a loop, anything in an arm that makes rustc start a block may change the order.
+    const afterLoop = loops.some(({ span }) => span.end <= first.start);
+    if (afterLoop && !this.flow.inArm(step.block)) unsure("after a loop");
+
     // What rustc says of them: the line, and whether it is the & itself.
     const said = ({ line, start }: Span) => `${line} ${start === lent.start}`;
-    if (steps.every(({ span }) => said(span) === said(first))) return first;
+    if (others.every(({ span }) => said(span) === said(first))) return first;
     // The code after an if may come before what is in its else.
-    const { negated, choices } = this.flow.graph;
-    const inElse = choices.some(
-      ({ second }) => second && second.span.start <= first.start && first.end <= second.span.end,
-    );
-    if (negated || inElse) {
-      const what = "a reference given back in more than one place, with a ! or an else before it";
-      throw new Unsupported(first, what);
-    }
+    const inElse = choices.some(({ second }) => second && within(second.span, first));
+    if (negated || (denied && afterLoop) || inElse) unsure("with a ! or an else before it");
     return first;
+  }
+
+  private endsLater(at: At): boolean {
+    const end = this.point(at);
+    if (end?.kind !== "storageEnd" || !end.jump) return false;
+    let jumps = this.jumps.get(end.local);
+    if (!jumps) {
+      this.jumps = new Map();
+      for (const block of this.flow.blocks) {
+        for (const point of this.flow.points(block)) {
+          if (point.kind !== "storageEnd" || !point.jump) continue;
+          const spans = this.jumps.get(point.local) ?? new Set();
+          this.jumps.set(point.local, spans.add(point.span.start));
+        }
+      }
+      jumps = this.jumps.get(end.local);
+    }
+    return (jumps?.size ?? 0) > 1;
   }
 
   // Whether there is an error where the loan is made. rustc then says nothing of how long
@@ -397,9 +451,9 @@ class Borrows {
     return (this.accesses.get(this.id(at)) ?? []).some((access) => this.clashes.has(access));
   }
 
-  check(found: Found): Diagnostic[] {
+  check(found: Found): Borrowed {
     this.gather();
-    if (this.loans.length === 0) return [];
+    if (this.loans.length === 0) return { errors: [], silenced: new Set() };
     this.findAccesses();
     for (const loan of this.loans) this.follow(loan);
     // The points are numbered in the order that rustc looks at them.
@@ -420,17 +474,18 @@ class Borrows {
       laterUse: (loan, after) => this.laterUse(loan, after),
       returnSpan: (loan) => this.returnSpan(loan),
       escapes: (loan) => this.region(loan.point.to, loan.point.span) === "everywhere",
+      endsLater: (at) => this.endsLater(at),
     };
     return borrowErrors(clashes, escaped, spoiled, about, found);
   }
 }
 
-// The errors of one body, in the order that rustc finds them. moves holds the errors that
-// moves.ts found in it.
-export function checkBorrows(flow: Flow, moves: Diagnostic[], found: Found): Diagnostic[] {
-  // It marks each place that lends the variable out for changes.
-  const withoutMut = moves
-    .filter(({ code }) => code === "E0596")
-    .flatMap(({ related }) => related.map(({ span }) => span.start));
+// The errors, and where each & starts that rustc says nothing of.
+export type Borrowed = { errors: Diagnostic[]; silenced: Set<number> };
+
+// The errors of one body, in the order that rustc finds them. lends holds where moves.ts
+// found a variable lent for changes though not made with mut.
+export function checkBorrows(flow: Flow, lends: Lends, found: Found): Borrowed {
+  const withoutMut = [...lends.values()].flat().map(({ start }) => start);
   return new Borrows(flow, new Set(withoutMut)).check(found);
 }

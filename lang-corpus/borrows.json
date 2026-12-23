@@ -1959,5 +1959,247 @@
         "line": 5
       }
     ]
+  },
+  {
+    "name": "E0515: a local lent in a for and given back: rustc says only that it is given back",
+    "source": "fn f(p: &mut Crate) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nfor i in 0..2 {\nr = &mut q;\n}\nr\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0515: the same in a while",
+    "source": "fn f(p: &mut Crate) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nwhile 1 > 0 {\nr = &mut q;\n}\nr\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0515: the same in a counted while",
+    "source": "fn f(p: &mut Crate) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nlet mut n = 0;\nwhile n < 2 {\nr = &mut q;\nn += 1;\n}\nr\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 9
+      }
+    ]
+  },
+  {
+    "name": "E0515: the same, given back from inside the for",
+    "source": "fn f(p: &mut Crate) -> &mut Crate {\nlet mut q = pick_up();\nfor i in 0..2 {\nlet r = &mut q;\nif i > 0 { return r; }\n}\np\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0499: lent to a command in the for, then to the reference",
+    "source": "fn f(p: &mut Crate) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nfor i in 0..2 {\nrepair(&mut q);\nr = &mut q;\n}\nr\n}",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 5
+      },
+      {
+        "code": "E0515",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0499: in a loop with a break, rustc comes to the lending first",
+    "source": "fn f(p: &mut Crate) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nloop {\nr = &mut q;\nif 1 > 0 { break; }\n}\nr\n}",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0515: not mut, lent in a for and given back",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet q = pick_up();\nlet mut r = p;\nfor i in 0..2 {\nr = &mut q;\n}\nr\n}\n",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0499: not mut, lent again after the for",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet q = pick_up();\nlet mut r = p;\nfor i in 0..2 {\nr = &mut q;\n}\nif c { repair(&mut q); }\nr\n}\n",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 7
+      },
+      {
+        "code": "E0596",
+        "line": 7
+      },
+      {
+        "code": "E0515",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0596: not mut, lent before and in the for",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet q = pick_up();\nlet mut r = p;\nrepair(&mut q);\nfor i in 0..2 {\nr = &mut q;\n}\nr\n}\n",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 4
+      },
+      {
+        "code": "E0515",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0499: not mut, lent in a loop with a break",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet q = pick_up();\nlet mut r = p;\nloop {\nr = &mut q;\nif c { break; }\n}\nr\n}\n",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 5
+      },
+      {
+        "code": "E0596",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0515: a continue on the way",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nfor i in 0..2 {\nif c { continue; }\nr = &mut q;\n}\nr\n}\n",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0499: lent in a for and in a loop with no end",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut q = pick_up();\nfor i in 0..2 {\nlet r = &mut q;\nif c { return r; }\n}\nloop {}\n}\n",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0499: a local lent and given back inside a loop",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut q = pick_up();\nloop {\nif c { return p; }\nlet r = &mut q;\nif c { return r; }\n}\n}\n",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0515: given back before it is lent again",
+    "source": "fn f(p: &mut Crate, c: bool) -> &mut Crate {\nlet mut q = pick_up();\nlet mut r = p;\nwhile c {\nif c { return r; }\nr = &mut q;\n}\nr\n}\n",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0381: a new let has nothing from the time round before",
+    "source": "let mut d = pick_up();\nwhile true {\nlet t;\nt = &d;\nlet s;\ns = {\nlet mut r;\nif !(1 > 2) { r = &mut d; }\nview(r)\n};\n}\nfn view(a: &mut Crate) -> &Crate { a }",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 9
+      }
+    ]
+  },
+  {
+    "name": "E0384: a loan from the time round before, past a value that may be unset",
+    "source": "let mut q = pick_up();\nlet u;\nu = {\nlet s;\nfor i in 0..2 {\ns = if 1 > 2 { &mut q } else { s };\n}\ns\n};",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 6
+      },
+      {
+        "code": "E0499",
+        "line": 6
+      },
+      {
+        "code": "E0381",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0384: nothing left of a variable made in a loop inside a loop",
+    "source": "while 1 > 2 {\nlet mut g = pick_up();\nlet mut t = {\nlet u;\nfor i in 0..2 {\nu = &mut g;\n}\nkeepm(u)\n};\n}\nfn keepm(a: &mut Crate) -> &mut Crate { a }",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 6
+      },
+      {
+        "code": "E0381",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0597: a reference to the number of a for, used after its turn",
+    "source": "let n = 0;\nlet mut r = &n;\nfor i in 0..3 {\nr = &i;\n}\nshow(r);\nfn show(a: &u32) {}",
+    "expect": [
+      {
+        "code": "E0597",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0515: given back after a ! of a name",
+    "source": "fn f(p: &u32, c: bool) -> &u32 {\nlet x = 1;\nlet r = &x;\nif !c {\nreturn r;\n}\nr\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0515: given back after a ! of a call",
+    "source": "fn f(p: &u32) -> &u32 {\nlet x = 1;\nlet r = &x;\nif !is_dark() {\nreturn r;\n}\nr\n}\nfn is_dark() -> bool { false }",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "accepted: a reference given back after a ! of a name",
+    "source": "fn f(a: &u32, c: bool) -> &u32 {\nlet r = a;\nif !c {\nreturn r;\n}\nr\n}\nlet n = 1;\nshow(f(&n, true));\nfn show(a: &u32) {}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a reference lent in a for, given back inside it",
+    "source": "fn f(a: &mut Crate) -> &mut Crate {\nfor i in 0..2 {\nif i > 0 { return a; }\nrepair(a);\n}\na\n}\nlet mut c = pick_up();\nrepair(f(&mut c));",
+    "expect": []
   }
 ]

@@ -6,7 +6,7 @@ import { checkConstants, checkReach } from "./constants";
 import { Flow } from "./flow";
 import { interpret } from "./interpret";
 import { checkBrackets, lex, Unsupported } from "./lexer";
-import { checkMoves } from "./moves";
+import { checkMoves, lendErrors } from "./moves";
 import { parse } from "./parser";
 import type { CommandSignature, Diagnostic, RunResult, RustType, Span } from "./types";
 import { typecheck } from "./typecheck";
@@ -42,8 +42,9 @@ function unordered(moves: Diagnostic[], borrows: Diagnostic[]): void {
 function ownershipErrors(body: BlockExpr, parameters: Variable[], result: RustType) {
   const flow = new Flow(lower(body, parameters, result));
   const found = new Map<Diagnostic, number>();
-  const moves = checkMoves(flow, found);
-  const borrows = checkBorrows(flow, moves, found);
+  const { errors: moved, lends } = checkMoves(flow, found);
+  const { errors: borrows, silenced } = checkBorrows(flow, lends, found);
+  const moves = [...moved, ...lendErrors(lends, silenced)];
   // A += reads before it writes. When the read may not happen, rustc says no more of it.
   const unread = new Set(
     borrows.filter(({ code }) => code === "E0503").map(({ span }) => `${span.start}:${span.end}`),

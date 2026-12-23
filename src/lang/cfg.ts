@@ -58,7 +58,11 @@ export type Point = { span: Span } &
     // call: the call that takes this argument. stored: this is the look that rustc takes at
     // a new variable as soon as its let has given it a value.
     | { kind: "use"; from: Local; call?: Span; stored?: true }
-    | { kind: "storageEnd"; local: Local }
+    // A let with no value: what the reference held on an earlier time round is not asked
+    // for before this.
+    | { kind: "storageStart"; local: Local }
+    // jump: it is a break, continue or return that leaves the curly brackets here.
+    | { kind: "storageEnd"; local: Local; jump?: true }
     | { kind: "branch" }
   );
 
@@ -81,7 +85,11 @@ export type Graph = {
   parameters: Local[]; // those that have a value from the start
   result: Local; // what the body gives back, which is used in the last block
   choices: Choice[];
-  negated: boolean; // a condition has a ! in it
+  denied: boolean; // a condition has a ! in it
+  negated: boolean; // and a ! of more than a name, or a call that is given no variable
+  loops: { span: Span; each: boolean }[]; // each: it is a for
+  returns: boolean[]; // for each return, whether what it gives back is a call
+  tail: Span | null; // what the body ends with, when that is more than a name or a &
 };
 
 const NOTHING: Destination = { kind: "nothing" };
@@ -91,6 +99,16 @@ const NOTHING: Destination = { kind: "nothing" };
 const MOST_FORGOTTEN = 200_000;
 
 type Loop = { head: number; exit: number; depth: number };
+
+// Whether rustc works a condition out into one value: a name, a call that is given no
+// variable, or these joined by && and ||.
+function isSimple(expr: Expr): boolean {
+  if (expr.kind === "name") return true;
+  if (expr.kind === "call") return expr.args.every((arg) => arg.kind === "number");
+  if (expr.kind === "unary") return expr.operator === "!" && isSimple(expr.operand);
+  if (expr.kind !== "binary" || (expr.operator !== "&&" && expr.operator !== "||")) return false;
+  return isSimple(expr.left) && isSimple(expr.right);
+}
 
 class Lowering {
   private readonly graph: Graph;
@@ -108,7 +126,11 @@ class Lowering {
       parameters: [],
       result: this.temporary(body.span, NOTHING, result),
       choices: [],
+      denied: false,
       negated: false,
+      loops: [],
+      returns: [],
+      tail: null,
     };
   }
 
@@ -253,6 +275,7 @@ class Lowering {
       case "if":
         return this.if(expr, to);
       case "while":
+        this.graph.loops.push({ span, each: false });
         this.loop((exit) => {
           const [then, otherwise] = this.test(expr.condition);
           this.link(otherwise, [exit]);
@@ -262,16 +285,18 @@ class Lowering {
         this.choice(expr.body, null, [expr.condition.span]);
         return this.assign(to, span);
       case "loop":
+        this.graph.loops.push({ span, each: false });
         this.loop(() => this.lower(expr.body, this.temporary(expr.body.span)));
         return this.assign(to, span);
       case "for":
+        this.graph.loops.push({ span, each: true });
         this.for(expr);
         return this.assign(to, span);
       case "break":
       case "continue": {
         const loop = this.loops.at(-1);
         if (!loop) throw new Error(`A ${expr.kind} was outside every loop.`);
-        this.forget(loop.depth, span);
+        this.forget(loop.depth, span, true);
         return this.leave(expr.kind === "break" ? loop.exit : loop.head);
       }
       case "return":
@@ -338,7 +363,8 @@ class Lowering {
   // does not. rustc takes &&, || and ! apart here, and does not work out their value.
   private test(condition: Expr): [number, number] {
     if (condition.kind === "unary" && condition.operator === "!") {
-      this.graph.negated = true;
+      this.graph.denied = true;
+      if (!isSimple(condition.operand)) this.graph.negated = true;
       const [then, otherwise] = this.test(condition.operand);
       return [otherwise, then];
     }
@@ -431,21 +457,22 @@ class Lowering {
   }
 
   private return({ value, span }: ReturnExpr): void {
+    this.graph.returns.push(value?.kind === "call");
     if (value) this.lower(value, this.graph.result);
     else this.assign(this.graph.result, span);
-    this.forget(0, span);
+    this.forget(0, span, true);
     this.leave(this.returnTo);
   }
 
   // Ends the variables of the scopes from depth inwards, as a jump out of them does.
-  private forget(depth: number, span: Span): void {
+  private forget(depth: number, span: Span, jump = false): void {
     for (let i = this.scopes.length - 1; i >= depth; i--) {
       for (const local of [...(this.scopes[i] ?? [])].reverse()) {
         if (++this.forgotten > MOST_FORGOTTEN) {
           const what = "this many variables and ways out of their curly brackets";
           throw new Unsupported(span, what);
         }
-        this.add({ kind: "storageEnd", local, span });
+        this.add({ kind: "storageEnd", local, span, ...(jump ? { jump } : {}) });
       }
     }
   }
@@ -469,7 +496,7 @@ class Lowering {
         if (statement.value) {
           this.lower(statement.value, local);
           if (local.ref) this.add({ kind: "use", from: local, stored: true, span: local.span });
-        }
+        } else if (local.ref) this.add({ kind: "storageStart", local, span: local.span });
         scope.push(local);
       }
       if (tail) this.lower(tail, to);
@@ -483,6 +510,8 @@ class Lowering {
     }
     const { result } = this.graph;
     this.returnTo = this.newBlock();
+    const { tail } = body;
+    if (tail && tail.kind !== "name" && tail.kind !== "borrow") this.graph.tail = tail.span;
     this.lower(body, result);
     this.link(this.at, [this.returnTo]);
     this.at = this.returnTo;

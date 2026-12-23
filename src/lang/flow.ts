@@ -175,6 +175,12 @@ export class Flow {
     return start;
   }
 
+  // Whether a block is one way out of a branch, with no call or jump since.
+  inArm(block: number): boolean {
+    const [from, ...others] = this.previous(this.start(block));
+    return from !== undefined && others.length === 0 && this.next(from).length === 2;
+  }
+
   // Whether some path leads from the end of one block to the start of another. onward
   // leaves out the steps back to the start of a loop.
   leads(from: number, to: number, onward = false): boolean {
