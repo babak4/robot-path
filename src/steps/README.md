@@ -1,1 +1,1 @@
-One file per step, plus story text. The first step arrives in M1.
+One file per step. `drafts.ts` holds steps that are checked but not in the game yet.

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status:** done. Merged on 22 December 2026 in pull request #4. Kept as a record.
+
 **Goal:** Step 1.1, "Walk to the first beacon", can be played from end to end in the browser.
 
 **Architecture:** `src/lang` turns source into errors or a trace of commands. `src/world` turns the trace into robot frames and judges the goal. `src/render` draws a frame as SVG, and `src/ui` holds the editor, messages and playback timer. The first three contain no timers.
@@ -79,9 +81,9 @@ export function run(source: string, commands: CommandSignature[]): RunResult;
 
 **Always `unsupported`:** everything else. In particular: keywords, any brace, macros, other argument kinds (negative, float, string, bool, nested call, hex, other suffixes), a name with no call, doc comments, non-ASCII outside comments, literals above u128, and names real Rust already has: `main`, `drop`, `size_of`, `size_of_val`, `align_of`, `align_of_val` and the primitive types. An unknown name that starts with a capital is E0425 only when it equals a command ignoring case. Otherwise it is `unsupported`. `what` is a short noun phrase such as "a negative number".
 
-- [ ] **Step 1:** Write `lang-corpus/calls.json`: an array of `{ "name": string, "source": string, "expect": { "code": string | null, "line": number }[] }` using commands `walk(tiles: u32)`, `turn_left()` and `turn_right()`. `expect` is the full ordered list of errors, empty if accepted. Include at least 10 accepted programs and at least 10 each for E0425, E0061 and missing semicolons, 3 for `overflowing_literals`, and mixed-error programs that prove the stage order. Cover comments, blank lines, two calls on one line, a trailing comma, a last call with no semicolon and an empty program.
-- [ ] **Step 2:** Extend `verify.mjs` to compile each program through `wrapForRustc` and compare the ordered list of code and line with `expect`, and also with what `run` returns. Load the TypeScript through Vite (`runnerImport`, or `ssrLoadModule`). An error whose rustc output has no span is ignored. Keep both existing self-checks. Report every disagreement with the program's name and both lists, and exit 1. End with a count of programs compared. Run it before writing the interpreter, so `expect` is settled by rustc first.
-- [ ] **Step 3:** Write `corpus.test.ts` (every program agrees with `expect`) and `run.test.ts`. Assert the exact messages and plain words above, exact spans for each error, and these:
+- [x] **Step 1:** Write `lang-corpus/calls.json`: an array of `{ "name": string, "source": string, "expect": { "code": string | null, "line": number }[] }` using commands `walk(tiles: u32)`, `turn_left()` and `turn_right()`. `expect` is the full ordered list of errors, empty if accepted. Include at least 10 accepted programs and at least 10 each for E0425, E0061 and missing semicolons, 3 for `overflowing_literals`, and mixed-error programs that prove the stage order. Cover comments, blank lines, two calls on one line, a trailing comma, a last call with no semicolon and an empty program.
+- [x] **Step 2:** Extend `verify.mjs` to compile each program through `wrapForRustc` and compare the ordered list of code and line with `expect`, and also with what `run` returns. Load the TypeScript through Vite (`runnerImport`, or `ssrLoadModule`). An error whose rustc output has no span is ignored. Keep both existing self-checks. Report every disagreement with the program's name and both lists, and exit 1. End with a count of programs compared. Run it before writing the interpreter, so `expect` is settled by rustc first.
+- [x] **Step 3:** Write `corpus.test.ts` (every program agrees with `expect`) and `run.test.ts`. Assert the exact messages and plain words above, exact spans for each error, and these:
 
 ```ts
 run("walk(2);\nturn_left();\nwalk(6)", commands); // finished; ticks 1,2,3; args [2],[],[6]; lines 1,2,3
@@ -92,8 +94,8 @@ for (const s of ["drop(3);", "main();", "walk(-1);", "walk(1.5);", 'walk("a");',
   expect(run(s, commands).kind).toBe("unsupported");
 ```
 
-- [ ] **Step 4:** See them fail, implement, then see `npm run check` and `npm run verify:rust` pass.
-- [ ] **Step 5:** Commit in small pieces.
+- [x] **Step 4:** See them fail, implement, then see `npm run check` and `npm run verify:rust` pass.
+- [x] **Step 5:** Commit in small pieces.
 
 ### Task 2: World, goal and step 1.1
 
@@ -159,10 +161,10 @@ walk(6);
 - hint: `Ferro starts facing down the path. Count the tiles to the corner and walk that far. Then turn left, because the beacon is on Ferro's left. Your first line is walk(2);`
 - mistakes: `walk(2)` with no semicolon (null, line 1); `turnleft();` (E0425, line 2); `walk();` (E0061, line 1). Each is the solution with that one change.
 
-- [ ] **Step 1:** Write failing tests: each blocker, both turns through all four facings, `walk(0)`, a blocked walk followed by a turn, `walk(4000000000)` giving fewer than 10 frames, every message above with exact text, reaching and then leaving the beacon being a miss, and `mapFromText` throwing. For every step: the solution reaches the goal, each mistake's first error has the right code and line, there are at least 3 mistakes, and `docsUrl` starts with `https://doc.rust-lang.org/`.
-- [ ] **Step 2:** Implement until they pass.
-- [ ] **Step 3:** Extend `verify.mjs`: every solution compiles with no errors or warnings, and every mistake's first error matches on code and line. Print separate counts for steps and corpus. Prove it by breaking an expected line temporarily and seeing exit 1.
-- [ ] **Step 4:** Run `npm run check` and `npm run verify:rust`. Commit.
+- [x] **Step 1:** Write failing tests: each blocker, both turns through all four facings, `walk(0)`, a blocked walk followed by a turn, `walk(4000000000)` giving fewer than 10 frames, every message above with exact text, reaching and then leaving the beacon being a miss, and `mapFromText` throwing. For every step: the solution reaches the goal, each mistake's first error has the right code and line, there are at least 3 mistakes, and `docsUrl` starts with `https://doc.rust-lang.org/`.
+- [x] **Step 2:** Implement until they pass.
+- [x] **Step 3:** Extend `verify.mjs`: every solution compiles with no errors or warnings, and every mistake's first error matches on code and line. Print separate counts for steps and corpus. Prove it by breaking an expected line temporarily and seeing exit 1.
+- [x] **Step 4:** Run `npm run check` and `npm run verify:rust`. Commit.
 
 ### Task 3: Map drawing and playback logic
 
@@ -189,9 +191,9 @@ The robot's visor is on the right-hand face for east and the left-hand face for 
 
 `lineGroups` joins neighbouring frames that share a line, so two calls on one line play together.
 
-- [ ] **Step 1:** Write failing tests: `tileTop` for (0,0) = (300,130), (7,4) = (420,350) and (1,2) = (260,190); draw order; exact `describeMap` text; group boundaries, including two calls on one line and an empty list; four facings with distinct markup; robot data attributes.
-- [ ] **Step 2:** Implement until they pass. Compare a rendered picture with `docs/design/style-c.png` by eye and say what differs.
-- [ ] **Step 3:** Run `npm run check`. Commit.
+- [x] **Step 1:** Write failing tests: `tileTop` for (0,0) = (300,130), (7,4) = (420,350) and (1,2) = (260,190); draw order; exact `describeMap` text; group boundaries, including two calls on one line and an empty list; four facings with distinct markup; robot data attributes.
+- [x] **Step 2:** Implement until they pass. Compare a rendered picture with `docs/design/style-c.png` by eye and say what differs.
+- [x] **Step 3:** Run `npm run check`. Commit.
 
 ### Task 4: Playable screen
 
@@ -217,7 +219,7 @@ The robot's visor is on the right-hand face for east and the left-hand face for 
 
 **Fonts:** `fonts.css` declares `@font-face` for the latin woff2 files of Nunito 400 and 700 and Fira Code 400 and 700 only, from the fontsource packages, so the build inlines them.
 
-- [ ] **Step 1:** Write the browser tests, against the built file: solving 1.1 with Run, then seeing the solution; each of the three mistakes showing its code, plain words and an underline on the right line; stepping through with Next line, checking `data-x`, `data-y`, `data-facing` and the highlighted line after each press; a missed goal's exact message; `let x = 1;` shown as unsupported; editing during playback resets the robot; pressing Run twice quickly still ends at the beacon; solving it by keyboard alone; both buttons and the documentation link in view at 1280 × 720 with an error and with the solution shown; `document.fonts.check` true for both fonts after load; no network requests during a whole game, not only on load.
-- [ ] **Step 2:** See them fail, implement, see them pass with `npm run test:e2e`.
-- [ ] **Step 3:** Take screenshots at 1280 × 720 of the start, an error and success, look at them beside the design, and fix what looks wrong. Save them outside the repository and give their paths in the report.
-- [ ] **Step 4:** Run `npm run check`, `npm run test:e2e` and `npm run verify:rust`. Tick the boxes and commit.
+- [x] **Step 1:** Write the browser tests, against the built file: solving 1.1 with Run, then seeing the solution; each of the three mistakes showing its code, plain words and an underline on the right line; stepping through with Next line, checking `data-x`, `data-y`, `data-facing` and the highlighted line after each press; a missed goal's exact message; `let x = 1;` shown as unsupported; editing during playback resets the robot; pressing Run twice quickly still ends at the beacon; solving it by keyboard alone; both buttons and the documentation link in view at 1280 × 720 with an error and with the solution shown; `document.fonts.check` true for both fonts after load; no network requests during a whole game, not only on load.
+- [x] **Step 2:** See them fail, implement, see them pass with `npm run test:e2e`.
+- [x] **Step 3:** Take screenshots at 1280 × 720 of the start, an error and success, look at them beside the design, and fix what looks wrong. Save them outside the repository and give their paths in the report.
+- [x] **Step 4:** Run `npm run check`, `npm run test:e2e` and `npm run verify:rust`. Tick the boxes and commit.

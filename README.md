@@ -4,7 +4,7 @@ A browser game that teaches Rust to Python programmers. You write Rust to guide 
 
 ![A robot and a drone on angled tiles, with Rust code and an error message beside them](docs/design/style-c.png)
 
-**Status:** milestones M0 (project setup) and M1 (one playable step) are built. Step 1.1 can be played from start to finish. M2 (the ownership checker) is built: step 4.3 follows 1.1 in the game, and a test version of 5.4 is checked in `src/steps/drafts.ts`. M3 (scoring, hints and saving) is under way.
+**Status:** the project setup, the Rust checker, scoring, paid hints and saving are built (milestones M0 to M3). Two of the 41 steps can be played, 1.1 and 4.3. The other steps, blocks, gap filling and the practice terminal are still to come (M4 to M8).
 
 ## Commands
 
@@ -18,17 +18,44 @@ A browser game that teaches Rust to Python programmers. You write Rust to guide 
 `npm run build` writes one file, `dist/index.html`, which opens straight from disk.
 
 - [Product requirements](docs/PRD.md)
-- [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+- [Implementation plan](docs/IMPLEMENTATION_PLAN.md), with what is done and what is left
+- [Plan for M4 to M8](docs/superpowers/plans/2026-12-24-m4-to-m8.md)
+- [Decisions made along the way](docs/decisions/README.md)
 
-## Start building with Claude Code
+## Hand the rest to an agent
 
-Open this folder in a terminal, run `claude`, and paste:
+The agent needs this repository with permission to push branches and open pull requests, plus Node.js 24, npm and rustup. Give it this prompt:
 
 ```text
-Read CLAUDE.md, docs/PRD.md and docs/IMPLEMENTATION_PLAN.md.
-Tell me about anything unclear or contradictory before you write code.
-Then build the next unfinished milestone in the plan, and only that one,
-on its own branch, and stop so I can review it.
-```
+Build the rest of the Robot Path game, milestones M4 to M8, in this repository.
 
-You will need Node.js, npm and Rust installed.
+Read these first, in full: CLAUDE.md, docs/PRD.md, docs/IMPLEMENTATION_PLAN.md,
+docs/superpowers/plans/2026-12-24-m4-to-m8.md, the step sheets beside it, and
+docs/decisions/README.md. The M4 to M8 plan is your task list. Follow it in order.
+
+You are working unattended. Nobody will answer questions, so never ask one, never wait
+for approval or a review, and never end your turn while a milestone is unfinished. When
+you are in doubt, decide for yourself, write the choice down, and carry on. The plan's
+section "The unattended run" says how to decide and what to do when something fails.
+
+How to deliver it:
+- One branch, build-m4-m8, and one pull request to main. Do not merge it.
+- Exactly one commit for each milestone: M4, M5, M6, M7, M8. Keep unfinished work on
+  build-m4-m8-wip and squash it, as the plan shows.
+- Each milestone's commit also contains docs/decisions/M<number>.md, with the questions
+  that came up in it and what you decided.
+- Open the pull request as a draft after M4, update its description after each
+  milestone, and mark it ready after M8.
+
+Before each milestone's commit, run every check in the plan's "Closing a milestone" and
+fix what fails. Report results as they are. If a check could not run, say so in the
+decision record.
+
+If you use subagents, use the Sonnet model for all of them. Never use the Fable model.
+
+If you are restarted, read the plan's ticked boxes, docs/decisions and git log on both
+branches, then carry on from the first unticked box.
+
+Start now with Task 4.1. You are finished when M8 is pushed, GitHub Actions passes and
+the pull request is marked ready for review.
+```
