@@ -51,6 +51,7 @@ import {
 } from "./infer";
 import { Unsupported } from "./lexer";
 import { numbersTooBig, type Literal } from "./literals";
+import { typeMatch } from "./match";
 import type { CommandSignature, Diagnostic, RustType, Span } from "./types";
 
 // What a place wants. lead starts a sentence that the type ends.
@@ -245,12 +246,26 @@ class Checker {
       }
       case "for":
         return this.for(expr);
+      case "match":
+        return typeMatch(this.matchChecker(), expr, wanted);
       case "break":
       case "continue":
         return this.jump(expr);
       case "return":
         return this.return(expr);
     }
+  }
+
+  private matchChecker() {
+    return {
+      typeOf: (expr: Expr, wanted: Wanted) => this.typeOf(expr, wanted),
+      report: (code: string, message: string, plain: string, span: Span) =>
+        this.report(code, message, plain, span),
+      mismatch: (span: Span, wanted: NonNullable<Wanted>, actual: Ty) =>
+        this.mismatch(span, wanted, actual),
+      bind: (variable: Variable, ty: Ty) => void this.variables.set(variable, ty),
+      diverges: { get: () => this.diverges, set: (value: boolean) => (this.diverges = value) },
+    };
   }
 
   private number(expr: NumberExpr): Ty {
