@@ -21,14 +21,15 @@ type Props = {
   summary: string | null; // the level's result, once it is settled
   remix: boolean; // playing the changed puzzle, to win a cell back
   onRemix: (() => void) | null; // offered while that would win a cell back
+  onSeeLevel?: (() => void) | null; // after the level's last step, once it is settled
 };
 
 // Give this a key of the step's id, so that a new step starts fresh.
 export function StepScreen(props: Props) {
   const { step, next, onNext, status, hintBought, hintOffered, onHint, onSolved, summary } = props;
-  const { remix, onRemix } = props;
+  const { remix, onRemix, onSeeLevel } = props;
   const puzzle = (remix && step.remix) || step.puzzle;
-  const { showing, attempt, sliding, run, nextLine, reset } = usePlayback(puzzle);
+  const { showing, attempt, sliding, run, nextLine, reset } = usePlayback(puzzle, step.needs);
   const source = useRef(puzzle.starter);
   // A gap or slot left empty stops Run and Next line, and the focus goes to it.
   const [empty, setEmpty] = useState<string | null>(null);
@@ -85,6 +86,11 @@ export function StepScreen(props: Props) {
             )}
             {step.goalText}
           </p>
+          {showing.said && (
+            <p class="said" data-testid="said">
+              {showing.said}
+            </p>
+          )}
         </section>
         <section class="code" aria-label="Code">
           <div class="code-content">
@@ -98,7 +104,7 @@ export function StepScreen(props: Props) {
               <div class="card hint" role="note" aria-label="Changed puzzle">
                 <p>
                   <strong>A changed puzzle.</strong> Solve it with no hint to win back the cell this
-                  step lost.
+                  step lost.{puzzle.note && ` ${puzzle.note}`}
                 </p>
               </div>
             )}
@@ -136,6 +142,9 @@ export function StepScreen(props: Props) {
               success={step.successText}
               summary={summary}
               onRemix={onRemix}
+              seeLevel={
+                onSeeLevel ? { level: Number(step.id.split(".")[0]), open: onSeeLevel } : null
+              }
               next={next}
               onNext={onNext}
             />

@@ -55,6 +55,7 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
   const program = useRef<HTMLOListElement>(null);
   const palette = useRef<HTMLDivElement>(null);
   const drag = useRef<{ what: Drag; x: number; y: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
 
   const find = (id: string) => templates.find((t) => t.id === id);
   const order = flatten(nodes);
@@ -81,8 +82,8 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
     setFocusKey(null);
   }, [focusKey]);
 
-  const addBlock = (template: BlockTemplate, after: number | null) => {
-    const made = add(nodes, template, after);
+  const addBlock = (template: BlockTemplate, after: number | null, before = false) => {
+    const made = add(nodes, template, after, before);
     setNodes(made.nodes);
     setChosen(made.key);
     const number = flatten(made.nodes).findIndex((node) => node.key === made.key) + 1;
@@ -114,6 +115,18 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
     announce(`${node?.template ?? "Block"} moved to block ${number}.`);
   };
 
+  // A click anywhere on a block chooses it: the innermost block, not the ones around it.
+  // A slot or toggle still does its own job, and the focus moves to the handle only when
+  // the click was not on something that takes the focus itself.
+  const chooseByClick = (event: MouseEvent, key: number) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || target.closest("[data-key]") !== event.currentTarget) return;
+    if (dragged.current) return;
+    if (target.closest(".block-buttons")) return; // they choose for themselves
+    setChosen(key);
+    if (!target.closest("input, button, [data-handle]")) setFocusKey(key);
+  };
+
   const onBlockKey = (event: KeyboardEvent, key: number) => {
     if (event.target !== event.currentTarget) return; // typing in a slot
     const index = order.findIndex((node) => node.key === key);
@@ -132,6 +145,21 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
     }
   };
 
+  // Where a drop goes. On the top half of a block's first line, in front of that block;
+  // anywhere else on it, after it. Above the first block, first; below the last, last.
+  const dropSpot = (under: Element, y: number): { beside: number | null; before: boolean } => {
+    const target = under.closest<HTMLElement>("[data-key]");
+    if (target) {
+      const row = target.querySelector(".block-row")?.getBoundingClientRect();
+      const before = row !== undefined && y < row.top + row.height / 2;
+      return { beside: Number(target.dataset["key"]), before };
+    }
+    const first = nodes[0];
+    const top = program.current?.querySelector(".block")?.getBoundingClientRect();
+    if (first && top && y < top.top) return { beside: first.key, before: true };
+    return { beside: flatten(nodes).at(-1)?.key ?? null, before: false };
+  };
+
   // Dragging uses pointer events, so it works the same with a mouse, a pen or a finger.
   const startDrag = (event: PointerEvent, what: Drag) => {
     drag.current = { what, x: event.clientX, y: event.clientY, moved: false };
@@ -141,22 +169,26 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
       const now = drag.current;
       if (now && Math.hypot(event.clientX - now.x, event.clientY - now.y) > 6) now.moved = true;
     };
+    // The browser's own drag of selected text would swallow the pointer's release.
+    const onCancel = () => (drag.current = null);
     const onUp = (event: PointerEvent) => {
       const now = drag.current;
       drag.current = null;
       if (!now?.moved) return;
+      // The click that follows the end of a drag is not a choice of the block under it.
+      dragged.current = true;
+      setTimeout(() => (dragged.current = false), 0);
       const under = document.elementFromPoint(event.clientX, event.clientY);
       if (!under || !program.current?.contains(under)) return;
-      const target = under.closest<HTMLElement>("[data-key]");
-      const after = target ? Number(target.dataset["key"]) : (flatten(nodes).at(-1)?.key ?? null);
+      const { beside, before } = dropSpot(under, event.clientY);
       if (now.what.kind === "new") {
         const template = find(now.what.template);
-        if (template) addBlock(template, after);
-      } else if (after !== now.what.key) {
+        if (template) addBlock(template, beside, before);
+      } else if (beside !== now.what.key) {
         const key = now.what.key;
         const moving = order.find((node) => node.key === key);
         if (!moving) return;
-        const moved = moveAfter(nodes, key, after);
+        const moved = moveAfter(nodes, key, beside, before);
         setNodes(moved);
         setChosen(key);
         const number = flatten(moved).findIndex((node) => node.key === key) + 1;
@@ -165,7 +197,9 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
     return () => {
+      window.removeEventListener("pointercancel", onCancel);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
@@ -252,6 +286,7 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
           class={classes.filter(Boolean).join(" ")}
           data-key={node.key}
           data-block-number={number}
+          onClick={(event) => chooseByClick(event, node.key)}
         >
           {rows.map((row, r) => (
             <div key={r}>
@@ -265,7 +300,6 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
                     aria-label={`Block ${number}: ${words(template, node)}${error ? ", has an error" : ""}${unknown ? ", Ferro does not know this yet" : ""}`}
                     title="Drag to move. Up and Down choose, Alt with them moves."
                     onFocus={() => setChosen(node.key)}
-                    onClick={() => setChosen(node.key)}
                     onKeyDown={(event) => onBlockKey(event, node.key)}
                     onPointerDown={(event) => startDrag(event, { kind: "move", key: node.key })}
                   >
@@ -316,7 +350,7 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
     });
 
   return (
-    <div class="card blocks">
+    <div class="card blocks" onDragStart={(event) => event.preventDefault()}>
       <div class="palette" ref={palette} role="group" aria-label="Blocks to add">
         {templates.map((template) => (
           <button

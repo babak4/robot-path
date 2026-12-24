@@ -13,6 +13,15 @@ import {
   type Progress,
 } from "../progress";
 import { nextStep, steps } from "../steps";
+import {
+  endsLevel,
+  levelPlace,
+  nextLevelStart,
+  placeLevel,
+  whereToStart,
+  winBackSteps,
+} from "./levelEnd";
+import { LevelScreen } from "./LevelScreen";
 import { levelSummary } from "./levelSummary";
 import { SaveCode } from "./SaveCode";
 import { StepScreen } from "./StepScreen";
@@ -21,44 +30,49 @@ import { useProgress } from "./useProgress";
 
 const ids = steps.map((step) => step.id);
 
-// The first open step not yet solved, so a reload carries on where the player was.
-function whereToStart(progress: Progress): string | undefined {
-  return ids.find((id) => isOpen(progress, id, ids) && !recordOf(progress, id).solved) ?? ids[0];
+// The open steps, each settled level's screen just after its last open step.
+function places(progress: Progress): { value: string; label: string }[] {
+  const open = ids.filter((id) => isOpen(progress, id, ids));
+  return open.flatMap((id, index) => {
+    const step = { value: id, label: `Step ${id}${recordOf(progress, id).solved ? ", done" : ""}` };
+    const level = levelOf(id);
+    const last = levelOf(open[index + 1] ?? "") !== level;
+    if (!last || !progress.levels[level]) return [step];
+    return [step, { value: levelPlace(level), label: `How level ${level} went` }];
+  });
 }
 
 export function App() {
   const { progress, setProgress, kept } = useProgress();
-  const [stepId, setStepId] = useState(() => whereToStart(progress));
+  // A step id, or a level screen such as "level-1".
+  const [place, setPlace] = useState(() => whereToStart(progress, ids) ?? "");
   // The step whose changed puzzle is being played, to win a cell back.
   const [remixOf, setRemixOf] = useState<string | null>(null);
-  const goTo = (id: string | undefined) => {
-    setRemixOf(null);
-    setStepId(id);
+  const goTo = (id: string | undefined, { remix = false } = {}) => {
+    setRemixOf(remix && id ? id : null);
+    setPlace(id ?? "");
   };
-  const step = steps.find((candidate) => candidate.id === stepId);
-  if (!step) return null;
-  const level = levelOf(step.id);
-  const record = recordOf(progress, step.id);
-  const settled = progress.levels[level];
-  const open = ids.filter((id) => isOpen(progress, id, ids));
-  const remix = remixOf === step.id;
-  const canWinBack = step.remix !== null && replayWinsCell(record, isBlocked(progress, level));
+
+  const shownLevel = placeLevel(place);
+  const settledShown = shownLevel === null ? undefined : progress.levels[shownLevel];
+  const step = steps.find((candidate) => candidate.id === place);
+  const level = shownLevel ?? levelOf(step?.id ?? "");
 
   const status = (
     <>
-      <span>{stepLabel(step.id)}</span>
+      <span>{step ? stepLabel(step.id) : `Level ${level}`}</span>
       {isScored(level) && (
         <span class="cells" data-testid="cells">
-          {levelCells(progress, ids, level)} of 12 cells
+          {settledShown?.earned ?? levelCells(progress, ids, level)} of 12 cells
           {progress.bonus > 0 && `, ${progress.bonus} bonus`}
         </span>
       )}
       <label class="goto">
         <span class="visually-hidden">Go to step</span>
-        <select value={step.id} onChange={(event) => setStepId(event.currentTarget.value)}>
-          {open.map((id) => (
-            <option key={id} value={id}>
-              {`Step ${id}${recordOf(progress, id).solved ? ", done" : ""}`}
+        <select value={place} onChange={(event) => goTo(event.currentTarget.value)}>
+          {places(progress).map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
             </option>
           ))}
         </select>
@@ -68,11 +82,33 @@ export function App() {
         kept={kept}
         onRestore={(restored) => {
           setProgress(restored);
-          goTo(whereToStart(restored));
+          goTo(whereToStart(restored, ids));
         }}
       />
     </>
   );
+
+  if (settledShown) {
+    return (
+      <LevelScreen
+        key={place}
+        level={level}
+        settled={settledShown}
+        status={status}
+        nextStart={nextLevelStart(level, ids)}
+        winBack={winBackSteps(progress, steps, level)}
+        onStart={(id) => goTo(id)}
+        onReplay={(id) => goTo(id, { remix: true })}
+      />
+    );
+  }
+  if (!step) return null;
+  const record = recordOf(progress, step.id);
+  const settled = progress.levels[level];
+  const remix = remixOf === step.id;
+  const canWinBack = step.remix !== null && replayWinsCell(record, isBlocked(progress, level));
+  // The level screen follows the level's last step, and a replay that won a cell back.
+  const seeLevel = settled && (remix || endsLevel(step.id, ids));
 
   return (
     <StepScreen
@@ -88,6 +124,7 @@ export function App() {
       summary={settled ? levelSummary(level, settled) : null}
       remix={remix}
       onRemix={canWinBack && !remix ? () => setRemixOf(step.id) : null}
+      onSeeLevel={seeLevel ? () => goTo(levelPlace(level)) : null}
     />
   );
 }

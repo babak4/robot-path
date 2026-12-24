@@ -27,6 +27,19 @@ type Node = {
 // token is the span of the word itself. span also takes in any brackets around it.
 export type NumberExpr = Node & { kind: "number"; text: string; token: Span }; // such as 1_000u32
 export type BoolExpr = Node & { kind: "bool"; value: boolean };
+export type StringExpr = Node & { kind: "string"; value: string }; // "text", a &str
+// String::from(...) or String::new().
+export type PathExpr = Node & { kind: "path"; name: "from" | "new"; args: Expr[] };
+// receiver.name(args), one of the methods in methods.ts.
+export type MethodExpr = Node & {
+  kind: "method";
+  receiver: Expr;
+  name: string;
+  nameSpan: Span;
+  turbofish: TypeNode | null; // the u32 of parse::<u32>()
+  args: Expr[];
+  parsed?: RustType; // what parse gives, set by typecheck.ts
+};
 export type UnitExpr = Node & { kind: "unit" };
 export type NameExpr = Node & {
   kind: "name";
@@ -45,9 +58,20 @@ export type CallExpr = Node & {
   target: Target | null; // null until check.ts
 };
 export type UnaryExpr = Node & { kind: "unary"; operator: "-" | "!"; operand: Expr };
+// (a, b) or (a, b, c), [a, b, c], [value; count], value.0 and value[index].
+export type TupleExpr = Node & { kind: "tuple"; items: Expr[] };
+export type ArrayExpr = Node & { kind: "array"; items: Expr[] };
+export type RepeatExpr = Node & { kind: "repeat"; value: Expr; count: NumberExpr };
+export type FieldExpr = Node & { kind: "field"; value: Expr; index: number; token: Span };
+export type IndexExpr = Node & { kind: "index"; value: NameExpr; index: Expr };
+// target[index] = value
+export type SetIndexExpr = Node & { kind: "setIndex"; target: IndexExpr; value: Expr };
+// value as u8. to is a number type.
+export type CastExpr = Node & { kind: "cast"; value: Expr; to: TypeNode };
 export type BinaryExpr = Node & {
   kind: "binary";
   operator: BinaryOperator;
+  sign: Span; // the operator itself
   left: Expr;
   right: Expr;
 };
@@ -85,16 +109,37 @@ export type ForExpr = Node & {
   inclusive: boolean;
   body: BlockExpr;
 };
+// A pattern in a match. See match.ts.
+export type NumberPattern = { kind: "number"; text: string; negative: boolean; span: Span };
+export type Pattern =
+  | NumberPattern
+  | { kind: "bool"; value: boolean; span: Span }
+  | { kind: "range"; start: NumberPattern; end: NumberPattern; span: Span } // a..=b
+  | { kind: "wild"; span: Span }
+  | { kind: "bind"; variable: Variable; span: Span };
+// patterns holds the choices written with |.
+export type MatchArm = { patterns: Pattern[]; body: Expr; span: Span };
+export type MatchExpr = Node & { kind: "match"; scrutinee: Expr; arms: MatchArm[] };
 export type JumpExpr = Node & { kind: "break" | "continue" };
 export type ReturnExpr = Node & { kind: "return"; value: Expr | null };
 
 export type Expr =
   | NumberExpr
   | BoolExpr
+  | StringExpr
+  | PathExpr
+  | MethodExpr
   | UnitExpr
   | NameExpr
   | CallExpr
   | UnaryExpr
+  | TupleExpr
+  | ArrayExpr
+  | RepeatExpr
+  | FieldExpr
+  | IndexExpr
+  | SetIndexExpr
+  | CastExpr
   | BinaryExpr
   | AssignExpr
   | BorrowExpr
@@ -103,12 +148,15 @@ export type Expr =
   | WhileExpr
   | LoopExpr
   | ForExpr
+  | MatchExpr
   | JumpExpr
   | ReturnExpr;
 
 export type LetStatement = {
   kind: "let";
+  // For let (x, y) = ..., variable holds the whole tuple, and pattern the names.
   variable: Variable;
+  pattern?: { variables: Variable[]; span: Span };
   annotation: TypeNode | null;
   value: Expr | null;
   span: Span; // up to the value, without the ";"
@@ -144,18 +192,37 @@ export type Program = {
   dropped: Span[];
 };
 
-// if, the loops and blocks need no ";" and are not ticks of their own.
+// if, match, the loops and blocks need no ";" and are not ticks of their own.
 export function isBlockLike(expr: Expr): boolean {
   const { kind } = expr;
-  return kind === "block" || kind === "if" || kind === "while" || kind === "loop" || kind === "for";
+  return ["block", "if", "match", "while", "loop", "for"].includes(kind);
 }
 
 export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
   switch (expr.kind) {
     case "call":
+    case "path":
+      return expr.args.forEach(visit);
+    case "method":
+      visit(expr.receiver);
       return expr.args.forEach(visit);
     case "unary":
       return visit(expr.operand);
+    case "cast":
+    case "field":
+      return visit(expr.value);
+    case "tuple":
+    case "array":
+      return expr.items.forEach(visit);
+    case "repeat":
+      visit(expr.value);
+      return visit(expr.count);
+    case "index":
+      visit(expr.value);
+      return visit(expr.index);
+    case "setIndex":
+      visit(expr.target);
+      return visit(expr.value);
     case "binary":
       visit(expr.left);
       return visit(expr.right);
@@ -185,6 +252,9 @@ export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
       visit(expr.start);
       if (expr.end) visit(expr.end);
       return visit(expr.body);
+    case "match":
+      visit(expr.scrutinee);
+      return expr.arms.forEach((arm) => visit(arm.body));
     case "return":
       if (expr.value) visit(expr.value);
       return;

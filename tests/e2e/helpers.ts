@@ -1,20 +1,41 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { emptyProgress, solve } from "../../src/progress";
+import { steps } from "../../src/steps";
 
 export const game = pathToFileURL(resolve("dist/index.html")).href;
 
-// Opens the game with these steps solved, as a save from src/progress would hold them,
-// so that a test does not have to play its way there.
+// Opens the game with these steps solved, with no hints, as src/progress would save them,
+// so that a test does not have to play its way there. A level whose steps are all in the
+// game and all solved is passed, as it would be in play.
 export async function startWith(page: Page, solved: string[]) {
   await page.goto(game);
-  const steps = Object.fromEntries(
-    solved.map((id) => [id, { solved: true, hintUsed: false, wonBack: false }]),
-  );
-  const save = JSON.stringify({ version: 1, steps, levels: {}, bonus: 0 });
+  const allIds = steps.map((step) => step.id);
+  const progress = solved.reduce((saved, id) => solve(saved, id, allIds), emptyProgress());
+  const save = JSON.stringify(progress);
   await page.evaluate((text) => localStorage.setItem("robot-path-progress", text), save);
   await page.reload();
 }
+
+// Every step of level 1, for startWith.
+export const LEVEL_1 = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"];
+
+// Every step in the game before this one, for startWith. It follows `steps`, so it holds
+// while the steps of other levels are added.
+export const before = (stepId: string) =>
+  steps
+    .slice(
+      0,
+      steps.findIndex((step) => step.id === stepId),
+    )
+    .map((step) => step.id);
+
+// The step after this one in the game, if any.
+export const stepAfter = (stepId: string) => steps[steps.findIndex((s) => s.id === stepId) + 1];
+
+// The gaps of step 2.6, filled in.
+export const GAPS_2_6 = ["dial * 3", "mut total", "1..=3", "open_cache(total)"];
 
 // Enters a program of the three moves with the blocks, by mouse, one line at a time.
 export async function enterBlocks(page: Page, source: string) {

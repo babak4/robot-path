@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fromSource, toSource, valuesFrom } from "../blocks";
-import { run } from "../lang";
-import { judge, simulate } from "../world";
+import { ideasIn, run } from "../lang";
+import { judge, startWorld } from "../world";
 import { drafts, nextStep, steps } from "./index";
 
 // npm run verify:rust checks the same samples against the real rustc.
@@ -18,6 +18,17 @@ describe.each([...steps, ...drafts])("step $id", (step) => {
 });
 
 describe.each([...steps, ...drafts])("step $id", (step) => {
+  it("has a briefing of at most 80 words", () => {
+    expect(step.briefing.split(/\s+/).length).toBeLessThanOrEqual(80);
+  });
+
+  it("uses its own ideas in its solution and remix", () => {
+    for (const puzzle of [step.puzzle, step.remix ?? step.puzzle]) {
+      const used = ideasIn(puzzle.solution);
+      for (const idea of step.needs ?? []) expect(used.has(idea), idea).toBe(true);
+    }
+  });
+
   it("has the data its editor needs, on the puzzle and the remix", () => {
     for (const puzzle of [step.puzzle, step.remix ?? step.puzzle]) {
       expect(puzzle.blocks !== undefined).toBe(step.mode === "blocks");
@@ -28,10 +39,13 @@ describe.each([...steps, ...drafts])("step $id", (step) => {
 
 describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
   it("is solved by its solution", () => {
-    const result = run(puzzle.solution, puzzle.commands);
+    // A live world, as in the game, so that sensors and inputs answer.
+    const world = startWorld(puzzle.map);
+    const result = run(puzzle.solution, puzzle.commands, { host: world.host });
     if (result.kind !== "trace") throw new Error(`The solution gave: ${result.kind}`);
-    const frames = simulate(puzzle.map, result.events);
-    expect(judge(puzzle.map, puzzle.goal, frames, result.stopped)).toEqual({ reached: true });
+    expect(judge(puzzle.map, puzzle.goal, world.frames, result.stopped)).toEqual({
+      reached: true,
+    });
   });
 
   it("can be entered with its own editor, solution and mistakes alike", () => {
@@ -61,8 +75,28 @@ describe("steps", () => {
     expect(steps[0]?.id).toBe("1.1");
   });
 
-  it("has 2.1 and 4.3 after 1.1, and keeps drafts out of the game", () => {
-    expect(steps.map((step) => step.id)).toEqual(["1.1", "2.1", "4.3"]);
+  it("has the steps in order, and keeps drafts out of the game", () => {
+    expect(steps.map((step) => step.id)).toEqual([
+      "1.1",
+      "1.2",
+      "1.3",
+      "1.4",
+      "1.5",
+      "1.6",
+      "2.1",
+      "2.2",
+      "2.3",
+      "2.4",
+      "2.5",
+      "2.6",
+      "3.1",
+      "3.2",
+      "3.3",
+      "3.4",
+      "3.5",
+      "3.6",
+      "4.3",
+    ]);
     for (const draft of drafts) expect(steps).not.toContain(draft);
   });
 

@@ -44,6 +44,7 @@ export function describe(token: Token): string {
   if (isKeyword(token.text)) return `the keyword ${token.text}`;
   if (token.kind === "word") return `the name ${token.text}`;
   if (token.kind === "number") return "a number on its own";
+  if (token.kind === "string") return "text in quotes";
   if (token.text === "{" || token.text === "}") return "curly brackets";
   return `the ${token.text} sign`;
 }
@@ -89,7 +90,7 @@ function stops({ next, sameLine, isLet }: Unfinished): boolean {
 function checkJudged(unfinished: Unfinished): void {
   const { previous, next, sameLine } = unfinished;
   for (const token of [previous, next]) {
-    if (token && RUSTC_HAS_OTHER_WORDS.has(token.text)) {
+    if (token && (RUSTC_HAS_OTHER_WORDS.has(token.text) || token.kind === "string")) {
       throw new Unsupported(token.span, describe(token));
     }
   }

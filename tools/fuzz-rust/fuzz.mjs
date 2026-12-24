@@ -49,7 +49,11 @@ const show = (errors) =>
 const printed = (events) =>
   events
     .filter(({ command }) => command !== null)
-    .map(({ command, args }) => [command, ...args.filter((arg) => typeof arg !== "object")])
+    // Text and lists are not printed, so that each command stays on one line.
+    .map(({ command, args }) => [
+      command,
+      ...args.filter((arg) => typeof arg === "number" || typeof arg === "boolean"),
+    ])
     .map((words) => words.join(" "));
 
 const HANGS = "the interpreter does not return";
@@ -88,7 +92,7 @@ function printing(source) {
   let { program } = lang.wrapForRustc(source, commands);
   for (const command of commands) {
     const given = command.params
-      .filter(({ type }) => ["u32", "i32", "bool"].includes(type.kind))
+      .filter(({ type }) => ["u8", "u32", "usize", "i32", "bool"].includes(type.kind))
       .map(({ name }) => `{${name}}`);
     const print = `println!("${[command.name, ...given].join(" ")}");`;
     program = program.replace(`${lang.rustSignature(command)} {`, (start) => `${start} ${print}`);

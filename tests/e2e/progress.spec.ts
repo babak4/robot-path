@@ -51,7 +51,7 @@ test("keeps a bought hint, and progress, across a reload", async ({ page }) => {
   await solve11(page);
   await page.reload();
   // It carries on at the first step not yet solved.
-  await expect(heading(page)).toHaveText("for loops and ranges");
+  await expect(heading(page)).toHaveText("Variables with let");
   await goTo(page).selectOption("1.1");
   await expect(heading(page)).toHaveText("Calling functions");
   await expect(cells(page)).toHaveText("1 of 12 cells");
@@ -74,9 +74,9 @@ test("never loses a save it cannot read", async ({ page }) => {
 test("lists only open steps, and replays a finished one for practice", async ({ page }) => {
   await expect(goTo(page).locator("option")).toHaveText(["Step 1.1"]);
   await solve11(page);
-  await expect(goTo(page).locator("option")).toHaveText(["Step 1.1, done", "Step 2.1"]);
-  await goTo(page).selectOption("2.1");
-  await expect(heading(page)).toHaveText("for loops and ranges");
+  await expect(goTo(page).locator("option")).toHaveText(["Step 1.1, done", "Step 1.2"]);
+  await goTo(page).selectOption("1.2");
+  await expect(heading(page)).toHaveText("Variables with let");
   await goTo(page).selectOption("1.1");
   await solve11(page);
   await expect(cells(page)).toHaveText("2 of 12 cells");
@@ -94,7 +94,7 @@ test("copies a save code that restores progress in a fresh browser", async ({ pa
   await fresh.getByRole("button", { name: "Save code" }).click();
   await fresh.getByRole("textbox", { name: "Paste a save code" }).fill(code);
   await fresh.getByRole("button", { name: "Restore" }).click();
-  await expect(heading(fresh)).toHaveText("for loops and ranges");
+  await expect(heading(fresh)).toHaveText("Variables with let");
   await fresh.close();
 });
 
@@ -135,4 +135,20 @@ test("buys the hint with the keyboard alone", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Use the hint" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("note", { name: "Hint" })).toBeVisible();
+});
+
+// Review Focus item 4: the owner's save from before M4, when the game had only 1.1 and 4.3.
+test("a save from before M4 with 1.1 and 4.3 solved starts at 1.2", async ({ page }) => {
+  const done = { solved: true, hintUsed: false, wonBack: false };
+  const save = JSON.stringify({
+    version: 1,
+    steps: { "1.1": done, "4.3": done },
+    bonus: 0,
+    levels: {},
+  });
+  await page.evaluate((text) => localStorage.setItem("robot-path-progress", text), save);
+  await page.reload();
+  await expect(page.getByText("Level 1, step 2")).toBeVisible();
+  await expect(heading(page)).toHaveText("Variables with let");
+  await expect(cells(page)).toHaveText("2 of 12 cells");
 });

@@ -57,7 +57,7 @@ describe("rustSignature", () => {
   });
 
   it("writes command types, borrows and results", () => {
-    expect(corpusCommands.slice(3).map(rustSignature)).toEqual([
+    expect(corpusCommands.slice(3, 7).map(rustSignature)).toEqual([
       "fn pick_up() -> Crate",
       "fn scan(item: &Crate)",
       "fn repair(item: &mut Crate)",
@@ -374,7 +374,8 @@ describe("code the interpreter cannot judge", () => {
     "main();",
     "walk(-1);",
     "walk(1.5);",
-    'walk("a");',
+    'walk("a\\q");',
+    'walk("a);',
     "walk(3); } fn f() {",
     'println!("hi");',
     "Some(3);",
@@ -425,7 +426,7 @@ describe("code the interpreter cannot judge", () => {
       span: span(14, 15, 2),
       what: "a negative number",
     });
-    expect(run('walk("a");', commands)).toMatchObject({ what: "text in quotes" });
+    expect(run('walk("a);', commands)).toMatchObject({ what: "text in quotes with no end" });
     expect(run("struct A;", commands)).toMatchObject({ what: "the keyword struct" });
   });
 
@@ -532,7 +533,7 @@ describe("what a variable or a value gets wrong", () => {
 describe("what M2 does not cover yet", () => {
   it.each([
     "let x;",
-    "let a: u8 = 1;",
+    "let a: u64 = 1;",
     "for i in 0..3 { break i; }",
     "break;",
     "fn f() -> u32 { return; }",
@@ -660,10 +661,61 @@ describe("what M2 does not cover yet", () => {
   });
 });
 
+describe("as", () => {
+  const u8 = { kind: "u8" } as const;
+  const setRange = { name: "set_range", params: [{ name: "tiles", type: u8 }], result: unit };
+  const args = (source: string) => {
+    const result = run(source, [...commands, setRange]);
+    return result.kind === "trace" ? result.events.flatMap((event) => event.args) : result;
+  };
+  it("keeps the lowest bits, as Rust does", () => {
+    expect(args("let x: i32 = -1;\nwalk(x as u32);")).toEqual([4294967295]);
+    expect(args("set_range(300u32 as u8);")).toEqual([44]);
+    expect(args("let n = 3000000000u32 as i32;\nwalk((n as u8) as u32);")).toEqual([0]);
+    expect(args("let n: u8 = 7;\nwalk(n as usize as u32 * 2);")).toEqual([14]);
+  });
+  it.each(["let b = true as u8;", "let n = 1 as bool;", "let b = 1 as u8 < 2;", "-0 as u32;"])(
+    "%s is unsupported",
+    (source) => expect(run(source, commands).kind).toBe("unsupported"),
+  );
+});
+
+describe("arithmetic_overflow", () => {
+  const u8 = { kind: "u8" } as const;
+  const setRange = { name: "set_range", params: [{ name: "tiles", type: u8 }], result: unit };
+  it("is rustc's lint on a sum of written numbers, in plain words", () => {
+    const result = run("walk(1);\nlet range: u8 = 250 + 10;", [...commands, setRange]);
+    expect(result).toMatchObject({
+      kind: "error",
+      diagnostics: [
+        {
+          code: "arithmetic_overflow",
+          message: "this arithmetic operation will overflow",
+          span: { start: 25, end: 33, line: 2 },
+        },
+      ],
+    });
+    if (result.kind === "error")
+      expect(result.diagnostics[0]?.plain).toMatch(/too big or too small/);
+  });
+  it("comes before a number written too big", () => {
+    const result = run("let a: u8 = 300;\nlet b: u8 = 250 + 10;", commands);
+    const codes = result.kind === "error" ? result.diagnostics.map(({ code }) => code) : [];
+    expect(codes).toEqual(["arithmetic_overflow", "overflowing_literals"]);
+  });
+});
+
 describe("a sum that Rust would stop at", () => {
   it.each([
     "let a: u32 = 0;\nwalk(a - 1);",
-    "walk(4294967295 + 1);",
+    // A sum of written numbers that a run may not reach, or alongside another error.
+    "if false {\n  let r: u8 = 250 + 10;\n}",
+    "walk(1);\nreturn;\nlet r: u8 = 250 + 10;",
+    "while true {}\nlet r: u8 = 250 + 10;",
+    "for i in 0..3 {\n  let r: u8 = 250 + 10;\n}",
+    "let r: u8 = 250 + 10;\nlet p: bool = 1;",
+    "let r: u8 = 300 + 10;",
+    "fn f(a: u32) -> u32 {\n  a\n}\nwalk(f(return) + (4294967295 + 1));",
     "let a = 2147483647;\nlet b = a + 1;",
     "let a = - -2147483648;",
     "walk(1 / 0);",

@@ -7,9 +7,10 @@ import { Flow } from "./flow";
 import { checkGivenBack } from "./given-back";
 import { interpret } from "./interpret";
 import { checkBrackets, lex, Unsupported } from "./lexer";
+import { checkMatches } from "./match";
 import { checkMoves, lendErrors, type Concerns } from "./moves";
 import { parse } from "./parser";
-import type { CommandSignature, Diagnostic, RunResult, RustType, Span } from "./types";
+import type { CommandSignature, Diagnostic, RunOptions, RunResult, RustType, Span } from "./types";
 import { typecheck } from "./typecheck";
 
 // rustc holds back the errors of values that moved, and then those of a lack of mut,
@@ -53,7 +54,13 @@ function ownershipErrors(body: BlockExpr, parameters: Variable[], result: RustTy
 // main program first and then each function. notJudged holds the places of the errors
 // found before the type checker ran, and failed the bodies that the type checker found
 // errors in. clean gets the bodies that were looked at and had nothing wrong.
-function checkOwnership(program: Program, failed: Set<BlockExpr>, notJudged: Span[]) {
+// A body with an E0004 gets that in place of the ownership errors, as rustc stops there.
+function checkOwnership(
+  program: Program,
+  failed: Set<BlockExpr>,
+  notJudged: Span[],
+  missing: Map<BlockExpr, Diagnostic[]>,
+) {
   const unit: RustType = { kind: "unit" };
   const functions = program.functions.map(({ nameSpan, body, params, result }) => ({
     body,
@@ -71,6 +78,9 @@ function checkOwnership(program: Program, failed: Set<BlockExpr>, notJudged: Spa
   const clean: BlockExpr[] = [];
   for (const { body, parameters, result, holds } of [main, ...functions]) {
     if (failed.has(body) || notJudged.some(holds)) continue;
+    const uncovered = missing.get(body) ?? [];
+    errors.push(...uncovered);
+    if (uncovered.length > 0) continue;
     const found = ownershipErrors(body, parameters, result);
     if (found.length === 0) clean.push(body);
     errors.push(...found);
@@ -78,7 +88,7 @@ function checkOwnership(program: Program, failed: Set<BlockExpr>, notJudged: Spa
   return { errors, clean };
 }
 
-function judge(source: string, commands: CommandSignature[]): RunResult {
+function judge(source: string, commands: CommandSignature[], options: RunOptions): RunResult {
   const tokens = lex(source);
   checkBrackets(tokens);
   const { program, syntax } = parse(source, tokens, commands);
@@ -86,22 +96,33 @@ function judge(source: string, commands: CommandSignature[]): RunResult {
   // Syntax first, then names, then types, then ownership, then lints: rustc's order.
   const names = checkNames(program, commands);
   const { errors, tooBig, failed } = typecheck(program);
-  checkConstants(program);
+  const overflows = checkConstants(program);
   const skipped = [...names.map(({ span }) => span), ...program.dropped];
-  const ownership = checkOwnership(program, failed, skipped);
+  const ownership = checkOwnership(program, failed, skipped, checkMatches(program));
   let diagnostics = [...syntax, ...names, ...errors, ...ownership.errors];
   // rustc goes on to its lints, which see only what can be reached. It can do this for a
   // body with nothing wrong even after a mistake in the syntax or in another body.
   checkReach(ownership.clean);
-  if (diagnostics.length === 0) diagnostics = tooBig;
+  // rustc's lints on sums come before those on numbers written too big. We have not
+  // copied when rustc gives them alongside other errors.
+  const [overflow] = overflows;
+  if (overflow && diagnostics.length > 0) {
+    throw new Unsupported(overflow.span, "a sum that gives a number too big for its type");
+  }
+  if (diagnostics.length === 0) diagnostics = [...overflows, ...tooBig];
   if (diagnostics.length > 0) return { kind: "error", diagnostics };
 
-  return { kind: "trace", ...interpret(program) };
+  return { kind: "trace", ...interpret(program, options.host) };
 }
 
-export function run(source: string, commands: CommandSignature[]): RunResult {
+// options.host answers each command as it runs, such as a sensor that looks ahead.
+export function run(
+  source: string,
+  commands: CommandSignature[],
+  options: RunOptions = {},
+): RunResult {
   try {
-    return judge(source, commands);
+    return judge(source, commands, options);
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
     const { span, what, advice } = error;

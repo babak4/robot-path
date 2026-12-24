@@ -13,10 +13,13 @@ import {
   type Expr,
   type ForExpr,
   type IfExpr,
+  type MatchExpr,
+  type MethodExpr,
   type ReturnExpr,
   type Variable,
 } from "./ast";
 import { Unsupported } from "./lexer";
+import { method } from "./methods";
 import type { RustType, Span } from "./types";
 
 // Where a value goes that is moved into a local, so that an error can say it.
@@ -173,7 +176,11 @@ class Lowering {
 
   private variable(variable: Variable, origin: Local["origin"]): Local {
     const { name, span, mutable, type } = variable;
-    const copy = type?.kind !== "named" && !(type?.kind === "ref" && type.mutable);
+    const copy =
+      type?.kind !== "named" &&
+      type?.kind !== "String" &&
+      type?.kind !== "result" &&
+      !(type?.kind === "ref" && type.mutable);
     const goes: Destination = { kind: "variable", name };
     const local: Local = { name, span, mutable, copy, ref: type?.kind === "ref", origin, goes };
     // Only the body's own curly brackets are around a variable that is not inner.
@@ -218,8 +225,18 @@ class Lowering {
     switch (expr.kind) {
       case "number":
       case "bool":
+      case "string":
       case "unit":
         return this.assign(to, span);
+      case "path": {
+        const values = expr.args.map((arg) => this.operand(arg));
+        for (const value of values)
+          this.add({ kind: "use", from: value, call: span, span: value.span });
+        this.cut();
+        return this.assign(to, span);
+      }
+      case "method":
+        return this.method(expr, to);
       case "name": {
         const from = this.find(expr.variable);
         if (expr.reborrow) return this.borrow(from, expr.reborrow === "mutable", true, to, span);
@@ -237,6 +254,42 @@ class Lowering {
         if (expr.operator === "-" && expr.operand.kind !== "number") this.cut();
         return this.assign(to, span);
       }
+      case "tuple":
+      case "array": {
+        const values = expr.items.map((item) => this.operand(item));
+        values.forEach((value, index) => this.use(value, expr.items[index]?.span ?? span));
+        return this.assign(to, span);
+      }
+      case "repeat":
+        this.use(this.operand(expr.value), expr.value.span);
+        return this.assign(to, span);
+      case "field":
+        this.use(this.operand(expr.value), expr.value.span);
+        return this.assign(to, span);
+      case "setIndex": {
+        const { target } = expr;
+        const value = this.operand(expr.value);
+        this.use(value, expr.value.span);
+        const index = this.operand(target.index);
+        this.use(index, target.index.span);
+        this.cut();
+        // The array is Copy and never lent (typecheck.ts), so this reads and changes it.
+        this.use(this.find(target.value.variable), target.value.span);
+        return this.assign(to, span);
+      }
+      case "index": {
+        const array = this.operand(expr.value);
+        const index = this.operand(expr.index);
+        this.use(index, expr.index.span);
+        // rustc checks the index before it reads the item.
+        this.cut();
+        this.use(array, expr.value.span);
+        return this.assign(to, span);
+      }
+      case "cast":
+        // A cast never stops the program: it keeps the lowest bits.
+        this.use(this.operand(expr.value), expr.value.span);
+        return this.assign(to, span);
       case "binary":
         return this.binary(expr, to);
       case "assign": {
@@ -280,6 +333,8 @@ class Lowering {
       case "for":
         this.for(expr);
         return this.assign(to, span);
+      case "match":
+        return this.match(expr, to);
       case "break":
       case "continue": {
         const loop = this.loops.at(-1);
@@ -326,6 +381,43 @@ class Lowering {
     this.assign(to, span, to.ref ? values.filter(({ ref }) => ref) : [], true);
   }
 
+  // The value before the dot, as the method takes it. A String in a variable is lent,
+  // and anything else is a value of its own, such as a &str.
+  private receiver(expr: MethodExpr): { value: Local; changing: boolean } {
+    const { receiver } = expr;
+    const changing = method(expr.name)?.receiver === "mutRef";
+    if (receiver.kind === "name" && receiver.type?.kind === "String") {
+      const type: RustType = { kind: "ref", mutable: changing, to: receiver.type };
+      const value = this.temporary(receiver.span, NOTHING, type);
+      // rustc lets the values given to the method look at the text, until the call.
+      this.borrow(this.find(receiver.variable), changing, false, value, receiver.span, changing);
+      return { value, changing };
+    }
+    return { value: this.operand(receiver), changing: false };
+  }
+
+  private method(expr: MethodExpr, to: Local): void {
+    const { span } = expr;
+    const { value, changing } = this.receiver(expr);
+    const args = expr.args.map((arg) => this.operand(arg));
+    if (changing) this.add({ kind: "activate", from: value, span });
+    for (const given of [value, ...args]) {
+      this.add({ kind: "use", from: given, call: span, span: given.span });
+    }
+    this.cut();
+    // trim gives back a &str that borrows from the text it was given.
+    this.assign(to, span, expr.name === "trim" ? [value] : [], true);
+  }
+
+  // A String in a variable is lent to == and !=, not given away.
+  private compared(expr: Expr): Local {
+    if (expr.kind !== "name" || expr.type?.kind !== "String") return this.operand(expr);
+    const type: RustType = { kind: "ref", mutable: false, to: expr.type };
+    const value = this.temporary(expr.span, NOTHING, type);
+    this.borrow(this.find(expr.variable), false, false, value, expr.span);
+    return value;
+  }
+
   private binary(expr: BinaryExpr, to: Local): void {
     const { operator, left, right, span } = expr;
     if (operator === "&&" || operator === "||") {
@@ -339,8 +431,9 @@ class Lowering {
       this.at = this.join(end, settled);
       return;
     }
-    const first = this.operand(left);
-    const second = this.operand(right);
+    const comparing = operator === "==" || operator === "!=";
+    const first = comparing ? this.compared(left) : this.operand(left);
+    const second = comparing ? this.compared(right) : this.operand(right);
     this.use(first, left.span);
     this.use(second, right.span);
     if (isSum(operator)) this.cut();
@@ -402,6 +495,38 @@ class Lowering {
     this.choice(then, otherwise, [gap], [condition.span]);
   }
 
+  // One block for each arm, which the value looked at leads to. A name in a pattern is a
+  // copy of that value, since it is a number or true or false.
+  private match({ scrutinee, arms, span }: MatchExpr, to: Local): void {
+    const value = this.operand(scrutinee);
+    this.use(value, scrutinee.span);
+    this.add({ kind: "branch", span: scrutinee.span });
+    const from = this.at;
+    const starts: number[] = [];
+    const ends = arms.map(({ patterns, body, span }) => {
+      this.at = this.newBlock();
+      starts.push(this.at);
+      const [first] = patterns;
+      if (first?.kind !== "bind") this.lower(body, to);
+      else {
+        this.scoped(span, (scope) => {
+          const local = this.variable(first.variable, "let");
+          this.add({ kind: "copy", from: value, to: local, span: first.span });
+          scope.push(local);
+          this.lower(body, to);
+        });
+      }
+      return this.at;
+    });
+    this.link(from, starts);
+    const after = this.newBlock();
+    for (const end of ends) this.link(end, [after]);
+    this.at = after;
+    // rustc words a value that may be missing as if each arm were an if with no else.
+    const end = { start: span.end, end: span.end, line: span.line };
+    for (const { body } of arms) this.choice(body, null, [scrutinee.span, end]);
+  }
+
   // Marks a & that is all there is to one way out of an if.
   private markArmValue(arm: number): void {
     const [first, more] = this.graph.blocks[arm]?.points ?? [];
@@ -422,9 +547,8 @@ class Lowering {
   }
 
   private for({ variable, start, end, body, header }: ForExpr): void {
-    // The type checker refuses a for over anything but a range.
-    if (!end) throw new Error("A for came with no range.");
-    const ends = [this.operand(start), this.operand(end)];
+    // With no range, the type checker lets only an array through, which is Copy.
+    const ends = end ? [this.operand(start), this.operand(end)] : [this.operand(start)];
     for (const value of ends) this.use(value, value.span);
     const range = this.temporary(header);
     this.cut();
@@ -445,7 +569,7 @@ class Lowering {
         this.lower(body, this.temporary(body.span));
       });
     });
-    const bounds = { start: start.span.start, end: end.span.end, line: start.span.line };
+    const bounds = { start: start.span.start, end: (end ?? start).span.end, line: start.span.line };
     this.choice(body, null, [bounds]);
   }
 
@@ -499,6 +623,12 @@ class Lowering {
           if (local.ref) this.add({ kind: "use", from: local, stored: true, span: local.span });
         } else if (local.ref) this.add({ kind: "storageStart", local, span: local.span });
         scope.push(local);
+        // let (x, y) = ... copies each part, as every part is a number or a bool.
+        for (const variable of statement.pattern?.variables ?? []) {
+          const part = this.variable(variable, "let");
+          this.add({ kind: "copy", from: local, to: part, span: variable.span });
+          scope.push(part);
+        }
       }
       if (tail) this.lower(tail, to);
       else this.assign(to, braces);

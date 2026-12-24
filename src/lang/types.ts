@@ -10,15 +10,34 @@ export type Diagnostic = {
 };
 
 export type RustType =
+  | { kind: "u8" }
   | { kind: "u32" }
+  | { kind: "usize" }
   | { kind: "i32" }
   | { kind: "bool" }
   | { kind: "unit" }
+  | { kind: "str" } // only behind a &, as in &str
+  | { kind: "String" }
+  | { kind: "tuple"; items: RustType[] } // of 2 or 3
+  | { kind: "array"; of: RustType; length: number } // [T; N]
+  | { kind: "result"; ok: RustType } // Result<T, ParseIntError>, from .parse()
   | { kind: "named"; name: string } // a command type, such as Crate
   | { kind: "ref"; mutable: boolean; to: RustType };
 
 export type Item = { type: string; id: number }; // id is unique within a run
-export type TraceArg = number | boolean | Item; // a reference gives the Item it points to
+
+// A value as a command is given it or gives it back. A reference gives the value it
+// points to.
+export type Value =
+  | number
+  | boolean
+  | string
+  | Item
+  | { list: Value[] } // a tuple, array, slice or Vec
+  | { option: Value | null };
+
+// The old name of Value, kept so that older code still reads.
+export type TraceArg = Value;
 
 // One thing a run did. A tick is one executed instruction, counted from 1. A statement
 // that calls the player's own function can command the robot after the function's
@@ -26,10 +45,17 @@ export type TraceArg = number | boolean | Item; // a reference gives the Item it
 export type TraceEvent = {
   tick: number;
   command: string | null; // null: a line that ran without a command
-  args: TraceArg[];
-  result: Item | null;
+  args: Value[];
+  result: Value | null; // what the command gave back; null for ()
   span: Span; // the call, or the statement or condition
 };
+
+// Called for every event as it happens. Its answer is what the command gives back, and
+// null leaves the default for the command's type: 0, false, "", a new item, or a list of
+// defaults of the right length.
+export type Host = (event: Omit<TraceEvent, "result">) => Value | null;
+// cloneable names the command types that have .clone(), such as Crate.
+export type RunOptions = { host?: Host; cloneable?: string[] };
 
 export type RunResult =
   | { kind: "error"; diagnostics: Diagnostic[] }
@@ -40,7 +66,7 @@ export type RunResult =
 export type CommandSignature = {
   name: string;
   params: { name: string; type: RustType; givenTo?: string }[];
-  result: RustType; // unit or named in M2
+  result: RustType;
 };
 
 export const TICK_LIMIT = 1000;

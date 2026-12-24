@@ -1,0 +1,62 @@
+// Values as commands are given them and give them back.
+import type { Item, RustType, Value } from "./types";
+
+// What a command gives back when nothing answers it: 0, false, "", a new item, or a list
+// of defaults of the right length. null is (). newItem makes an item of a command type.
+export function defaultValue(type: RustType, newItem: (type: string) => Item): Value | null {
+  switch (type.kind) {
+    case "unit":
+      return null;
+    case "u8":
+    case "u32":
+    case "usize":
+    case "i32":
+      return 0;
+    case "bool":
+      return false;
+    case "str":
+    case "String":
+      return "";
+    case "named":
+      return newItem(type.name);
+    case "ref":
+      return defaultValue(type.to, newItem);
+    case "result":
+      return { option: defaultValue(type.ok, newItem) };
+    case "tuple":
+      return { list: type.items.map((item) => defaultValue(item, newItem) ?? { list: [] }) };
+    case "array":
+      return {
+        list: Array.from(
+          { length: type.length },
+          () => defaultValue(type.of, newItem) ?? { list: [] },
+        ),
+      };
+  }
+}
+
+const isItem = (value: object): value is Item => "id" in value;
+
+// Two values are the same if they are equal, or are the same item.
+export function sameValue(a: Value | null | undefined, b: Value | null | undefined): boolean {
+  if (a === null || a === undefined || b === null || b === undefined) return a === b;
+  if (typeof a !== "object" || typeof b !== "object") return a === b;
+  if (isItem(a)) return isItem(b) && a.id === b.id && a.type === b.type;
+  if ("list" in a) {
+    return (
+      "list" in b &&
+      a.list.length === b.list.length &&
+      a.list.every((value, index) => sameValue(value, b.list[index]))
+    );
+  }
+  if ("option" in a) return "option" in b && sameValue(a.option, b.option);
+  return false;
+}
+
+// The length of text as Rust counts it: in bytes of UTF-8.
+export const utf8Length = (text: string) => new TextEncoder().encode(text).length;
+
+// Rust's trim takes off what Unicode calls white space, at both ends.
+export function trimRust(text: string): string {
+  return text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+}

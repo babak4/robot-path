@@ -3,7 +3,17 @@
 // Each method is a generator: to have something worked out, it yields the generator
 // that does it, and run() keeps them on a list of its own. So even very deep recursion
 // in the player's program cannot use up the JavaScript stack.
-import { compare, invert, isSum, negate, numberType, sum, type Sum } from "./arithmetic";
+import {
+  cast,
+  compare,
+  invert,
+  parseNumber,
+  isSum,
+  negate,
+  numberType,
+  sum,
+  type Sum,
+} from "./arithmetic";
 import {
   isBlockLike,
   type AssignExpr,
@@ -13,26 +23,31 @@ import {
   type Expr,
   type ForExpr,
   type IfExpr,
+  type MethodExpr,
   type Program,
   type UnaryExpr,
   type Variable,
 } from "./ast";
 import { digits } from "./lexer";
+import { patternMatches } from "./match";
 import {
   TICK_LIMIT,
+  type Host,
   type Item,
   type RustType,
   type Span,
-  type TraceArg,
   type TraceEvent,
+  type Value as TraceValue,
 } from "./types";
+import { defaultValue, trimRust, utf8Length } from "./values";
 
 // null is (). A borrowed value is the value itself: nothing can tell them apart yet.
-type Value = number | boolean | Item | null;
+type Value = TraceValue | null;
 type Work = Generator<Work, Value, Value>;
 
 // Thrown to leave the program, a loop or a function from wherever we are.
 const TICKS_USED_UP = Symbol("tick limit");
+const PANIC = Symbol("panic");
 const BREAK = Symbol("break");
 const CONTINUE = Symbol("continue");
 class Return {
@@ -49,24 +64,33 @@ class Interpreter {
   private variables = new Map<Variable, Value>();
   private items = 0;
 
+  constructor(private readonly host: Host | undefined) {}
+
+  // Records what happened, and gives back what the command gives: the host's answer, or
+  // else the default for its type.
   private record(
     command: string | null,
-    args: TraceArg[],
+    args: TraceValue[],
     span: Span,
-    result: Item | null = null,
-  ): void {
+    type: RustType = { kind: "unit" },
+  ): TraceValue | null {
     const { tick } = this;
     // The type checker lets no call happen outside an instruction, so this is our bug.
     if (!tick) throw new Error("Something happened outside any tick.");
     tick.recorded = true;
-    this.events.push({ tick: tick.number, command, args, result, span });
+    const event = { tick: tick.number, command, args, span };
+    const answer = this.host?.(event) ?? null;
+    const result = type.kind === "unit" ? null : (answer ?? this.made(type));
+    this.events.push({ ...event, result });
+    return result;
   }
 
-  // What a command gives back: a new thing of its own, or nothing.
-  private made(type: RustType): Item | null {
-    if (type.kind !== "named") return null;
-    this.items += 1;
-    return { type: type.name, id: this.items };
+  // The default a command gives back: 0, false, "", a new thing of its own, or a list.
+  private made(type: RustType): TraceValue | null {
+    return defaultValue(type, (name): Item => {
+      this.items += 1;
+      return { type: name, id: this.items };
+    });
   }
 
   // Every tick gives at least one event, so that each line that runs can be shown.
@@ -118,9 +142,13 @@ class Interpreter {
         yield this.instruction(statement.expr);
         continue;
       }
-      const { value, variable, span } = statement;
+      const { value, variable, span, pattern } = statement;
       if (value) this.variables.set(variable, yield this.ticked(span, this.value(value)));
       else this.end(this.begin(span));
+      if (pattern) {
+        const parts = listOf(this.read(variable));
+        pattern.variables.forEach((part, index) => this.variables.set(part, parts[index] ?? null));
+      }
     }
     return tail ? yield this.instruction(tail) : null;
   }
@@ -130,7 +158,12 @@ class Interpreter {
       case "number":
         return Number(digits(expr.text));
       case "bool":
+      case "string":
         return expr.value;
+      case "path":
+        return expr.name === "new" ? "" : String(yield this.value(expr.args[0] ?? expr));
+      case "method":
+        return yield this.method(expr);
       case "unit":
         return null;
       case "name":
@@ -141,6 +174,39 @@ class Interpreter {
         return yield this.call(expr);
       case "unary":
         return yield this.unary(expr);
+      case "tuple":
+      case "array": {
+        const list: TraceValue[] = [];
+        for (const item of expr.items) list.push((yield this.value(item)) ?? { list: [] });
+        return { list };
+      }
+      case "repeat": {
+        const value = (yield this.value(expr.value)) ?? { list: [] };
+        return { list: Array.from({ length: Number(expr.count.text) }, () => value) };
+      }
+      case "field":
+        return listOf(yield this.value(expr.value))[expr.index] ?? null;
+      case "setIndex": {
+        const given = (yield this.value(expr.value)) ?? { list: [] };
+        const { variable } = expr.target.value;
+        const at = Number(yield this.value(expr.target.index));
+        const list = listOf(this.read(variable));
+        if (at >= list.length) throw PANIC;
+        if (variable)
+          this.variables.set(variable, { list: list.map((item, i) => (i === at ? given : item)) });
+        return null;
+      }
+      case "index": {
+        const list = listOf(this.read(expr.value.variable));
+        const at = Number(yield this.value(expr.index));
+        // Rust stops the program at an index past the end.
+        if (at >= list.length) throw PANIC;
+        return list[at] ?? null;
+      }
+      case "cast": {
+        const value = Number(yield this.value(expr.value));
+        return cast(value, numberType(expr.to.type) ?? "i32", expr.span);
+      }
       case "binary":
         return yield this.binary(expr);
       case "assign":
@@ -162,6 +228,17 @@ class Interpreter {
         }
       case "for":
         return yield this.for(expr);
+      case "match": {
+        const value = yield this.ticked(expr.scrutinee.span, this.value(expr.scrutinee));
+        const arm = expr.arms.find(({ patterns }) =>
+          patterns.some((found) => patternMatches(found, value as number | boolean)),
+        );
+        // The checks refuse a match that leaves out a value.
+        if (!arm) throw new Error("No arm of a match took the value.");
+        const [first] = arm.patterns;
+        if (first?.kind === "bind") this.variables.set(first.variable, value);
+        return yield this.instruction(arm.body);
+      }
       case "break":
         throw BREAK;
       case "continue":
@@ -189,24 +266,27 @@ class Interpreter {
   }
 
   private *for({ variable, start, end, inclusive, body, header }: ForExpr): Work {
-    // The checks refuse a for over anything but a range.
-    if (!end) throw new Error("A for came with no range.");
+    // With no range, the checks let only an array through.
+    let items: TraceValue[] | null = null;
     let next = 0;
     let last = 0;
     for (let first = true; ; first = false) {
       // Each check is a tick. The first one also works out both ends of the range.
       const around = this.begin(header);
       try {
-        if (first) {
+        if (first && end) {
           next = Number(yield this.value(start));
           last = Number(yield this.value(end));
           if (!inclusive) last -= 1;
+        } else if (first) {
+          items = listOf(yield this.value(start));
+          last = items.length - 1;
         }
       } finally {
         this.end(around);
       }
       if (next > last) return null;
-      this.variables.set(variable, next);
+      this.variables.set(variable, items ? (items[next] ?? null) : next);
       next += 1;
       if (!(yield this.pass(body))) return null;
     }
@@ -217,9 +297,7 @@ class Interpreter {
     for (const arg of args) values.push(yield this.value(arg));
     if (target?.kind === "command") {
       // No command takes (), so every value is one a trace can hold.
-      const result = this.made(target.command.result);
-      this.record(name, values as TraceArg[], span, result);
-      return result;
+      return this.record(name, values as TraceValue[], span, target.command.result);
     }
     // The checks refuse a call of anything else.
     if (target?.kind !== "function") throw new Error(`There is no function called ${name}.`);
@@ -237,13 +315,49 @@ class Interpreter {
     }
   }
 
+  private *method({ receiver, name, args, parsed, span }: MethodExpr): Work {
+    const given = yield this.value(receiver);
+    if (name === "unwrap") {
+      // Rust stops the program when there is no number to unwrap.
+      if (typeof given !== "object" || given === null || !("option" in given)) {
+        throw new Error("unwrap on something that is not a Result.");
+      }
+      if (given.option === null) throw PANIC;
+      return given.option;
+    }
+    if (name === "len" && typeof given === "object" && given !== null && "list" in given) {
+      return given.list.length;
+    }
+    const text = String(given);
+    if (name === "parse")
+      return { option: parseNumber(text, numberType(parsed ?? null) ?? "i32", span) };
+    const values: Value[] = [];
+    for (const arg of args) values.push(yield this.value(arg));
+    switch (name) {
+      case "len":
+        return utf8Length(text);
+      case "trim":
+        return trimRust(text);
+      case "push_str": {
+        // The type checker lets push_str change only a variable.
+        if (receiver.kind !== "name" || !receiver.variable) throw new Error("push_str on a value.");
+        this.variables.set(receiver.variable, text + String(values[0]));
+        return null;
+      }
+      default:
+        return text; // to_string and clone
+    }
+  }
+
   private *unary({ operator, operand, type, span }: UnaryExpr): Work {
     // -2147483648 fits an i32, though 2147483648 does not.
     if (operator === "-" && operand.kind === "number") return -Number(digits(operand.text)) + 0;
     const value = yield this.value(operand);
     if (typeof value === "boolean") return !value;
     const number = numberType(type) ?? "i32";
-    return operator === "-" ? negate(Number(value), number, span) : invert(Number(value), number);
+    return operator === "-"
+      ? negate(Number(value), number, span)
+      : invert(Number(value), number, span);
   }
 
   private *binary({ operator, left, right, type, span }: BinaryExpr): Work {
@@ -251,6 +365,10 @@ class Interpreter {
     if (operator === "&&") return first ? yield this.value(right) : false;
     if (operator === "||") return first ? true : yield this.value(right);
     const second = yield this.value(right);
+    if (typeof first === "string") {
+      if (operator === "+") return first + String(second);
+      return operator === "==" ? first === second : first !== second;
+    }
     if (!isSum(operator)) return compare(operator, first as number, second as number);
     return sum(operator, Number(first), Number(second), numberType(type) ?? "i32", span);
   }
@@ -273,6 +391,12 @@ class Interpreter {
   *program({ body }: Program): Work {
     return yield this.block(body);
   }
+}
+
+// The parts of a tuple or an array.
+function listOf(value: Value): TraceValue[] {
+  if (typeof value === "object" && value !== null && "list" in value) return value.list;
+  throw new Error("A tuple or an array was expected.");
 }
 
 // Works through the generators. What one of them throws is thrown into the one that
@@ -302,15 +426,19 @@ function drive(first: Work): void {
   if (thrown) throw thrown.signal;
 }
 
-export function interpret(program: Program): {
+export function interpret(
+  program: Program,
+  host?: Host,
+): {
   events: TraceEvent[];
-  stopped: "finished" | "tickLimit";
+  stopped: "finished" | "tickLimit" | "panic";
 } {
-  const interpreter = new Interpreter();
+  const interpreter = new Interpreter(host);
   try {
     drive(interpreter.program(program));
   } catch (signal) {
     if (signal === TICKS_USED_UP) return { events: interpreter.events, stopped: "tickLimit" };
+    if (signal === PANIC) return { events: interpreter.events, stopped: "panic" };
     // A return in the main program ends it.
     if (!(signal instanceof Return)) throw signal;
   }
