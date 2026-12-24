@@ -4,10 +4,12 @@ import { drawOrder, groundCentre, tileTop } from "./iso";
 import {
   Backdrop,
   Beacon,
+  Cache,
   CarriedCrate,
   Crystal,
   Drone,
   GroundCrate,
+  RadioMast,
   ReachedBadge,
   ReachedGlow,
   Rock,
@@ -33,6 +35,10 @@ export function describeMap(
     const holding = crate === "drone" ? ", holding the crate" : "";
     parts.push(`The drone is at ${place(map.drone)}${holding}.`);
   }
+  const tilesOf = (wanted: Tile) =>
+    map.tiles.flatMap((row, y) => row.flatMap((tile, x) => (tile === wanted ? [{ x, y }] : [])));
+  for (const at of tilesOf("cache")) parts.push(`The cache is at ${place(at)}.`);
+  for (const at of tilesOf("mast")) parts.push(`The radio mast is at ${place(at)}.`);
   if (map.beacon) parts.push(`The beacon is at ${place(map.beacon)}.`);
   if (reached) parts.push(map.beacon ? "Ferro has reached the beacon." : "Ferro has done it.");
   return parts.join(" ");
@@ -43,10 +49,13 @@ function tileAt(map: MapSpec, { x, y }: Position): Tile {
   return map.tiles[y]?.[x] ?? "grass";
 }
 
-const sandy = (tile: Tile | undefined) => tile === "sand" || tile === "tracks";
+const sandy = (tile: Tile | undefined) => tile === "sand" || tile === "tracks" || tile === "dug";
 const grassy = (tile: Tile | undefined) => tile === "grass" || tile === "path";
 
-// The ground drawn under a tile. A rock or a crystal stands on sand when more of the
+// Things that stand on a tile, with the ground under them chosen from the tiles beside.
+const STANDING = new Set<Tile>(["rock", "crystal", "cache", "mast"]);
+
+// The ground drawn under a tile. A rock, a crystal, a cache or a mast stands on sand when more of the
 // tiles beside it are sand than grass, so that rocks in the dunes do not sit on grass.
 // Tracks run along the map's x unless only the tiles north or south of them are tracks.
 function ground(map: MapSpec, x: number, y: number): { tile: Tile; along?: "x" | "y" } {
@@ -57,9 +66,9 @@ function ground(map: MapSpec, x: number, y: number): { tile: Tile; along?: "x" |
     map.tiles[y - 1]?.[x],
     map.tiles[y + 1]?.[x],
   ];
-  if (tile === "rock" || tile === "crystal") {
+  if (STANDING.has(tile)) {
     const sand = beside.filter(sandy).length;
-    return { tile: sand > beside.filter(grassy).length ? "sand" : tile };
+    return { tile: sand > beside.filter(grassy).length ? "sand" : "grass" };
   }
   if (tile === "tracks") {
     const [west, east, north, south] = beside.map((t) => t === "tracks");
@@ -88,6 +97,12 @@ function standingOn(map: MapSpec, crate: CratePlace): Standing[] {
     }
     if (tile === "crystal") {
       return [{ at, node: placed(key, tile, groundCentre(at, tile), <Crystal />) }];
+    }
+    if (tile === "cache") {
+      return [{ at, node: placed(key, tile, groundCentre(at, tile), <Cache />) }];
+    }
+    if (tile === "mast") {
+      return [{ at, node: placed(key, tile, groundCentre(at, tile), <RadioMast />) }];
     }
     // One ship covers a 2 by 2 block, so only its first tile draws it.
     if (tile === "ship" && !isShip(at.x - 1, at.y) && !isShip(at.x, at.y - 1)) {
