@@ -76,7 +76,16 @@ describe("steps", () => {
   });
 
   it("has the steps in order, and keeps drafts out of the game", () => {
-    expect(steps.map((step) => step.id)).toEqual(["1.1", "2.1", "2.2", "2.3", "2.4", "2.5", "4.3"]);
+    expect(steps.map((step) => step.id)).toEqual([
+      "1.1",
+      "2.1",
+      "2.2",
+      "2.3",
+      "2.4",
+      "2.5",
+      "2.6",
+      "4.3",
+    ]);
     for (const draft of drafts) expect(steps).not.toContain(draft);
   });
 

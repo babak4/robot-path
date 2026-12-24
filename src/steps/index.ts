@@ -4,13 +4,14 @@ import { step22 } from "./step-2-2";
 import { step23 } from "./step-2-3";
 import { step24 } from "./step-2-4";
 import { step25 } from "./step-2-5";
+import { step26 } from "./step-2-6";
 import { step43 } from "./step-4-3";
 import type { Step } from "./types";
 
 export type { Puzzle, Step } from "./types";
 export { drafts } from "./drafts";
 
-export const steps: Step[] = [step11, step21, step22, step23, step24, step25, step43];
+export const steps: Step[] = [step11, step21, step22, step23, step24, step25, step26, step43];
 
 export function nextStep(id: string): Step | null {
   const index = steps.findIndex((step) => step.id === id);
