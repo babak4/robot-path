@@ -946,6 +946,37 @@ describe("how long checking takes", () => {
       250,
       (n: number) => lines(n, (i) => `let a${i}: u32;\nwalk(a${i});`),
     ],
+    [
+      "places that give a value, none with a way to where it is used",
+      500,
+      (n: number) =>
+        "let mut a: u32;\nif true { walk(a); } else {\n" +
+        lines(n, () => "if true { a = 1; }") +
+        "\n}",
+    ],
+    [
+      "places that give a value in a loop, none with a way to where it is used",
+      500,
+      (n: number) =>
+        "let mut a: u32;\nif true { walk(a); } else {\nloop {\n" +
+        lines(n, () => "a = 1; walk(1);") +
+        "\n} }",
+    ],
+    [
+      "variables, each used on one way and given a value on the other",
+      125,
+      (n: number) =>
+        lines(n, (i) => `let a${i}: u32;\nif true { walk(a${i}); } else { a${i} = 1; }`),
+    ],
+    [
+      "uses after a long if that gives the value away early on",
+      125,
+      (n: number) =>
+        "let a = pick_up();\nif true { give(a);\n" +
+        lines(n, () => "if true { walk(1); }") +
+        "\n}\n" +
+        lines(n, () => "if true { scan(&a); }"),
+    ],
   ])(
     "walks the graph about in line with the length, for %s",
     (_, count, program) => {

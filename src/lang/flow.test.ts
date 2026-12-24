@@ -77,6 +77,15 @@ describe("whether one block leads to another", () => {
       "a loop that is never gone round, and code that cannot be reached",
       "loop { break; }\nloop { return; }\nwalk(1);",
     ],
+    [
+      "long runs inside and after an if, so that the dominator tree is deep",
+      "if true {\n" +
+        "if true { walk(1); } else { turn_left(); }\n".repeat(20) +
+        "}\nloop {\n" +
+        "if true && false { break; }\nwalk(1);\n".repeat(20) +
+        "}\n" +
+        "walk(1);\n".repeat(20),
+    ],
   ])("is the same as a plain search says, for %s", (_, source) => {
     expect(wrong(source)).toEqual([]);
   });

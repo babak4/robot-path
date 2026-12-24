@@ -39,6 +39,11 @@ export class Flow {
   private readonly closest: number[];
   private readonly under: number[][]; // the blocks that each block is the closest to
   private heads: number[] | null = null; // the start of the outermost loop around each
+  // For climbing the dominator tree in a few steps: how far down each block is in it, and
+  // a block some way above to jump to.
+  private readonly depth: number[] = [0];
+  private readonly jumps: number[] = [0];
+  private readonly leading = new Map<number, Set<number>>(); // see onwardTo
   private readonly tops: number[] = []; // see onlyWayFrom
 
   constructor(readonly graph: Graph) {
@@ -128,9 +133,20 @@ export class Flow {
         stack.pop();
       } else {
         this.entered[child] = ++time;
+        this.hang(child, top.block);
         stack.push({ block: child, next: 0 });
       }
     }
+  }
+
+  // Sets the jump of a block under above. Two jumps of one length in a row make one of
+  // twice that and one more, so that a climb of n blocks takes about log n steps.
+  private hang(block: number, above: number): void {
+    const depth = (of: number) => this.depth[of] ?? 0;
+    const near = this.jumps[above] ?? 0;
+    const far = this.jumps[near] ?? 0;
+    this.depth[block] = depth(above) + 1;
+    this.jumps[block] = depth(above) - depth(near) === depth(near) - depth(far) ? far : above;
   }
 
   blockDominates(first: number, second: number): boolean {
@@ -194,32 +210,45 @@ export class Flow {
     return head !== undefined && (head === to || this.leadsOnward(head, to));
   }
 
-  // leads, without the steps back. Each step on goes to a block later in blocks. This must
-  // not look at all that lies between the two, since it is asked once for each use of a
-  // value that has moved.
+  // leads, without the steps back. Each step on goes to a block later in blocks. This is
+  // asked once for each use of a value that has moved and each place that gives a value,
+  // so it must not walk the way from one block to the other each time.
   private leadsOnward(from: number, to: number): boolean {
     if (this.rank(from) >= this.rank(to)) return false;
     if (this.blockDominates(from, to)) return true;
-    // Go out from `from` to the last block that every way to it goes through and every way
-    // to `to` does too. Every way from `from` to `to` then goes through `goal`, the block
-    // just under that one on the side of `to`.
-    let fork = from;
-    do fork = this.closest[fork] ?? 0;
-    while (!this.blockDominates(fork, to));
-    const goal = this.childAbove(fork, to);
-    const seen = new Set<number>();
-    const stack = [from];
+    // Every way from `from` to `to` goes through the block that is just under the fork
+    // of the two, on the side of `to`.
+    return this.onwardTo(this.childAbove(this.fork(from, to), to)).has(from);
+  }
+
+  // The lowest block above `from` in the dominator tree that dominates `to` too.
+  private fork(from: number, to: number): number {
+    let at = from;
+    for (;;) {
+      const above = this.closest[at] ?? 0;
+      if (this.blockDominates(above, to)) return above;
+      const far = this.jumps[at] ?? 0;
+      at = this.blockDominates(far, to) ? above : far;
+    }
+  }
+
+  // The blocks with a way to the goal that takes no step back, as far up as the closest
+  // block that every way to the goal goes through. Worked out once for each goal.
+  private onwardTo(goal: number): Set<number> {
+    let found = this.leading.get(goal);
+    if (found) return found;
+    found = new Set();
+    const top = this.closest[goal];
+    const stack = [goal];
     for (let block = stack.pop(); block !== undefined; block = stack.pop()) {
-      for (const next of this.next(block)) {
-        if (next === goal) return true;
-        // Not a step back, and not past the goal.
-        const rank = this.rank(next);
-        if (rank <= this.rank(block) || rank > this.rank(goal) || seen.has(next)) continue;
-        seen.add(next);
-        stack.push(next);
+      for (const from of this.previous(block)) {
+        if (this.rank(from) >= this.rank(block) || found.has(from)) continue;
+        found.add(from);
+        if (from !== top) stack.push(from);
       }
     }
-    return false;
+    this.leading.set(goal, found);
+    return found;
   }
 
   // Which of the blocks just under `above` dominates `block`. They are in the order that
