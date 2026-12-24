@@ -2,12 +2,15 @@
 // one of them overflows or divides by zero. rustc has lints that do the same, in ways
 // that we do not copy. So we look everywhere, also in code that never runs.
 import {
+  cast,
   compare,
   invert,
   isSum,
+  LARGEST,
   negate,
   numberType,
   outOfRange,
+  overflows,
   sum,
   type Sum,
 } from "./arithmetic";
@@ -23,9 +26,10 @@ import {
   type UnaryExpr,
   type Variable,
 } from "./ast";
-import { digits, U32_MAX, Unsupported } from "./lexer";
+import { isNumberKind } from "./infer";
+import { digits, Unsupported } from "./lexer";
 import { patternMatches } from "./match";
-import type { Span } from "./types";
+import type { Diagnostic, Span } from "./types";
 
 // A number that does not fit its type. rustc cuts it short in a way we do not copy.
 const TOO_BIG = Symbol("too big");
@@ -133,12 +137,48 @@ function assigned(expr: Expr, found = new Set<Variable>()): Set<Variable> {
   return found;
 }
 
+// Whether a jump could leave from somewhere in this, so that what follows may not run.
+function mayJump(expr: Expr): boolean {
+  if (expr.kind === "break" || expr.kind === "continue" || expr.kind === "return") return true;
+  // A loop or a while may never end.
+  if (expr.kind === "loop" || expr.kind === "while") return true;
+  let found = false;
+  forEachChild(expr, (child) => (found ||= mayJump(child)));
+  return found;
+}
+
+// A sum of numbers written in the program, worked out in one expression.
+function written(expr: Expr): boolean {
+  if (expr.kind === "number") return true;
+  if (expr.kind === "unary") return expr.operator === "-" && expr.operand.kind === "number";
+  return (
+    expr.kind === "binary" && isSum(expr.operator) && written(expr.left) && written(expr.right)
+  );
+}
+
+// rustc's arithmetic_overflow lint. We give it only where we are sure that rustc looks:
+// in a sum of written numbers that every run of the body reaches.
+function overflowLint(span: Span): Diagnostic {
+  return {
+    code: "arithmetic_overflow",
+    message: "this arithmetic operation will overflow",
+    plain:
+      "This sum gives a number too big or too small for its type, so Rust stops here. " +
+      "Use smaller numbers, or a type that holds more.",
+    span,
+    related: [],
+  };
+}
+
 // Whether the body can lead back to its start.
 const goesRound = (body: BlockExpr) => !jumpsAway(body) || jumpsOut(body, "continue");
 
 type Loop = { isLoop: boolean; changing: Variable[]; exits: Values[] };
 
 class Constants {
+  readonly lints: Diagnostic[] = [];
+  // Whether every run of the body reaches the place being followed.
+  private certain = true;
   private values: Values = new Map();
   private journal: [Variable, Value][] = [];
   private loops: Loop[] = [];
@@ -177,6 +217,17 @@ class Constants {
     }
   }
 
+  // Follows a part that a run may not reach.
+  private perhaps<T>(follow: () => T): T {
+    const before = this.certain;
+    this.certain = false;
+    try {
+      return follow();
+    } finally {
+      this.certain = before;
+    }
+  }
+
   private forget(variables: Variable[]): void {
     for (const variable of variables) this.set(variable, undefined);
   }
@@ -185,7 +236,7 @@ class Constants {
     switch (expr.kind) {
       case "number": {
         const value = BigInt(digits(expr.text));
-        const max = expr.type?.kind === "u32" ? U32_MAX : 2147483647n;
+        const max = LARGEST[numberType(expr.type) ?? "i32"];
         return value > max ? TOO_BIG : Number(value);
       }
       case "bool":
@@ -194,6 +245,13 @@ class Constants {
         return expr.variable ? this.values.get(expr.variable) : undefined;
       case "unary":
         return this.unary(expr);
+      case "cast": {
+        const value = this.follow(expr.value);
+        const type = numberType(expr.to.type);
+        // A number too big for its type stays so: rustc's lint on it is enough.
+        if (value === TOO_BIG) return TOO_BIG;
+        return typeof value === "number" && type ? cast(value, type, expr.span) : undefined;
+      }
       case "binary":
         return this.binary(expr);
       case "assign":
@@ -209,7 +267,7 @@ class Constants {
         // knows less, so it would find nothing new. Following it again would double
         // the work at each while inside a test.
         const test = this.branch(() => this.follow(expr.condition));
-        this.loop(expr, expr.body, false, () => this.keep(test));
+        this.perhaps(() => this.loop(expr, expr.body, false, () => this.keep(test)));
         // It runs at least once, and "while false" changes nothing else.
         if (this.keep(test) !== false) this.forget([...assigned(expr)]);
         return undefined;
@@ -225,7 +283,9 @@ class Constants {
       case "for": {
         this.follow(expr.start);
         if (expr.end) this.follow(expr.end);
-        this.loop(expr, expr.body, false, () => this.set(expr.variable, undefined));
+        this.perhaps(() =>
+          this.loop(expr, expr.body, false, () => this.set(expr.variable, undefined)),
+        );
         this.forget([...assigned(expr)]);
         return undefined;
       }
@@ -261,17 +321,27 @@ class Constants {
   }
 
   private block({ statements, tail }: BlockExpr): Value {
+    const before = this.certain;
     for (const statement of statements) {
-      if (statement.kind === "expr") this.follow(statement.expr);
-      else if (statement.value) this.set(statement.variable, this.follow(statement.value));
+      if (statement.kind === "expr") {
+        this.follow(statement.expr);
+        if (mayJump(statement.expr)) this.certain = false;
+      } else if (statement.value) {
+        this.set(statement.variable, this.follow(statement.value));
+        if (mayJump(statement.value)) this.certain = false;
+      }
     }
-    return tail ? this.follow(tail) : undefined;
+    const value = tail ? this.follow(tail) : undefined;
+    this.certain = before;
+    return value;
   }
 
   private if({ condition, then, otherwise }: IfExpr): Value {
     const test = this.follow(condition);
-    const yes = this.branch(() => this.follow(then));
-    const no = this.branch(() => (otherwise ? this.follow(otherwise) : undefined));
+    const yes = this.perhaps(() => this.branch(() => this.follow(then)));
+    const no = this.perhaps(() =>
+      this.branch(() => (otherwise ? this.follow(otherwise) : undefined)),
+    );
     // When only one part leads on, what follows comes from it. rustc does not always
     // know which part runs, so this holds even when we do.
     const thenJumps = jumpsAway(then);
@@ -325,7 +395,7 @@ class Constants {
     if (value === TOO_BIG) outOfRange(number ?? "i32", span);
     if (typeof value === "boolean") return !value;
     if (value === undefined || !number) return undefined;
-    return operator === "-" ? negate(value, number, span) : invert(value, number);
+    return operator === "-" ? negate(value, number, span) : invert(value, number, span);
   }
 
   private binary(expr: BinaryExpr): Value {
@@ -333,7 +403,24 @@ class Constants {
     if (operator === "&&" || operator === "||") return this.either(expr);
     const first = this.follow(left);
     const second = this.follow(right);
-    if (isSum(operator)) return this.sum(operator, first, second, expr.type?.kind, span);
+    if (!isSum(operator)) return this.compared(operator, first, second);
+    const type = numberType(expr.type);
+    if (
+      this.certain &&
+      type &&
+      written(left) &&
+      written(right) &&
+      typeof first === "number" &&
+      typeof second === "number" &&
+      overflows(operator, first, second, type)
+    ) {
+      this.lints.push(overflowLint(span));
+      return undefined;
+    }
+    return this.sum(operator, first, second, expr.type?.kind, span);
+  }
+
+  private compared(operator: BinaryExpr["operator"], first: Value, second: Value): Value {
     const known = (value: Value) => typeof value === "number" || typeof value === "boolean";
     return known(first) && known(second)
       ? compare(operator, first as number, second as number)
@@ -347,7 +434,7 @@ class Constants {
     kind: string | undefined,
     span: Span,
   ): Value {
-    const type = kind === "u32" || kind === "i32" ? kind : null;
+    const type = kind && isNumberKind(kind) ? kind : null;
     if (first === TOO_BIG || second === TOO_BIG) outOfRange(type ?? "i32", span);
     // Zero as a divisor is enough on its own.
     const byZero = (operator === "/" || operator === "%") && second === 0;
@@ -360,7 +447,7 @@ class Constants {
   private either({ operator, left, right }: BinaryExpr): Value {
     const decides = operator === "||";
     const first = this.follow(left);
-    const second = this.branch(() => this.follow(right));
+    const second = this.perhaps(() => this.branch(() => this.follow(right)));
     // Only the left side can lead on, past a right side that jumps away.
     if (jumpsAway(right) || first === decides) return decides;
     if (first === !decides) return this.keep(second);
@@ -382,8 +469,14 @@ class Constants {
   }
 }
 
-export function checkConstants({ body, functions }: Program): void {
-  for (const block of [body, ...functions.map((item) => item.body)]) new Constants().follow(block);
+// Gives the arithmetic_overflow lints, in rustc's order: the main program, then each
+// function. Any other overflow or division by zero is refused as unsupported.
+export function checkConstants({ body, functions }: Program): Diagnostic[] {
+  return [body, ...functions.map((item) => item.body)].flatMap((block) => {
+    const constants = new Constants();
+    constants.follow(block);
+    return constants.lints.sort((a, b) => a.span.start - b.span.start);
+  });
 }
 
 // For the bodies that rustc goes on to lint. See "What rustc can reach" above.

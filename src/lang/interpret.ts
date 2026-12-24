@@ -3,7 +3,7 @@
 // Each method is a generator: to have something worked out, it yields the generator
 // that does it, and run() keeps them on a list of its own. So even very deep recursion
 // in the player's program cannot use up the JavaScript stack.
-import { compare, invert, isSum, negate, numberType, sum, type Sum } from "./arithmetic";
+import { cast, compare, invert, isSum, negate, numberType, sum, type Sum } from "./arithmetic";
 import {
   isBlockLike,
   type AssignExpr,
@@ -13,6 +13,7 @@ import {
   type Expr,
   type ForExpr,
   type IfExpr,
+  type MethodExpr,
   type Program,
   type UnaryExpr,
   type Variable,
@@ -25,12 +26,13 @@ import {
   type Item,
   type RustType,
   type Span,
-  type TraceArg,
   type TraceEvent,
+  type Value as TraceValue,
 } from "./types";
+import { defaultValue, trimRust, utf8Length } from "./values";
 
 // null is (). A borrowed value is the value itself: nothing can tell them apart yet.
-type Value = number | boolean | Item | null;
+type Value = TraceValue | null;
 type Work = Generator<Work, Value, Value>;
 
 // Thrown to leave the program, a loop or a function from wherever we are.
@@ -57,10 +59,10 @@ class Interpreter {
   // else the default for its type.
   private record(
     command: string | null,
-    args: TraceArg[],
+    args: TraceValue[],
     span: Span,
     type: RustType = { kind: "unit" },
-  ): TraceArg | null {
+  ): TraceValue | null {
     const { tick } = this;
     // The type checker lets no call happen outside an instruction, so this is our bug.
     if (!tick) throw new Error("Something happened outside any tick.");
@@ -72,13 +74,12 @@ class Interpreter {
     return result;
   }
 
-  // The default a command gives back: a new thing of its own, 0 or false.
-  private made(type: RustType): TraceArg | null {
-    if (type.kind === "u32" || type.kind === "i32") return 0;
-    if (type.kind === "bool") return false;
-    if (type.kind !== "named") return null;
-    this.items += 1;
-    return { type: type.name, id: this.items };
+  // The default a command gives back: 0, false, "", a new thing of its own, or a list.
+  private made(type: RustType): TraceValue | null {
+    return defaultValue(type, (name): Item => {
+      this.items += 1;
+      return { type: name, id: this.items };
+    });
   }
 
   // Every tick gives at least one event, so that each line that runs can be shown.
@@ -142,7 +143,12 @@ class Interpreter {
       case "number":
         return Number(digits(expr.text));
       case "bool":
+      case "string":
         return expr.value;
+      case "path":
+        return expr.name === "new" ? "" : String(yield this.value(expr.args[0] ?? expr));
+      case "method":
+        return yield this.method(expr);
       case "unit":
         return null;
       case "name":
@@ -153,6 +159,10 @@ class Interpreter {
         return yield this.call(expr);
       case "unary":
         return yield this.unary(expr);
+      case "cast": {
+        const value = Number(yield this.value(expr.value));
+        return cast(value, numberType(expr.to.type) ?? "i32", expr.span);
+      }
       case "binary":
         return yield this.binary(expr);
       case "assign":
@@ -240,7 +250,7 @@ class Interpreter {
     for (const arg of args) values.push(yield this.value(arg));
     if (target?.kind === "command") {
       // No command takes (), so every value is one a trace can hold.
-      return this.record(name, values as TraceArg[], span, target.command.result);
+      return this.record(name, values as TraceValue[], span, target.command.result);
     }
     // The checks refuse a call of anything else.
     if (target?.kind !== "function") throw new Error(`There is no function called ${name}.`);
@@ -258,13 +268,35 @@ class Interpreter {
     }
   }
 
+  private *method({ receiver, name, args }: MethodExpr): Work {
+    const text = String(yield this.value(receiver));
+    const values: Value[] = [];
+    for (const arg of args) values.push(yield this.value(arg));
+    switch (name) {
+      case "len":
+        return utf8Length(text);
+      case "trim":
+        return trimRust(text);
+      case "push_str": {
+        // The type checker lets push_str change only a variable.
+        if (receiver.kind !== "name" || !receiver.variable) throw new Error("push_str on a value.");
+        this.variables.set(receiver.variable, text + String(values[0]));
+        return null;
+      }
+      default:
+        return text; // to_string and clone
+    }
+  }
+
   private *unary({ operator, operand, type, span }: UnaryExpr): Work {
     // -2147483648 fits an i32, though 2147483648 does not.
     if (operator === "-" && operand.kind === "number") return -Number(digits(operand.text)) + 0;
     const value = yield this.value(operand);
     if (typeof value === "boolean") return !value;
     const number = numberType(type) ?? "i32";
-    return operator === "-" ? negate(Number(value), number, span) : invert(Number(value), number);
+    return operator === "-"
+      ? negate(Number(value), number, span)
+      : invert(Number(value), number, span);
   }
 
   private *binary({ operator, left, right, type, span }: BinaryExpr): Work {
@@ -272,6 +304,10 @@ class Interpreter {
     if (operator === "&&") return first ? yield this.value(right) : false;
     if (operator === "||") return first ? true : yield this.value(right);
     const second = yield this.value(right);
+    if (typeof first === "string") {
+      if (operator === "+") return first + String(second);
+      return operator === "==" ? first === second : first !== second;
+    }
     if (!isSum(operator)) return compare(operator, first as number, second as number);
     return sum(operator, Number(first), Number(second), numberType(type) ?? "i32", span);
   }

@@ -763,5 +763,40 @@
     "name": "accepted: give in arm inside loop and break",
     "source": "let c = pick_up();\nloop {\n  let n: u32 = 1;\n  match n {\n    1 => {\n      give(c);\n      break;\n    }\n    _ => {}\n  }\n}",
     "expect": []
+  },
+  {
+    "name": "E0004: a u8 with gaps",
+    "source": "let n: u8 = 3;\nmatch n {\n  0 => walk(1),\n  2..=9 => walk(2),\n}",
+    "expect": [
+      {
+        "code": "E0004",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0004: a u8 missing its largest",
+    "source": "let n: u8 = 3;\nmatch n {\n  0..=254 => walk(1),\n}",
+    "expect": [
+      {
+        "code": "E0004",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "accepted: every u8",
+    "source": "let n: u8 = 3;\nmatch n {\n  0..=100 => walk(1),\n  101..=255 => walk(2),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a usize with a catch-all",
+    "source": "let n: usize = 3;\nmatch n {\n  0 => walk(1),\n  _ => walk(2),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a u8 suffix settles the value",
+    "source": "let n = 3;\nmatch n {\n  3u8 => walk(1),\n  _ => {}\n}",
+    "expect": []
   }
 ]

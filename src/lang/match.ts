@@ -11,7 +11,7 @@ import {
   type Program,
   type Variable,
 } from "./ast";
-import { coerce, ERROR, I32, inWords, isNumber, NEVER, resolve, U32, unify, UNIT } from "./infer";
+import { coerce, ERROR, inWords, isNumber, NEVER, resolve, unify, UNIT } from "./infer";
 import type { Ty } from "./infer";
 import { digits, U32_MAX, Unsupported, type Token } from "./lexer";
 import { isName } from "./syntax";
@@ -31,7 +31,7 @@ export type ArmReader = {
 };
 
 const BLOCK_LIKE = new Set(["{", "if", "match", "while", "loop", "for"]);
-const NUMBER = /^\d[\d_]*([iu]32)?$/;
+const NUMBER = /^\d[\d_]*(u8|u32|usize|i32)?$/;
 
 const through = (first: Span, last: Span): Span => ({
   start: first.start,
@@ -141,8 +141,8 @@ function checkPattern(checker: MatchChecker, found: Pattern, ty: Ty, scrutinee: 
   }
   if (settled.kind === "bool") return wrong("a number");
   for (const number of found.kind === "range" ? [found.start, found.end] : [found]) {
-    const suffix = /[iu]32$/.exec(number.text)?.[0];
-    if (suffix && !unify(ty, suffix === "u32" ? U32 : I32)) {
+    const suffix = /(u8|u32|usize|i32)$/.exec(number.text)?.[0] as NumberKind | undefined;
+    if (suffix && !unify(ty, { kind: suffix })) {
       throw new Unsupported(number.span, "a pattern of another kind of number");
     }
   }
@@ -216,8 +216,10 @@ export function typeMatch(checker: MatchChecker, expr: MatchExpr, wanted: Wanted
 
 // ---- Which values the arms cover
 
-type NumberKind = "u32" | "i32";
+type NumberKind = "u8" | "u32" | "usize" | "i32";
 const LIMITS: Record<NumberKind, [bigint, bigint]> = {
+  u8: [0n, 255n],
+  usize: [0n, 2n ** 64n - 1n],
   u32: [0n, U32_MAX],
   i32: [-2147483648n, 2147483647n],
 };
@@ -267,8 +269,8 @@ function notCovered(witnesses: string[]): string {
 function checkNumber(kind: NumberKind, number: NumberPattern): bigint {
   const value = valueOf(number);
   const [min, max] = LIMITS[kind];
-  if (number.negative && kind === "u32") {
-    throw new Unsupported(number.span, "a negative number", "A u32 cannot be below 0.");
+  if (number.negative && kind !== "i32") {
+    throw new Unsupported(number.span, "a negative number", `A ${kind} cannot be below 0.`);
   }
   if (value < min || value > max) {
     throw new Unsupported(
@@ -315,7 +317,13 @@ const catchesAll = (arm: MatchArm) =>
 // Gives rustc's E0004 for a match, if some value is covered by no arm.
 function exhaustive(expr: MatchExpr): Diagnostic | null {
   const type: RustType | null = expr.scrutinee.type;
-  if (!type || (type.kind !== "u32" && type.kind !== "i32" && type.kind !== "bool")) return null;
+  if (!type) return null;
+  const { kind } = type;
+  if (kind !== "u8" && kind !== "u32" && kind !== "i32" && kind !== "bool") {
+    // rustc's words for a usize depend on the size of a pointer, which we have not copied.
+    if (kind === "usize" && expr.arms.some(catchesAll)) return null;
+    throw new Unsupported(expr.scrutinee.span, `a match on a ${kind} with no _ at the end`);
+  }
   // A pattern of the wrong kind is a type error, after which rustc does not get here.
   const isBool = type.kind === "bool";
   const wrongKind = expr.arms.some(({ patterns }) =>
@@ -326,7 +334,7 @@ function exhaustive(expr: MatchExpr): Diagnostic | null {
   const asValue = expr.type !== null && expr.type.kind !== "unit";
   let witnesses: string[];
   let plain: string;
-  if (type.kind === "bool") {
+  if (kind === "bool") {
     const seen = new Set(
       expr.arms.flatMap(({ patterns }) =>
         patterns.flatMap((p) => (p.kind === "bool" ? [p.value] : [])),
@@ -340,7 +348,6 @@ function exhaustive(expr: MatchExpr): Diagnostic | null {
         : `${who} can be true or false, and this match says nothing about them. Add an arm for each.`;
     if (expr.arms.some(catchesAll)) return null;
   } else {
-    const kind = type.kind;
     const left = gaps(kind, expr.arms);
     if (expr.arms.some(catchesAll)) return null;
     witnesses = left.map((gap) => witness(kind, gap));

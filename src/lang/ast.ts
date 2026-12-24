@@ -27,6 +27,17 @@ type Node = {
 // token is the span of the word itself. span also takes in any brackets around it.
 export type NumberExpr = Node & { kind: "number"; text: string; token: Span }; // such as 1_000u32
 export type BoolExpr = Node & { kind: "bool"; value: boolean };
+export type StringExpr = Node & { kind: "string"; value: string }; // "text", a &str
+// String::from(...) or String::new().
+export type PathExpr = Node & { kind: "path"; name: "from" | "new"; args: Expr[] };
+// receiver.name(args), one of the methods in methods.ts.
+export type MethodExpr = Node & {
+  kind: "method";
+  receiver: Expr;
+  name: string;
+  nameSpan: Span;
+  args: Expr[];
+};
 export type UnitExpr = Node & { kind: "unit" };
 export type NameExpr = Node & {
   kind: "name";
@@ -45,9 +56,12 @@ export type CallExpr = Node & {
   target: Target | null; // null until check.ts
 };
 export type UnaryExpr = Node & { kind: "unary"; operator: "-" | "!"; operand: Expr };
+// value as u8. to is a number type.
+export type CastExpr = Node & { kind: "cast"; value: Expr; to: TypeNode };
 export type BinaryExpr = Node & {
   kind: "binary";
   operator: BinaryOperator;
+  sign: Span; // the operator itself
   left: Expr;
   right: Expr;
 };
@@ -102,10 +116,14 @@ export type ReturnExpr = Node & { kind: "return"; value: Expr | null };
 export type Expr =
   | NumberExpr
   | BoolExpr
+  | StringExpr
+  | PathExpr
+  | MethodExpr
   | UnitExpr
   | NameExpr
   | CallExpr
   | UnaryExpr
+  | CastExpr
   | BinaryExpr
   | AssignExpr
   | BorrowExpr
@@ -165,9 +183,15 @@ export function isBlockLike(expr: Expr): boolean {
 export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
   switch (expr.kind) {
     case "call":
+    case "path":
+      return expr.args.forEach(visit);
+    case "method":
+      visit(expr.receiver);
       return expr.args.forEach(visit);
     case "unary":
       return visit(expr.operand);
+    case "cast":
+      return visit(expr.value);
     case "binary":
       visit(expr.left);
       return visit(expr.right);

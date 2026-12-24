@@ -14,10 +14,12 @@ import {
   type ForExpr,
   type IfExpr,
   type MatchExpr,
+  type MethodExpr,
   type ReturnExpr,
   type Variable,
 } from "./ast";
 import { Unsupported } from "./lexer";
+import { method } from "./methods";
 import type { RustType, Span } from "./types";
 
 // Where a value goes that is moved into a local, so that an error can say it.
@@ -174,7 +176,8 @@ class Lowering {
 
   private variable(variable: Variable, origin: Local["origin"]): Local {
     const { name, span, mutable, type } = variable;
-    const copy = type?.kind !== "named" && !(type?.kind === "ref" && type.mutable);
+    const copy =
+      type?.kind !== "named" && type?.kind !== "String" && !(type?.kind === "ref" && type.mutable);
     const goes: Destination = { kind: "variable", name };
     const local: Local = { name, span, mutable, copy, ref: type?.kind === "ref", origin, goes };
     // Only the body's own curly brackets are around a variable that is not inner.
@@ -219,8 +222,18 @@ class Lowering {
     switch (expr.kind) {
       case "number":
       case "bool":
+      case "string":
       case "unit":
         return this.assign(to, span);
+      case "path": {
+        const values = expr.args.map((arg) => this.operand(arg));
+        for (const value of values)
+          this.add({ kind: "use", from: value, call: span, span: value.span });
+        this.cut();
+        return this.assign(to, span);
+      }
+      case "method":
+        return this.method(expr, to);
       case "name": {
         const from = this.find(expr.variable);
         if (expr.reborrow) return this.borrow(from, expr.reborrow === "mutable", true, to, span);
@@ -238,6 +251,10 @@ class Lowering {
         if (expr.operator === "-" && expr.operand.kind !== "number") this.cut();
         return this.assign(to, span);
       }
+      case "cast":
+        // A cast never stops the program: it keeps the lowest bits.
+        this.use(this.operand(expr.value), expr.value.span);
+        return this.assign(to, span);
       case "binary":
         return this.binary(expr, to);
       case "assign": {
@@ -329,6 +346,43 @@ class Lowering {
     this.assign(to, span, to.ref ? values.filter(({ ref }) => ref) : [], true);
   }
 
+  // The value before the dot, as the method takes it. A String in a variable is lent,
+  // and anything else is a value of its own, such as a &str.
+  private receiver(expr: MethodExpr): { value: Local; changing: boolean } {
+    const { receiver } = expr;
+    const changing = method(expr.name)?.receiver === "mutRef";
+    if (receiver.kind === "name" && receiver.type?.kind === "String") {
+      const type: RustType = { kind: "ref", mutable: changing, to: receiver.type };
+      const value = this.temporary(receiver.span, NOTHING, type);
+      // rustc lets the values given to the method look at the text, until the call.
+      this.borrow(this.find(receiver.variable), changing, false, value, receiver.span, changing);
+      return { value, changing };
+    }
+    return { value: this.operand(receiver), changing: false };
+  }
+
+  private method(expr: MethodExpr, to: Local): void {
+    const { span } = expr;
+    const { value, changing } = this.receiver(expr);
+    const args = expr.args.map((arg) => this.operand(arg));
+    if (changing) this.add({ kind: "activate", from: value, span });
+    for (const given of [value, ...args]) {
+      this.add({ kind: "use", from: given, call: span, span: given.span });
+    }
+    this.cut();
+    // trim gives back a &str that borrows from the text it was given.
+    this.assign(to, span, expr.name === "trim" ? [value] : [], true);
+  }
+
+  // A String in a variable is lent to == and !=, not given away.
+  private compared(expr: Expr): Local {
+    if (expr.kind !== "name" || expr.type?.kind !== "String") return this.operand(expr);
+    const type: RustType = { kind: "ref", mutable: false, to: expr.type };
+    const value = this.temporary(expr.span, NOTHING, type);
+    this.borrow(this.find(expr.variable), false, false, value, expr.span);
+    return value;
+  }
+
   private binary(expr: BinaryExpr, to: Local): void {
     const { operator, left, right, span } = expr;
     if (operator === "&&" || operator === "||") {
@@ -342,8 +396,9 @@ class Lowering {
       this.at = this.join(end, settled);
       return;
     }
-    const first = this.operand(left);
-    const second = this.operand(right);
+    const comparing = operator === "==" || operator === "!=";
+    const first = comparing ? this.compared(left) : this.operand(left);
+    const second = comparing ? this.compared(right) : this.operand(right);
     this.use(first, left.span);
     this.use(second, right.span);
     if (isSum(operator)) this.cut();

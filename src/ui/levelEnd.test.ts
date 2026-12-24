@@ -56,8 +56,12 @@ describe("a level as the level screen tells it", () => {
     const progress = play(emptyProgress(), level(1), ["1.1", "1.2", "1.3", "1.4"]);
     expect(progress.levels[1]).toMatchObject({ passed: false, earned: 8 });
     expect(summaryOf(progress, 1)).toContain("The next level needs 9.");
-    // Only 1.1 of level 1 is in the game yet, and it has a changed puzzle.
-    expect(winBackSteps(progress, steps, 1).map((step) => step.id)).toEqual(["1.1"]);
+    // The hinted steps that are in the game, each with a changed puzzle.
+    const inGame = steps
+      .filter((step) => ["1.1", "1.2", "1.3", "1.4"].includes(step.id) && step.remix !== null)
+      .map((step) => step.id);
+    expect(inGame).toContain("1.1");
+    expect(winBackSteps(progress, steps, 1).map((step) => step.id)).toEqual(inGame);
   });
 
   it("recovers when a changed puzzle is replayed with no hint", () => {

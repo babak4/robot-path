@@ -6,7 +6,10 @@ import type {
   BlockExpr,
   BorrowExpr,
   CallExpr,
+  CastExpr,
   Expr,
+  MethodExpr,
+  PathExpr,
   ForExpr,
   FunctionItem,
   IfExpr,
@@ -22,7 +25,8 @@ import type {
   Variable,
 } from "./ast";
 import { lacksLifetime } from "./check";
-import { count, wants } from "./commands";
+import { method } from "./methods";
+import { count, rustType, wants } from "./commands";
 import {
   BOOL,
   coerce,
@@ -30,11 +34,17 @@ import {
   I32,
   inWords,
   isNumber,
+  isNumberKind,
+  isUnsigned,
   NEVER,
   newInt,
   resolve,
   U32,
+  STR,
+  STRING,
+  U8,
   unify,
+  USIZE,
   UNIT,
   written,
   type Ty,
@@ -116,12 +126,26 @@ class Checker {
     this.report("E0308", "mismatched types", plain, span);
   }
 
-  private fromRust(type: RustType): Ty {
+  // at is where to point if the checker cannot judge the type yet, such as a call of a
+  // command that gives a String.
+  private fromRust(type: RustType, at?: Span): Ty {
     if (type.kind === "named") return { kind: "named", name: type.name };
     if (type.kind === "ref") {
-      return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to) };
+      return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to, at) };
     }
-    return { u32: U32, i32: I32, bool: BOOL, unit: UNIT }[type.kind];
+    const known = {
+      u8: U8,
+      u32: U32,
+      usize: USIZE,
+      i32: I32,
+      bool: BOOL,
+      unit: UNIT,
+      String: STRING,
+      str: { kind: "str" },
+    } as const;
+    if (type.kind in known) return known[type.kind as keyof typeof known];
+    const span = at ?? { start: 0, end: 0, line: 1 };
+    throw new Unsupported(span, `a command that takes or gives ${rustType(type)}`);
   }
 
   // Checks an expression. When something is wanted of it, says if it does not fit.
@@ -156,6 +180,12 @@ class Checker {
         return this.number(expr);
       case "bool":
         return BOOL;
+      case "string":
+        return STR;
+      case "path":
+        return this.path(expr);
+      case "method":
+        return this.method(expr);
       case "unit":
         return UNIT;
       case "name":
@@ -164,6 +194,8 @@ class Checker {
         return this.call(expr);
       case "unary":
         return this.unary(expr, wanted);
+      case "cast":
+        return this.cast(expr);
       case "binary":
         return this.binary(expr);
       case "assign": {
@@ -237,11 +269,80 @@ class Checker {
   }
 
   private number(expr: NumberExpr): Ty {
-    const suffix = /[iu]32$/.exec(expr.text)?.[0];
-    let ty = newInt();
-    if (suffix) ty = suffix === "u32" ? U32 : I32;
+    const suffix = /(u8|u32|usize|i32)$/.exec(expr.text)?.[0];
+    const suffixes: Record<string, Ty> = { u8: U8, u32: U32, usize: USIZE, i32: I32 };
+    const ty = (suffix && suffixes[suffix]) || newInt();
     this.literals.push({ expr, ty, negated: false, givenTo: null, excludedEnd: false });
     return ty;
+  }
+
+  private path({ name, args, span }: PathExpr): Ty {
+    if (name === "new" && args.length === 0) return STRING;
+    const [arg] = args;
+    if (name !== "from" || !arg || args.length > 1) {
+      throw new Unsupported(span, `String::${name} with ${count(args.length, "value")}`);
+    }
+    const ty = resolve(this.typeOf(arg, null));
+    if (ty.kind === "error") return STRING;
+    // String::from takes a &str, or a String, or other things that we do not know.
+    if (!coerce(ty, STR)) throw new Unsupported(arg.span, "String::from with this kind of value");
+    return STRING;
+  }
+
+  // The text a method works on: a String, a &str or a &String.
+  private text(ty: Ty): "String" | "str" | null {
+    const found = resolve(ty);
+    if (found.kind === "String") return "String";
+    if (found.kind !== "ref") return null;
+    const to = resolve(found.to);
+    return to.kind === "String" ? "String" : to.kind === "str" ? "str" : null;
+  }
+
+  private method(expr: MethodExpr): Ty {
+    const { receiver, name, args, span } = expr;
+    const found = method(name);
+    // Only a value that lives on: a variable, written text, or the trim of one.
+    const lives =
+      receiver.kind === "name" ||
+      receiver.kind === "string" ||
+      (receiver.kind === "method" && receiver.name === "trim");
+    if (!found || !lives) {
+      throw new Unsupported(span, "a method on this value", "Put the value in a variable first.");
+    }
+    const ty = resolve(this.typeOf(receiver, null));
+    if (ty.kind === "error") return ERROR;
+    const text = this.text(ty);
+    if (!text) throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
+    // Through a reference, rustc says other things for a method that changes the text.
+    const owned = resolve(ty).kind === "String";
+    if ((found.receiver === "mutRef" || name === "clone") && !owned) {
+      throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
+    }
+    if (args.length !== found.params.length) {
+      throw new Unsupported(span, `.${name}() with ${count(args.length, "value")}`);
+    }
+    for (const arg of args) {
+      const given = resolve(this.typeOf(arg, null));
+      if (given.kind !== "error" && !coerce(given, STR)) {
+        throw new Unsupported(arg.span, `.${name}() with this kind of value`);
+      }
+    }
+    return { usize: USIZE, "&str": STR, String: STRING, unit: UNIT }[found.result];
+  }
+
+  // as between the number types. rustc gives a number written straight before as the
+  // type it is cast to, so 300 as u8 is too big for a u8.
+  private cast({ value, to, span }: CastExpr): Ty {
+    const target = this.fromRust(to.type);
+    if (value.kind === "number") {
+      unify(this.number(value), target);
+      return target;
+    }
+    const ty = resolve(this.typeOf(value, null));
+    if (ty.kind !== "error" && !isNumber(ty)) {
+      throw new Unsupported(span, "as with a value that is not a whole number");
+    }
+    return target;
   }
 
   private unary({ operator, operand, span }: UnaryExpr, wanted: Wanted): Ty {
@@ -254,12 +355,12 @@ class Checker {
       throw new Unsupported(span, "! before something that is not true, false or a number");
     }
     const sign = { start: span.start, end: span.start + 1, line: span.line };
-    if (!isNumber(ty) || ty.kind === "u32") throw new Unsupported(sign, "a negative number");
+    if (!isNumber(ty) || isUnsigned(ty)) throw new Unsupported(sign, "a negative number");
     if (operand.kind === "number") {
       const literal = this.literals.at(-1);
       if (literal?.expr === operand) literal.negated = true;
     }
-    // It may yet turn out to be a u32, which cannot be negative.
+    // It may yet turn out to be unsigned, such as a u32, which cannot be negative.
     if (ty.kind === "int") this.negations.push({ span: sign, ty });
     return ty;
   }
@@ -286,6 +387,8 @@ class Checker {
       return BOOL;
     }
     const first = this.check(left, null);
+    const text = this.text(first);
+    if (text) return this.textOperator(expr, first, text);
     if (["+", "-", "*", "/", "%"].includes(operator)) {
       return this.sum(first, this.check(right, null), span);
     }
@@ -293,8 +396,47 @@ class Checker {
     return BOOL;
   }
 
+  // String + &str, and == or != between two texts.
+  private textOperator(expr: BinaryExpr, left: Ty, text: "String" | "str"): Ty {
+    const { operator, right, span } = expr;
+    const second = resolve(this.check(right, null));
+    if (second.kind === "error") return operator === "+" ? STRING : BOOL;
+    const owned = resolve(left).kind === "String";
+    if (operator === "+") {
+      if (owned && coerce(second, STR)) return STRING;
+      // rustc's E0369, for two pieces of written text or &str.
+      const isStr = (ty: Ty) => {
+        const found = resolve(ty);
+        return found.kind === "ref" && !found.mutable && resolve(found.to).kind === "str";
+      };
+      if (isStr(left) && isStr(second)) {
+        const sign = expr.sign;
+        const plain =
+          "Two pieces of &str cannot be added with +. Make the first one a String, like this: String::from(...) + ...";
+        this.report("E0369", "cannot add `&str` to `&str`", plain, sign);
+        return ERROR;
+      }
+      throw new Unsupported(span, "+ with these kinds of value");
+    }
+    if (operator === "==" || operator === "!=") {
+      // String and &str can be compared each way, but not a &String with a String.
+      const kind = (ty: Ty) => {
+        const found = resolve(ty);
+        if (found.kind === "String") return "String";
+        if (found.kind === "ref" && !found.mutable && resolve(found.to).kind === "str")
+          return "str";
+        return null;
+      };
+      const a = kind(left);
+      const b = kind(second);
+      if (a && b) return BOOL;
+    }
+    void text;
+    throw new Unsupported(span, `${operator} with these kinds of value`);
+  }
+
   private compare(left: Ty, right: Expr, span: Span): void {
-    if (["u32", "i32", "bool"].includes(left.kind)) {
+    if (left.kind === "bool" || isNumberKind(left.kind)) {
       const lead = "both sides of a comparison must be the same kind. The right side must be";
       this.check(right, { ty: left, lead });
       return;
@@ -315,7 +457,7 @@ class Checker {
       if (target) this.errors.push(target.error);
       return ERROR;
     }
-    const called = this.called(target);
+    const called = this.called(target, expr.span);
     const { signature, params, result } = called;
     const given = expr.args.length;
     const wrong: { span: Span; wanted: NonNullable<Wanted>; ty: Ty }[] = [];
@@ -370,13 +512,13 @@ class Checker {
     return { kind: "ref", mutable, to };
   }
 
-  private called(target: Exclude<Target, { kind: "unknown" }>): Called {
+  private called(target: Exclude<Target, { kind: "unknown" }>, at: Span): Called {
     if (target.kind === "command") {
       const { command } = target;
       return {
         signature: command,
-        params: command.params.map((param) => this.fromRust(param.type)),
-        result: this.fromRust(command.result),
+        params: command.params.map((param) => this.fromRust(param.type, at)),
+        result: this.fromRust(command.result, at),
       };
     }
     const { item } = target;
@@ -569,7 +711,7 @@ class Checker {
   private notAnIterator(variable: Variable, start: Expr, first: Ty, refuse: () => never): void {
     const kind = first.kind;
     let rust: string;
-    if (kind === "u32" || kind === "i32" || kind === "bool") rust = kind;
+    if (kind === "bool" || isNumberKind(kind)) rust = kind;
     else if (kind === "int" && start.kind === "number") rust = "{integer}";
     else return refuse();
     const name = variable.name;
@@ -679,7 +821,7 @@ class Checker {
   // Settles what is left open, and writes the types into the tree.
   finish(): void {
     for (const { span, ty } of this.negations) {
-      if (resolve(ty).kind === "u32") throw new Unsupported(span, "a negative number");
+      if (isUnsigned(ty)) throw new Unsupported(span, "a negative number");
     }
     // The type of what a & points to may have been settled only later.
     for (const { ty, span } of this.lent) {

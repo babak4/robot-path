@@ -47,10 +47,45 @@ const WORDS: Partial<Record<string, Idea>> = {
   Vec: "Vec",
 };
 
+// A name made again with let while the first one can still be seen. Names made in a
+// function cannot be seen in another, nor in a block beside it. A let's own name comes
+// into sight only after its ;, so `let n = n + 1;` sees the n before it.
+function shadows(tokens: Token[]): boolean {
+  // One scope for each open {. A function's body sees nothing outside it.
+  type Scope = { names: Set<string>; pending: string[]; ownFunction: boolean };
+  const scopes: Scope[] = [{ names: new Set(), pending: [], ownFunction: true }];
+  let functionNext = false;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    const scope = scopes.at(-1);
+    if (!token || !scope) break;
+    if (token.text === "fn") functionNext = true;
+    else if (token.text === "{") {
+      scopes.push({ names: new Set(), pending: [], ownFunction: functionNext });
+      functionNext = false;
+    } else if (token.text === "}") {
+      if (scopes.length > 1) scopes.pop();
+    } else if (token.text === ";") {
+      scope.pending.forEach((name) => scope.names.add(name));
+      scope.pending = [];
+    } else if (token.text === "let") {
+      const next = tokens[i + 1];
+      const name = next?.text === "mut" ? tokens[i + 2] : next;
+      if (name?.kind !== "word") continue;
+      for (let at = scopes.length - 1; at >= 0; at -= 1) {
+        const seen = scopes[at];
+        if (seen?.names.has(name.text)) return true;
+        if (seen?.ownFunction) break;
+      }
+      scope.pending.push(name.text);
+    }
+  }
+  return false;
+}
+
 // The ideas that only some shapes of code show. The others in Idea are found here as
 // their language features arrive (M5 and M6); until then they are never found.
 function shapes(tokens: Token[], found: Set<Idea>): void {
-  const lets = new Set<string>();
   tokens.forEach((token, i) => {
     const next = tokens[i + 1];
     const after = tokens[i + 2];
@@ -62,14 +97,12 @@ function shapes(tokens: Token[], found: Set<Idea>): void {
     }
     if (token.text === "let") {
       const name = next?.text === "mut" ? after : next;
-      if (name?.kind === "word") {
-        if (lets.has(name.text)) found.add("shadow");
-        lets.add(name.text);
-        const colon = tokens[tokens.indexOf(name) + 1];
-        if (colon?.text === ":") found.add("type");
+      if (name?.kind === "word" && tokens[tokens.indexOf(name) + 1]?.text === ":") {
+        found.add("type");
       }
     }
   });
+  if (shadows(tokens)) found.add("shadow");
 }
 
 export function ideasIn(source: string): Set<Idea> {

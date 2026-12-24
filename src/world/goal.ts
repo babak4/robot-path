@@ -1,4 +1,4 @@
-import { TICK_LIMIT, type RunResult, type TraceArg } from "../lang";
+import { sameValue, TICK_LIMIT, type RunResult, type Value } from "../lang";
 import type { Blocker, Frame, Goal, MapSpec, Outcome, Task } from "./types";
 
 type Stopped = Extract<RunResult, { kind: "trace" }>["stopped"];
@@ -34,10 +34,7 @@ function whatHappened(frames: Frame[], stopped: Stopped): string {
 const UNFINISHED = " The program must come to an end to count.";
 
 // Two values are the same if they are equal, or are the same item.
-function same(wanted: TraceArg, given: TraceArg | undefined): boolean {
-  if (typeof wanted === "object") return typeof given === "object" && given.id === wanted.id;
-  return wanted === given;
-}
+const same = (wanted: Value, given: Value | undefined) => sameValue(wanted, given);
 
 export function judge(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stopped): Outcome {
   const outcome = judgeFinished(map, goal, frames, stopped);

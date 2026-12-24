@@ -13,6 +13,9 @@ export type Puzzle = {
   // A blocks step has blocks, a gaps step has gaps, and a typed step has neither.
   blocks?: BlockTemplate[]; // the palette: every kind of line in the solution, and one more
   gaps?: string; // the program, with "____" for each gap
+  // What is different about a remix that the briefing cannot say, such as its numbers.
+  // Shown in the card that says the puzzle has changed.
+  note?: string;
 };
 
 export type Step = {
