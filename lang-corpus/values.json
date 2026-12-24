@@ -1978,5 +1978,55 @@
         "line": 2
       }
     ]
+  },
+  {
+    "name": "accepted: let with an underscore",
+    "source": "let _ = 5;\nwalk(1);",
+    "expect": []
+  },
+  {
+    "name": "accepted: let with an underscore, twice",
+    "source": "let _ = receive();\nlet _ = receive();\nwalk(1);",
+    "expect": []
+  },
+  {
+    "name": "accepted: let with an underscore and a type",
+    "source": "let _: u32 = 4;\nturn_left();",
+    "expect": []
+  },
+  {
+    "name": "accepted: let with an underscore and a sum",
+    "source": "let a = 2;\nlet _ = a + 1;\nwalk(a);",
+    "expect": []
+  },
+  {
+    "name": "overflowing_literals: let with an underscore",
+    "source": "let _: u8 = 300;",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: let with an underscore",
+    "source": "let _ = 250u8 + 10;",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: let with an underscore and the wrong type",
+    "source": "let _: bool = 1;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
   }
 ]

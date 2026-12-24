@@ -268,12 +268,16 @@ class Parser {
   private letStatement(): LetStatement {
     const first = this.next().span;
     if (this.is("(")) return this.letPattern(first);
-    const mutable = this.take("mut") !== undefined;
-    const variable = this.variable(this.name(), mutable);
+    // let _ = ... works the value out and keeps nothing.
+    const underscore = this.take("_");
+    const mutable = !underscore && this.take("mut") !== undefined;
+    const variable = this.variable(underscore ?? this.name(), mutable);
     const annotation = this.take(":") ? this.typeNode() : null;
     let value: Expr | null = null;
     if (this.take("=")) value = this.expression(false);
     else if (!this.is(";")) this.refuse(this.next());
+    // let _ = name; does not even move the value, which our checks do not copy.
+    if (underscore && (!value || value.kind === "name")) this.refuse(underscore, "let _ like this");
     return { kind: "let", variable, annotation, value, span: this.spanFrom(first) };
   }
 

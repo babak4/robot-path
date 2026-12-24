@@ -27,6 +27,8 @@ describe("ideasIn", () => {
     expect(shadow("let n = 1;\nfn a() {\n  let n = 2;\n}")).toBe(false);
     // The name is not in sight in its own value.
     expect(shadow("let n = {\n  let n = 1;\n  n\n};")).toBe(false);
+    // let _ names nothing.
+    expect(shadow("let _ = 1;\nlet _ = 2;")).toBe(false);
     // In a loop's body, a name made before the loop.
     expect(shadow("let n = 1;\nfor i in 0..2 {\n  let n = i;\n}")).toBe(true);
   });

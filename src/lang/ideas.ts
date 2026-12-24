@@ -71,7 +71,7 @@ function shadows(tokens: Token[]): boolean {
     } else if (token.text === "let") {
       const next = tokens[i + 1];
       const name = next?.text === "mut" ? tokens[i + 2] : next;
-      if (name?.kind !== "word") continue;
+      if (name?.kind !== "word" || name.text === "_") continue;
       for (let at = scopes.length - 1; at >= 0; at -= 1) {
         const seen = scopes[at];
         if (seen?.names.has(name.text)) return true;

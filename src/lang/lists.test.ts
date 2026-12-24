@@ -24,6 +24,11 @@ describe("tuples and arrays", () => {
     expect(given("let f = [88, 91];\nfor v in f {\n  tune(v);\n}")).toEqual([[88], [91]]);
     expect(given("for _ in [5, 6, 7] {\n  turn_left();\n}")).toEqual([[], [], []]);
   });
+  it("works out the value of let _, and keeps nothing", () => {
+    expect(given("let _ = receive();\nwalk(1);")).toEqual([[], [1]]);
+    expect(run("let s = String::new();\nlet _ = s;", commands).kind).toBe("unsupported");
+    expect(run("let mut _ = 3;", commands).kind).toBe("unsupported");
+  });
   it("lets a parameter with mut change", () => {
     expect(given("fn far(mut n: u32) {\n  n += 1;\n  walk(n);\n}\nfar(2);")).toEqual([[3]]);
   });
