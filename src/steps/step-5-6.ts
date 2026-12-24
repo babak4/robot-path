@@ -90,14 +90,11 @@ export const step56: Step = {
   docsUrl:
     "https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html#dangling-references",
   briefing:
-    "The first and last knots of the rope are worn. Only the 4 in the middle are safe to tie " +
-    "on with. A function can give back a slice of what it was lent, but the rope must still " +
-    "be there when the slice is used. Write safe_part to take the rope as &[u32] and give " +
-    "back the safe knots. Tie on, then lead the crew to the beacon. You can use the three " +
-    "moves, take_rope() and tie(part).",
+    "The first and last knots of the rope are worn. Only the 4 in the middle are safe to tie on with. A function can give back a slice of what it was lent, but the rope must still be there when the slice is used. Write safe_part to take the rope as &[u32] and give back the safe knots. Tie on, then lead the crew to the beacon. You can use walk(tiles), turn_left(), turn_right(), take_rope() and tie(part).",
   goalText:
     "Tie on with the safe knots, using a function that gives back a reference, then walk to the beacon.",
-  successText: "Everyone is out of the caves. The caretaker lit the way, and the lights came on.",
+  successText:
+    "Everyone is out of the caves. Something in there lit their way, and the Wren's lights work again.",
   pythonNote:
     "Python keeps an object for as long as any name points to it. In Rust the owner decides. " +
     "A reference may never outlive the value it points to, and the compiler checks that.",

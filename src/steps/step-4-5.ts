@@ -1,5 +1,5 @@
 import { command } from "../lang";
-import { mapFromText, type MapSpec } from "../world";
+import { mapFromText, type MapSpec, type Position } from "../world";
 import type { Puzzle, Step } from "./types";
 
 const commands: Puzzle["commands"] = [
@@ -13,8 +13,8 @@ const commands: Puzzle["commands"] = [
 
 const cloneable = ["Map"];
 
-const trade = (rows: string[], robot: MapSpec["robot"], drone: MapSpec["robot"]): MapSpec => ({
-  ...mapFromText(rows, robot, null, { drone: { x: drone.x, y: drone.y } }),
+const trade = (rows: string[], robot: MapSpec["robot"], drone: Position): MapSpec => ({
+  ...mapFromText(rows, robot, null, { drone }),
   inputs: {
     take_map: [{ type: "Map", id: 1 }],
     take_battery: [{ type: "Battery", id: 1 }],
@@ -86,7 +86,7 @@ export const step45: Step = {
     map: trade(
       ["gggggggg", "ggrggcgg", "gggggggg", "gppppggg", "gggggggg", "gcggggrg", "gggggggg"],
       { x: 4, y: 3, facing: "east" },
-      { x: 5, y: 3, facing: "west" },
+      { x: 5, y: 3 },
     ),
     commands,
     cloneable,
@@ -115,8 +115,8 @@ export const step45: Step = {
   remix: {
     map: trade(
       ["gggggggg", "ggcggrgg", "gggggggg", "ggppppgg", "gggggggg", "grggggcg", "gggggggg"],
-      { x: 3, y: 3, facing: "west" },
-      { x: 2, y: 3, facing: "east" },
+      { x: 3, y: 3, facing: "north" },
+      { x: 3, y: 2 },
     ),
     note: "This time a second drone waits behind the first. Give each of them a map, and keep one.",
     commands,

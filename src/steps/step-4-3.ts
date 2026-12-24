@@ -39,9 +39,7 @@ export const step43: Step = {
   subject: "Moves into functions",
   docsUrl: "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#ownership-and-functions",
   briefing:
-    "A cargo drone will trade, but it keeps whatever it is given. Pick up the crate, scan it, " +
-    "then walk to the drone and hand the crate over. Passing a value to a function moves it: " +
-    "the function owns it now. To let scan just look at the crate, write &crate_a.",
+    "A cargo drone will trade, but it keeps whatever it is given. Pick up the crate, scan it, then walk to the drone and hand the crate over. Passing a value to a function moves it: the function owns it now. To let scan just look at the crate, write &crate_a. You can use walk(tiles), turn_left(), turn_right(), pick_up(), scan(item) and give_to_drone(item).",
   goalText: "Scan the crate, then give it to the drone.",
   successText: "The drone has the crate, and Ferro scanned it first.",
   pythonNote:

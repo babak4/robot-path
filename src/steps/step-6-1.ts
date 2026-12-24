@@ -45,11 +45,7 @@ export const step61: Step = {
   subject: "Structs",
   docsUrl: "https://doc.rust-lang.org/book/ch05-01-defining-structs.html",
   briefing:
-    "The crystal is back with the caretaker, and the sky is open. The Wren's computer has " +
-    "forgotten what a ship is, so describe it. A struct puts named values together. Each " +
-    "field has a name and a type, with commas between. Ship { fuel: 90, ... } makes one, " +
-    "and ship.fuel reads a field. The fuel is 90 and the doors are closed. " +
-    "You can use set_fuel(level) and set_doors(closed).",
+    "The crew are back at the Wren, and the sky is quiet. The ship's computer has forgotten what a ship is, so describe it. A struct puts named values together. Each field has a name and a type, with commas between. Ship { fuel: 90, ... } makes one, and ship.fuel reads a field. The fuel is 90, and it is true that the doors are closed. You can use set_fuel(level) and set_doors(closed).",
   goalText: "Show the state of the ship on its panel, from the fields of a struct.",
   successText: "The Wren knows itself again: 90 litres of fuel, and its doors closed.",
   pythonNote:
