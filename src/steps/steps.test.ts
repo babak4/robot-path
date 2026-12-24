@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fromSource, toSource, valuesFrom } from "../blocks";
 import { run } from "../lang";
 import { judge, simulate } from "../world";
 import { drafts, nextStep, steps } from "./index";
@@ -16,12 +17,31 @@ describe.each([...steps, ...drafts])("step $id", (step) => {
   });
 });
 
+describe.each([...steps, ...drafts])("step $id", (step) => {
+  it("has the data its editor needs, on the puzzle and the remix", () => {
+    for (const puzzle of [step.puzzle, step.remix ?? step.puzzle]) {
+      expect(puzzle.blocks !== undefined).toBe(step.mode === "blocks");
+      expect(puzzle.gaps !== undefined).toBe(step.mode === "gaps");
+    }
+  });
+});
+
 describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
   it("is solved by its solution", () => {
     const result = run(puzzle.solution, puzzle.commands);
     if (result.kind !== "trace") throw new Error(`The solution gave: ${result.kind}`);
     const frames = simulate(puzzle.map, result.events);
     expect(judge(puzzle.map, puzzle.goal, frames, result.stopped)).toEqual({ reached: true });
+  });
+
+  it("can be entered with its own editor, solution and mistakes alike", () => {
+    for (const source of [puzzle.solution, ...puzzle.mistakes.map((m) => m.source)]) {
+      if (puzzle.blocks) {
+        const nodes = fromSource(source, puzzle.blocks);
+        expect(nodes && toSource(nodes, puzzle.blocks), source).toBe(source);
+      }
+      if (puzzle.gaps !== undefined) expect(valuesFrom(source, puzzle.gaps), source).not.toBeNull();
+    }
   });
 
   it("has at least 3 mistakes", () => {
@@ -41,8 +61,8 @@ describe("steps", () => {
     expect(steps[0]?.id).toBe("1.1");
   });
 
-  it("has step 4.3 after 1.1, and keeps drafts out of the game", () => {
-    expect(steps.map((step) => step.id)).toEqual(["1.1", "4.3"]);
+  it("has 2.1 and 4.3 after 1.1, and keeps drafts out of the game", () => {
+    expect(steps.map((step) => step.id)).toEqual(["1.1", "2.1", "4.3"]);
     for (const draft of drafts) expect(steps).not.toContain(draft);
   });
 

@@ -526,7 +526,13 @@ class Checker {
     const refuse = (): never => {
       throw new Unsupported(start.span, "a for over something that is not a range of numbers");
     };
-    if (first.kind !== "error" && (!end || !isNumber(first))) refuse();
+    if (!end && first.kind !== "error") {
+      this.notAnIterator(variable, start, first, refuse);
+      this.variables.set(variable, { kind: "open", settled: null });
+      this.body(body, false);
+      return UNIT;
+    }
+    if (first.kind !== "error" && !isNumber(first)) refuse();
     if (end && first.kind === "error") {
       // rustc wants nothing of the other end, so an if or a block there agrees with itself.
       this.typeOf(end, { ty: ERROR, lead: "" });
@@ -541,6 +547,24 @@ class Checker {
     this.variables.set(variable, first.kind === "error" ? open : first);
     this.body(body, false);
     return UNIT;
+  }
+
+  // rustc's E0277 for a for over one number or bool. Its name for an unsettled number
+  // is {integer} only straight from a literal, so anything else is left unjudged.
+  private notAnIterator(variable: Variable, start: Expr, first: Ty, refuse: () => never): void {
+    const kind = first.kind;
+    let rust: string;
+    if (kind === "u32" || kind === "i32" || kind === "bool") rust = kind;
+    else if (kind === "int" && start.kind === "number") rust = "{integer}";
+    else return refuse();
+    const name = variable.name;
+    const plain =
+      kind === "bool"
+        ? `a for loop goes through a range, such as 1..4, but here ${name} would go through ` +
+          "true or false. To repeat while something is true, use while."
+        : `a for loop goes through a range, such as 1..4, but here ${name} would go through ` +
+          "one number. Write the start and the end, with .. between them.";
+    this.report("E0277", `\`${rust}\` is not an iterator`, plain, start.span);
   }
 
   private jump({ kind, span }: JumpExpr): Ty {

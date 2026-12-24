@@ -8,7 +8,7 @@ The hardest part is the ownership checker, so it is proved early, on step 4.3, b
 
 ## Where things stand
 
-As of 24 December 2026, on `main`:
+As of 24 December 2026, on the branch for M4 to M8:
 
 | Milestone | State | Details |
 | --- | --- | --- |
@@ -16,9 +16,10 @@ As of 24 December 2026, on `main`:
 | M1. One playable step | Done | [Plan](superpowers/plans/2026-12-22-m1-playable-step.md) |
 | M2. Ownership checker | Done | [Plan](superpowers/plans/2026-12-23-m2-ownership-checker.md) |
 | M3. Scoring, hints and saving | Done, apart from two boxes that need a full level | They are finished in M5 |
-| M4 to M8 | Not started | [Plan](superpowers/plans/2026-12-24-m4-to-m8.md) and [step sheets](superpowers/plans/2026-12-24-m4-to-m8-step-sheets.md) |
+| M4. Input for levels 1 and 2 | Done | [Decisions](decisions/M4.md) |
+| M5 to M8 | Not started | [Plan](superpowers/plans/2026-12-24-m4-to-m8.md) and [step sheets](superpowers/plans/2026-12-24-m4-to-m8-step-sheets.md) |
 
-Steps 1.1 and 4.3 are in the game, out of 41. A draft of 5.4 is checked but not in the game. Neither step has a remix yet.
+Steps 1.1 (blocks), 2.1 (gaps) and 4.3 (typed) are in the game, out of 41. 1.1 and 2.1 have remixes. A draft of 5.4 is checked but not in the game.
 
 **M4 to M8 are built in one run with nobody to ask.** The plan for them answers every open question, and says what to do when something is unclear. Where it differs from this file on how to work, it wins. Choices made along the way are in [decisions](decisions/README.md).
 
@@ -250,10 +251,10 @@ This is the main technical risk. Build it before writing more content.
 
 ### M4. Input for levels 1 and 2 (M)
 
-- [ ] Blocks that show real Rust and produce source text
-- [ ] Blocks usable by mouse and by keyboard alone
-- [ ] Gap filling inside real code
-- [ ] The same source text path for blocks, gaps and typing
+- [x] Blocks that show real Rust and produce source text
+- [x] Blocks usable by mouse and by keyboard alone
+- [x] Gap filling inside real code
+- [x] The same source text path for blocks, gaps and typing
 
 **Done when:** one step in each mode can be completed using only the keyboard. These are 1.1 (blocks), 2.1 (gaps) and 4.3 (typed).
 
