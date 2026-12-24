@@ -64,6 +64,8 @@ export type ArrayExpr = Node & { kind: "array"; items: Expr[] };
 export type RepeatExpr = Node & { kind: "repeat"; value: Expr; count: NumberExpr };
 export type FieldExpr = Node & { kind: "field"; value: Expr; index: number; token: Span };
 export type IndexExpr = Node & { kind: "index"; value: NameExpr; index: Expr };
+// target[index] = value
+export type SetIndexExpr = Node & { kind: "setIndex"; target: IndexExpr; value: Expr };
 // value as u8. to is a number type.
 export type CastExpr = Node & { kind: "cast"; value: Expr; to: TypeNode };
 export type BinaryExpr = Node & {
@@ -136,6 +138,7 @@ export type Expr =
   | RepeatExpr
   | FieldExpr
   | IndexExpr
+  | SetIndexExpr
   | CastExpr
   | BinaryExpr
   | AssignExpr
@@ -217,6 +220,9 @@ export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
     case "index":
       visit(expr.value);
       return visit(expr.index);
+    case "setIndex":
+      visit(expr.target);
+      return visit(expr.value);
     case "binary":
       visit(expr.left);
       return visit(expr.right);

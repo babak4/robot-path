@@ -461,6 +461,12 @@ class Parser {
     const left = this.binary(1, noStruct);
     const operator = this.peek();
     if (!operator || !ASSIGN.has(operator.text)) return left;
+    if (left.kind === "index" && operator.text === "=") {
+      this.next();
+      const value = this.nested(operator.span, () => this.expression(noStruct));
+      const span = this.spanFrom(left.span);
+      return this.node({ kind: "setIndex", target: left, value, span, type: null });
+    }
     if (left.kind !== "name") this.refuse(operator, "changing something that is not a variable");
     this.next();
     const value = this.nested(operator.span, () => this.expression(noStruct));

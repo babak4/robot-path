@@ -186,6 +186,16 @@ class Interpreter {
       }
       case "field":
         return listOf(yield this.value(expr.value))[expr.index] ?? null;
+      case "setIndex": {
+        const given = (yield this.value(expr.value)) ?? { list: [] };
+        const { variable } = expr.target.value;
+        const at = Number(yield this.value(expr.target.index));
+        const list = listOf(this.read(variable));
+        if (at >= list.length) throw PANIC;
+        if (variable)
+          this.variables.set(variable, { list: list.map((item, i) => (i === at ? given : item)) });
+        return null;
+      }
       case "index": {
         const list = listOf(this.read(expr.value.variable));
         const at = Number(yield this.value(expr.index));

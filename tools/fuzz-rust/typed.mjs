@@ -118,6 +118,7 @@ function statements(g, depth) {
   }
   const array = named(g, ARRAY);
   if (array) {
+    ways.push(() => `${array}[${g.chance(0.1) ? "3" : String(g.int(3))}] = ${value("u32")};`);
     ways.push(() => {
       const name = g.pick(["v", "f"]);
       return g.scoped(() => {

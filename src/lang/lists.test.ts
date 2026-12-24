@@ -29,6 +29,18 @@ describe("tuples and arrays", () => {
     expect(run("let s = String::new();\nlet _ = s;", commands).kind).toBe("unsupported");
     expect(run("let mut _ = 3;", commands).kind).toBe("unsupported");
   });
+  it("writes by index", () => {
+    expect(
+      given(
+        "let mut f = [0; 3];\nfor i in 0..3 {\n  f[i] = i as u32 * 2;\n}\nfor v in f {\n  tune(v);\n}",
+      ),
+    ).toEqual([[0], [2], [4]]);
+    const result = run(
+      "let mut f = [1, 2];\nlet mut i = 0;\nloop {\n  f[i] = 3;\n  i += 1;\n}",
+      commands,
+    );
+    expect(result).toMatchObject({ kind: "trace", stopped: "panic" });
+  });
   it("lets a parameter with mut change", () => {
     expect(given("fn far(mut n: u32) {\n  n += 1;\n  walk(n);\n}\nfar(2);")).toEqual([[3]]);
   });
@@ -76,6 +88,10 @@ describe("tuples and arrays", () => {
   });
   it.each([
     "let a = [1, 2];\na[0] = 3;",
+    "let mut a = [1, 2];\nlet r = &a;\na[0] = 3;",
+    "let mut a = [1, 2];\na[0] += 3;",
+    "let mut a = [1, 2];\na[a[0] as usize] = 3;",
+    "let mut a: [u32; 2];\na = [1, 2];",
     "let t = (String::new(), 1);",
     "let f = [1, 2];\nlet i = 5;\ntune(f[i]);",
     "let t = ((1, 2), 3);",

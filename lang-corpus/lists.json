@@ -467,5 +467,65 @@
         "line": 2
       }
     ]
+  },
+  {
+    "name": "accepted: writing by index",
+    "source": "let mut f = [1, 2];\nf[0] = 5;\ntune(f[0]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: writing by index in a loop",
+    "source": "let mut f = [0; 3];\nfor i in 0..3 {\n  f[i] = i as u32 * 2;\n}\ntune(f[2]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: writing by a usize variable",
+    "source": "let mut f = [1, 2, 3];\nlet i: usize = 2;\nf[i] = 9;\nwalk(f[i]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: writing a bool by index",
+    "source": "let mut open = [false, false];\nopen[1] = true;\nif open[1] {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: writing by index to a parameter",
+    "source": "fn first(mut f: [u32; 2]) -> u32 {\n  f[0] = 7;\n  f[0]\n}\ntune(first([1, 2]));",
+    "expect": []
+  },
+  {
+    "name": "accepted: writing by index then copying",
+    "source": "let mut a = [1, 2];\nlet b = a;\na[0] = 3;\ntune(b[0]);\ntune(a[0]);",
+    "expect": []
+  },
+  {
+    "name": "E0308: writing a bool into numbers",
+    "source": "let mut f = [1u32, 2];\nf[1] = true;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0277: writing by a u32 index",
+    "source": "let mut f = [1, 2];\nlet i: u32 = 0;\nf[i] = 3;",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: writing past the end",
+    "source": "let mut f = [1, 2];\nf[2] = 5;",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
   }
 ]

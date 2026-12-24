@@ -130,7 +130,8 @@ function refuseOutOfReach(expr: Expr, gone: boolean): void {
   });
   // An assignment is made after its value is worked out, so the value can jump past it.
   const jump = expr.kind === "break" || expr.kind === "continue";
-  if ((jump && gone) || (expr.kind === "assign" && never)) {
+  const change = expr.kind === "assign" || expr.kind === "setIndex";
+  if ((jump && gone) || (change && never)) {
     const advice =
       "Nothing reaches this line, as a jump or an endless loop always comes before it.";
     throw new Unsupported(expr.span, "an instruction that can never run", advice);
@@ -140,6 +141,9 @@ function refuseOutOfReach(expr: Expr, gone: boolean): void {
 // The variables that the expression gives a new value.
 function assigned(expr: Expr, found = new Set<Variable>()): Set<Variable> {
   if (expr.kind === "assign" && expr.target.variable) found.add(expr.target.variable);
+  if (expr.kind === "setIndex" && expr.target.value.variable) {
+    found.add(expr.target.value.variable);
+  }
   forEachChild(expr, (child) => assigned(child, found));
   return found;
 }
@@ -277,6 +281,22 @@ class Constants {
       }
       case "index":
         return this.index(expr);
+      case "setIndex": {
+        const given = this.follow(expr.value);
+        // The checks let only a name or a written number be the index here.
+        const at = this.follow(expr.target.index);
+        this.outOfBounds(expr.target, at);
+        const { variable } = expr.target.value;
+        const array = variable ? this.values.get(variable) : undefined;
+        if (variable) {
+          const changed =
+            Array.isArray(array) && typeof at === "number"
+              ? array.map((item, index) => (index === at ? given : item))
+              : undefined;
+          this.set(variable, changed);
+        }
+        return undefined;
+      }
       case "cast": {
         const value = this.follow(expr.value);
         const type = numberType(expr.to.type);
@@ -473,14 +493,20 @@ class Constants {
     const type = expr.value.type;
     const length = type?.kind === "array" ? type.length : undefined;
     if (typeof at !== "number" || length === undefined) return undefined;
-    if (at >= length) {
-      if (!this.certain || expr.index.kind !== "number") {
-        throw new Unsupported(expr.span, "an index past the end of the array");
-      }
-      this.lints.push(indexLint(expr, at, length));
-      return undefined;
-    }
+    if (this.outOfBounds(expr, at)) return undefined;
     return Array.isArray(array) ? array[at] : undefined;
+  }
+
+  // Whether a known index is past the end, which gives the lint or is refused.
+  private outOfBounds(expr: IndexExpr, at: Value): boolean {
+    const type = expr.value.type;
+    const length = type?.kind === "array" ? type.length : undefined;
+    if (typeof at !== "number" || length === undefined || at < length) return false;
+    if (!this.certain || expr.index.kind !== "number") {
+      throw new Unsupported(expr.span, "an index past the end of the array");
+    }
+    this.lints.push(indexLint(expr, at, length));
+    return true;
   }
 
   private compared(operator: BinaryExpr["operator"], first: Value, second: Value): Value {

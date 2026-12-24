@@ -266,6 +266,17 @@ class Lowering {
       case "field":
         this.use(this.operand(expr.value), expr.value.span);
         return this.assign(to, span);
+      case "setIndex": {
+        const { target } = expr;
+        const value = this.operand(expr.value);
+        this.use(value, expr.value.span);
+        const index = this.operand(target.index);
+        this.use(index, target.index.span);
+        this.cut();
+        // The array is Copy and never lent (typecheck.ts), so this reads and changes it.
+        this.use(this.find(target.value.variable), target.value.span);
+        return this.assign(to, span);
+      }
       case "index": {
         const array = this.operand(expr.value);
         const index = this.operand(expr.index);

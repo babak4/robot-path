@@ -11,6 +11,7 @@ import type {
   Expr,
   FieldExpr,
   IndexExpr,
+  SetIndexExpr,
   TupleExpr,
   MethodExpr,
   PathExpr,
@@ -135,6 +136,8 @@ class Checker {
   private readonly expressions: [Expr, Ty][] = [];
   private negations: { span: Span; ty: Ty }[] = [];
   private parses: { expr: MethodExpr; ok: Ty }[] = [];
+  private writtenByIndex: { variable: Variable; span: Span }[] = [];
+  private readonly lentVariables = new Set<Variable>();
   private loops: (Loop | null)[] = []; // null stands for the condition of a while
   // As in rustc: nothing after this point can be reached.
   private diverges = false;
@@ -255,6 +258,8 @@ class Checker {
         return this.field(expr);
       case "index":
         return this.index(expr);
+      case "setIndex":
+        return this.setIndex(expr);
       case "binary":
         return this.binary(expr);
       case "assign": {
@@ -438,6 +443,24 @@ class Checker {
     const item = ty.kind === "tuple" ? ty.items[index] : undefined;
     if (!item) throw new Unsupported(span, `.${index} on ${inWords(ty)}`);
     return item;
+  }
+
+  // array[index] = value. rustc's errors for an array without mut, or one that is lent,
+  // have words of their own, which we have not copied.
+  private setIndex({ target, value, span }: SetIndexExpr): Ty {
+    const { index } = target;
+    if (index.kind !== "name" && index.kind !== "number") {
+      throw new Unsupported(index.span, "an index like this, when writing to an array");
+    }
+    const variable = target.value.variable;
+    if (variable && !variable.mutable) {
+      const advice = `Write let mut ${variable.name} where it is made.`;
+      throw new Unsupported(span, "writing by index to an array made without mut", advice);
+    }
+    const of = this.typeOf(target, null);
+    this.check(value, { ty: of, lead: "this item of the array must be" });
+    if (variable) this.writtenByIndex.push({ variable, span });
+    return UNIT;
   }
 
   private index({ value, index, span }: IndexExpr): Ty {
@@ -645,6 +668,7 @@ class Checker {
   }
 
   private borrow({ mutable, target, span }: BorrowExpr): Ty {
+    if (target.variable) this.lentVariables.add(target.variable);
     const to = this.typeOf(target, null);
     // rustc says no more about a value that it could not type.
     if (resolve(to).kind === "error") return ERROR;
@@ -718,6 +742,9 @@ class Checker {
     // With no value, the type is what later lines make of it.
     let ty: Ty = declared ?? { kind: "open", settled: null };
     if (!value && !declared) this.untyped.push(variable);
+    if (!value && declared && resolve(declared).kind === "array") {
+      throw new Unsupported(statement.span, "an array with no value yet");
+    }
     if (value) ty = this.check(value, wanted);
     if (!declared && value && resolve(ty).kind === "never") {
       throw new Unsupported(statement.span, "a let whose value never arrives");
@@ -990,6 +1017,11 @@ class Checker {
 
   // Settles what is left open, and writes the types into the tree.
   finish(): void {
+    for (const { variable, span } of this.writtenByIndex) {
+      if (this.lentVariables.has(variable)) {
+        throw new Unsupported(span, "writing by index to an array that is lent");
+      }
+    }
     // rustc asks for the type when nothing settles it (E0284), in words we have not
     // copied. We parse only whole numbers.
     for (const { expr, ok } of this.parses) {
