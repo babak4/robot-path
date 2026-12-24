@@ -109,4 +109,14 @@ describe("who holds what", () => {
       "Lamp 1: lamp",
     );
   });
+
+  it("takes a dropped crate out of the table", () => {
+    const source = "let crate_a = pick_up();\nwalk(1);\ndrop(crate_a);\nwalk(1);";
+    expect(held(source)).toEqual(["1 Crate 1: crate_a", "2 Crate 1: crate_a", "3", "4"]);
+  });
+
+  it("takes a crate out of the table where its curly brackets end", () => {
+    const source = "{\n  let crate_a = pick_up();\n  scan(&crate_a);\n}\nwalk(1);";
+    expect(held(source)).toEqual(["2 Crate 1: crate_a", "3 Crate 1: crate_a, & scan", "4", "5"]);
+  });
 });

@@ -3,8 +3,10 @@ import type { Graph, Point } from "./cfg";
 
 export type At = { block: number; index: number }; // index of a point, or one past the last
 
-// The local that a point writes, if it writes one.
-export const writes = (point: Point) => ("to" in point ? point.to : null);
+// The local that a point writes, if it writes one. A new value for a part of one is not
+// one for the local.
+export const writes = (point: Point) =>
+  "to" in point && !(point.kind === "assign" && point.path !== "") ? point.to : null;
 
 // The blocks that a run can reach, each before the blocks that only come after it, and in
 // the same order as rustc takes them.

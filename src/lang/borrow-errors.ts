@@ -1,17 +1,15 @@
 // Turns each clash that borrows.ts found into rustc's error, with words for the player.
 import type { About, Access, Clash, Loan, Use } from "./borrows";
-import type { Local } from "./cfg";
+import { describePart, type Local } from "./cfg";
 import type { At } from "./flow";
 import type { Concerns, Found } from "./moves";
 import { Unsupported } from "./lexer";
 import type { Diagnostic } from "./types";
 
-// What the player wrote, or what the access or the loan is of: x, or *x behind x.
-const place = (local: Local, deref: boolean) => `${deref ? "*" : ""}${local.name ?? ""}`;
-
-function codeAndMessage({ kind, local, deref }: Access, loan: Loan): [string, string] {
-  const name = local.name ?? "";
-  const at = place(local, deref);
+function codeAndMessage({ kind, local, path }: Access, loan: Loan): [string, string] {
+  const at = describePart(local, path);
+  // A variable that is gone takes the part that was lent with it.
+  const name = kind === "forget" ? describePart(local, loan.point.path) : at;
   if (kind === "read") return ["E0503", `cannot use \`${name}\` because it was mutably borrowed`];
   if (kind === "move") return ["E0505", `cannot move out of \`${name}\` because it is borrowed`];
   if (kind === "write") return ["E0506", `cannot assign to \`${name}\` because it is borrowed`];
@@ -25,10 +23,11 @@ function codeAndMessage({ kind, local, deref }: Access, loan: Loan): [string, st
 }
 
 // What cannot be done, to finish "So x cannot be".
-function refused({ kind }: Access, loan: Loan): string {
+function refused(access: Access, loan: Loan): string {
+  const { kind } = access;
   if (kind === "read") return "used";
   if (kind === "move") return "given away";
-  if (kind === "write") return "given a new value";
+  if (kind === "write") return access.path.includes("[") ? "changed" : "given a new value";
   if (kind === "lend") return "lent out to be looked at";
   return loan.point.mutable ? "lent out for changes a second time" : "lent out for changes";
 }
@@ -39,11 +38,13 @@ function returns(loan: Loan, about: About): Diagnostic {
   const span = about.returnSpan(loan);
   const lent = loan.point.span;
   const direct = span.start === lent.start && span.end === lent.end;
-  const owned = local.origin === "parameter" ? "function parameter" : "local variable";
+  const part = loan.point.path === "" || !direct ? "" : loan.point.path;
+  const variable = local.origin === "parameter" ? "function parameter" : "local variable";
+  const owned = part ? "local data" : variable;
   const made = local.origin === "parameter" ? "belongs to" : "is made inside";
   return {
     code: "E0515",
-    message: `cannot return ${direct ? "reference to" : "value referencing"} ${owned} \`${name}\``,
+    message: `cannot return ${direct ? "reference to" : "value referencing"} ${owned} \`${describePart(local, part)}\``,
     plain: `${name} ${made} this function, so it is gone when the function ends. The function cannot give back a reference to it on line ${span.line}. Give back the value itself.`,
     span,
     related: [{ span: lent, label: `\`${name}\` is borrowed here` }],
@@ -52,9 +53,9 @@ function returns(loan: Loan, about: About): Diagnostic {
 
 // The words for a clash, given the next use of the reference of the loan.
 function words({ access, loan }: Clash, use: Use | null): string {
-  const { local, deref, span } = access;
+  const { local, path, span } = access;
   const name = local.name ?? "";
-  const thing = deref ? `what ${name} refers to` : name;
+  const thing = path.startsWith("*") ? `what ${name} refers to` : name;
   const so = `So ${thing} cannot be ${refused(access, loan)} on line ${span.line}.`;
   if (!use) {
     const why = "because the function gives back a reference to it";
@@ -83,7 +84,7 @@ function clashError(clash: Clash, about: About): Diagnostic {
   const use = about.laterUse(loan, at);
   const lent = {
     span: loan.point.span,
-    label: `\`${place(local, loan.point.deref)}\` is borrowed here`,
+    label: `\`${describePart(local, loan.point.path)}\` is borrowed here`,
   };
   const label = use?.stored ? "borrow later stored here" : "borrow later used here";
   const later = use ? [{ span: use.span, label }] : [];
@@ -194,11 +195,11 @@ export function borrowErrors(
   // Where those are made, rustc looks at nothing.
   const unsaid = new Set([...early].map(({ at }) => about.position(at)));
   for (const clash of clashes) {
-    const { kind, local, deref, span } = clash.access;
+    const { kind, local, path, span } = clash.access;
     if (kind === "forget") continue;
     const borrows = kind === "lend" || kind === "change" || kind === "reserve";
     if (borrows && unsaid.has(about.position(clash.at))) continue;
-    const where = `${number(local)}${deref ? "*" : ""}`;
+    const where = `${number(local)}${path}`;
     if (kind === "activate" && reserved.has(where)) continue;
     const key = `${where}:${span.start}:${span.end}`;
     if (reported.has(key)) continue;

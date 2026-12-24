@@ -2,6 +2,7 @@
 // the wrong kind or number. Where rustc would say something we have not checked, the
 // program is unsupported.
 import type {
+  AssignExpr,
   BinaryExpr,
   BlockExpr,
   BorrowExpr,
@@ -11,7 +12,9 @@ import type {
   Expr,
   FieldExpr,
   IndexExpr,
-  SetIndexExpr,
+  SetExpr,
+  SliceExpr,
+  DerefExpr,
   TupleExpr,
   MethodExpr,
   PathExpr,
@@ -30,13 +33,16 @@ import type {
   Variable,
 } from "./ast";
 import { lacksLifetime } from "./check";
-import { method } from "./methods";
+import { method, onEveryType } from "./methods";
 import { count, rustType, wants } from "./commands";
 import {
+  becomesSlice,
+  behindShared,
   BOOL,
   coerce,
   ERROR,
   I32,
+  inMessage,
   inRust,
   inWords,
   isNumber,
@@ -84,6 +90,10 @@ function lastValue(expr: Expr): Span {
   return last.kind === "expr" ? last.expr.span : last.span;
 }
 
+// Whether two types look the same, without settling either of them.
+const alike = (first: Ty, second: Ty) =>
+  (isNumber(first) && isNumber(second)) || inMessage(first) === inMessage(second);
+
 // More words for a mix-up between String and &str, or a Result left unwrapped.
 function textAdvice(expr: Expr, actual: Ty, wanted: Ty): string {
   const from = resolve(actual);
@@ -96,8 +106,29 @@ function textAdvice(expr: Expr, actual: Ty, wanted: Ty): string {
     return ` Lend it with &, like this: &${expr.name}.`;
   }
   if (from.kind === "result") return " Add .unwrap() to get the number out.";
+  if (from.kind === "ref" && alike(from.to, to) && to.kind !== "slice") {
+    if (isPlainCopy(to)) return ` Write a * before it, to get the value that it refers to.`;
+    return "";
+  }
+  if (to.kind === "ref" && expr.kind !== "borrow") {
+    const inner = resolve(to.to);
+    const list = inner.kind === "slice" && (from.kind === "array" || from.kind === "slice");
+    const mut = to.mutable ? "mut " : "";
+    if (list || (from.kind !== "ref" && alike(from, inner))) {
+      const what = expr.kind === "name" ? `, like this: &${mut}${expr.name}` : "";
+      return ` Lend it with &${mut.trimEnd()}${what}.`;
+    }
+    if (to.mutable && from.kind === "ref" && !from.mutable && alike(from.to, inner)) {
+      return " A & can only be used to look. Lend it with &mut.";
+    }
+  }
   return "";
 }
+
+const isPlainCopy = (ty: Ty) => {
+  const { kind } = resolve(ty);
+  return kind === "bool" || kind === "int" || isNumberKind(kind);
+};
 
 // Whether every part of a tuple or array is a number or a bool.
 function holdsOnlyCopies(ty: Ty): boolean {
@@ -107,7 +138,8 @@ function holdsOnlyCopies(ty: Ty): boolean {
     return kind === "bool" || kind === "int" || kind === "error" || isNumberKind(kind);
   };
   if (found.kind === "tuple") return found.items.every(part);
-  if (found.kind === "array") return part(found.of);
+  if (found.kind === "array" || found.kind === "slice") return part(found.of);
+  if (found.kind === "ref") return holdsOnlyCopies(found.to);
   return true;
 }
 
@@ -121,7 +153,13 @@ const isChanging = (ty: Ty) => {
 };
 const sameChanging = (first: Ty, second: Ty) => isChanging(first) && isChanging(second);
 
+// Whether this is a variable or a part of one.
+const isPart = ({ kind }: Expr) => ["name", "deref", "field", "index"].includes(kind);
+
 class Checker {
+  // cloneable: the command types that have .clone().
+  constructor(private readonly cloneable: string[]) {}
+
   readonly errors: Diagnostic[] = [];
   readonly literals: Literal[] = [];
   private readonly variables = new Map<Variable, Ty>();
@@ -139,8 +177,10 @@ class Checker {
   // Which body is being checked, and how many errors each body has, for parse.
   bodyIndex = 0;
   readonly bodyErrors: number[] = [];
-  private writtenByIndex: { variable: Variable; span: Span }[] = [];
-  private readonly lentVariables = new Set<Variable>();
+  // Slices with no & before them, until something says what is wrong there.
+  private readonly loose = new Set<Expr>();
+  // Sums with a reference to a number that is not settled. rustc knows less of these.
+  private readonly pending = new Set<Ty>();
   private loops: (Loop | null)[] = []; // null stands for the condition of a while
   // As in rustc: nothing after this point can be reached.
   private diverges = false;
@@ -178,6 +218,7 @@ class Checker {
     if (type.kind === "array") {
       return { kind: "array", of: this.fromRust(type.of, at), length: type.length };
     }
+    if (type.kind === "slice") return { kind: "slice", of: this.fromRust(type.of, at) };
     const known = {
       u8: U8,
       u32: U32,
@@ -199,6 +240,7 @@ class Checker {
   check(expr: Expr, wanted: Wanted): Ty {
     const ty = this.typeOf(expr, wanted);
     if (wanted && !passesOn(expr) && !coerce(ty, wanted.ty)) {
+      this.loose.delete(expr);
       const base = `${wanted.lead} ${inWords(wanted.ty)}, but this is ${inWords(ty)}.`;
       this.mismatch(expr.span, wanted, ty, base + textAdvice(expr, ty, wanted.ty));
     }
@@ -218,6 +260,7 @@ class Checker {
     const to = resolve(wanted);
     if (to.kind !== "ref" || resolve(actual).kind !== "ref") return;
     expr.reborrow = to.mutable ? "mutable" : "shared";
+    if (becomesSlice(actual, wanted)) expr.unsized = true;
   }
 
   private compute(expr: Expr, wanted: Wanted): Ty {
@@ -248,7 +291,7 @@ class Checker {
         return this.array(expr, wanted);
       case "repeat": {
         const elem = wanted && resolve(wanted.ty);
-        const of = elem?.kind === "array" ? elem.of : null;
+        const of = elem?.kind === "array" || elem?.kind === "slice" ? elem.of : null;
         const lead = "each item in this array must be";
         const ty = this.check(expr.value, of && { ty: of, lead });
         unify(this.number(expr.count), USIZE);
@@ -261,16 +304,20 @@ class Checker {
         return this.field(expr);
       case "index":
         return this.index(expr);
-      case "setIndex":
-        return this.setIndex(expr);
+      case "slice":
+        this.loose.add(expr);
+        return this.slice(expr);
+      case "deref":
+        return this.deref(expr);
+      case "set":
+        return this.set(expr, wanted);
       case "binary":
         return this.binary(expr);
       case "assign": {
         const boolean = wanted !== null && resolve(wanted.ty).kind === "bool";
         const target = this.check(expr.target, null);
         if (expr.operator !== "=") {
-          this.sum(target, this.check(expr.value, null), expr.span);
-          return UNIT;
+          return this.changeBy(target, expr);
         }
         // It would have to borrow for as long as the caller's reference lasts, which is a
         // lifetime that we do not follow.
@@ -293,7 +340,7 @@ class Checker {
         return [target, value].some((ty) => resolve(ty).kind === "error") ? ERROR : UNIT;
       }
       case "borrow":
-        return this.borrow(expr);
+        return this.borrow(expr, wanted);
       case "block":
         return this.block(expr, wanted);
       case "if":
@@ -368,30 +415,23 @@ class Checker {
   private method(expr: MethodExpr): Ty {
     const { receiver, name, args, span } = expr;
     const found = method(name);
-    // A method that borrows text needs a value that lives on: a variable, written text,
-    // or the trim of one. unwrap takes its value whole.
-    const lives =
-      found?.receiver === "value" ||
-      receiver.kind === "name" ||
-      receiver.kind === "string" ||
-      (receiver.kind === "method" && receiver.name === "trim");
-    if (!found || !lives) {
-      throw new Unsupported(span, "a method on this value", "Put the value in a variable first.");
-    }
     const ty = resolve(this.typeOf(receiver, null));
+    this.loose.delete(receiver);
     if (ty.kind === "error") return ERROR;
-    // rustc lends again what a &mut points to, which our checker does not copy.
-    if (ty.kind === "ref" && ty.mutable) throw new Unsupported(span, `.${name}() through a &mut`);
+    if (!found) return this.unknownMethod(expr, ty);
+    if (found.on === "any") return this.clone(expr, ty);
     if (found.on === "result") {
       if (ty.kind !== "result") throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
       return ty.ok;
     }
-    if (name === "len" && ty.kind === "array") return USIZE;
+    const inner = ty.kind === "ref" ? resolve(ty.to) : ty;
+    if (name === "len" && (inner.kind === "array" || inner.kind === "slice")) {
+      this.count(expr);
+      return USIZE;
+    }
     const text = this.text(ty);
     if (!text) throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
-    // Through a reference, rustc says other things for a method that changes the text.
-    const owned = resolve(ty).kind === "String";
-    if ((found.receiver === "mutRef" || name === "clone") && !owned) {
+    if (found.receiver === "mutRef" && text === "str") {
       throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
     }
     if (args.length !== found.params.length) {
@@ -411,7 +451,57 @@ class Checker {
       this.parses.push({ expr, ok, body: this.bodyIndex });
       return { kind: "result", ok };
     }
+    if (found.result === "same") return ty;
     return { usize: USIZE, "&str": STR, String: STRING, unit: UNIT }[found.result];
+  }
+
+  // The values given to a method that takes none.
+  private count({ args, name, nameSpan }: MethodExpr): void {
+    if (args.length === 0) return;
+    for (const arg of args) this.typeOf(arg, null);
+    const were = args.length === 1 ? "was" : "were";
+    this.report(
+      "E0061",
+      `this method takes 0 arguments but ${count(args.length, "argument")} ${were} supplied`,
+      `${name} takes nothing in its brackets. You gave it ${count(args.length, "value")}.`,
+      nameSpan,
+    );
+  }
+
+  // .clone(), which makes a second value of the same kind, where the kind allows it.
+  private clone(expr: MethodExpr, ty: Ty): Ty {
+    const lent = ty.kind === "ref";
+    const inner = lent ? resolve(ty.to) : ty;
+    if (inner.kind === "named" && !this.cloneable.includes(inner.name)) {
+      if (!lent) return this.noMethod(expr, inner.name);
+      // rustc then makes a second reference.
+      if (ty.mutable) throw new Unsupported(expr.span, `.clone() on ${inWords(ty)}`);
+      this.count(expr);
+      return ty;
+    }
+    if (["open", "never", "slice", "unit", "result"].includes(inner.kind)) {
+      throw new Unsupported(expr.span, `.clone() on ${inWords(ty)}`);
+    }
+    this.count(expr);
+    return inner.kind === "str" ? ty : inner;
+  }
+
+  // rustc's E0599 for a method that a type does not have.
+  private noMethod({ name, nameSpan, args }: MethodExpr, type: string): Ty {
+    for (const arg of args) this.typeOf(arg, null);
+    const plain =
+      name === "clone"
+        ? `a ${type} cannot be cloned. There is only one of it, so it can move, or be lent with &.`
+        : `a ${type} has no method called ${name}. Give it to a function in brackets, like this: ${name}(...).`;
+    const message = `no method named \`${name}\` found for struct \`${type}\` in the current scope`;
+    this.report("E0599", message, plain, nameSpan);
+    return ERROR;
+  }
+
+  private unknownMethod(expr: MethodExpr, ty: Ty): Ty {
+    if (ty.kind === "named" && !onEveryType(expr.name)) return this.noMethod(expr, ty.name);
+    const advice = "Here, the methods are len, trim, to_string, clone and push_str.";
+    throw new Unsupported(expr.nameSpan, `the method ${expr.name}`, advice);
   }
 
   // A tuple. Where a tuple of the same size is wanted, rustc checks each part.
@@ -431,65 +521,138 @@ class Checker {
   // Every item of an array has the kind of the first, or of the array that is wanted.
   private array({ items }: ArrayExpr, wanted: Wanted): Ty {
     const asked = wanted && resolve(wanted.ty);
-    let of: Ty | null = asked?.kind === "array" ? asked.of : null;
+    let of: Ty | null = asked?.kind === "array" || asked?.kind === "slice" ? asked.of : null;
+    let failed = false;
     for (const item of items) {
       const lead = "every item in an array must be the same kind. This one must be";
-      const ty = this.check(item, of && { ty: of, lead });
+      const ty = this.check(item, failed ? null : of && { ty: of, lead });
+      // rustc says it of the first item that does not fit, and then no more.
+      failed ||= resolve(ty).kind === "error" || (of !== null && !coerce(ty, of));
       of ??= ty;
     }
-    return { kind: "array", of: of ?? ERROR, length: items.length };
+    return { kind: "array", of: failed ? ERROR : (of ?? ERROR), length: items.length };
   }
 
   private field({ value, index, span }: FieldExpr): Ty {
-    const ty = resolve(this.typeOf(value, null));
+    let ty = resolve(this.typeOf(value, null));
     if (ty.kind === "error") return ERROR;
+    if (ty.kind === "ref") ty = resolve(ty.to);
     const item = ty.kind === "tuple" ? ty.items[index] : undefined;
     if (!item) throw new Unsupported(span, `.${index} on ${inWords(ty)}`);
     return item;
   }
 
-  // array[index] = value. rustc's errors for an array without mut, or one that is lent,
-  // have words of their own, which we have not copied.
-  private setIndex({ target, value, span }: SetIndexExpr): Ty {
-    const { index } = target;
-    if (index.kind !== "name" && index.kind !== "number") {
-      throw new Unsupported(index.span, "an index like this, when writing to an array");
+  // *value, which needs a reference. rustc's E0614 is for a value that is not one.
+  private deref({ value, span }: DerefExpr): Ty {
+    const ty = resolve(this.typeOf(value, null));
+    if (ty.kind === "error") return ERROR;
+    if (ty.kind === "ref" && resolve(ty.to).kind !== "str") return ty.to;
+    if (!isPlainCopy(ty) && ty.kind !== "named") {
+      throw new Unsupported(span, `* before ${inWords(ty)}`);
     }
-    const variable = target.value.variable;
-    if (variable && !variable.mutable) {
-      const advice = `Write let mut ${variable.name} where it is made.`;
-      throw new Unsupported(span, "writing by index to an array made without mut", advice);
+    const name = value.kind === "name" ? value.name : "this";
+    const plain = `${name} is ${inWords(ty)}, not a reference, so there is nothing for * to follow. Take the * away.`;
+    this.report("E0614", `type \`${inMessage(ty)}\` cannot be dereferenced`, plain, span);
+    return ERROR;
+  }
+
+  // *value = ..., value[index] = ... and value.0 = ..., and the same with += and the like.
+  private set(expr: SetExpr, wanted: Wanted): Ty {
+    if (wanted && resolve(wanted.ty).kind === "bool") {
+      throw new Unsupported(expr.span, "a new value given where true or false is needed");
     }
-    const of = this.typeOf(target, null);
-    this.check(value, { ty: of, lead: "this item of the array must be" });
-    if (variable) this.writtenByIndex.push({ variable, span });
+    const target = this.typeOf(expr.target, null);
+    if (expr.operator !== "=") return this.changeBy(target, expr);
+    const { ty: of, lead } = { ty: target, lead: "the new value here must be" };
+    const value = this.check(expr.value, { ty: of, lead });
+    return [target, value].some((ty) => resolve(ty).kind === "error") ? ERROR : UNIT;
+  }
+
+  // += and the like. On a reference it is rustc's E0368.
+  private changeBy(target: Ty, expr: AssignExpr | SetExpr): Ty {
+    const { operator, value, target: place, span } = expr;
+    const ty = resolve(target);
+    const by = this.check(value, null);
+    if (ty.kind === "ref" && isPlainCopy(ty.to) && isPlainCopy(by)) {
+      const name = place.kind === "name" ? place.name : "this";
+      const plain = `${name} is a reference to a number, and ${operator} works on the number itself. Write *${name} ${operator} ...`;
+      const message = `binary assignment operation \`${operator}\` cannot be applied to type \`${inMessage(ty)}\``;
+      this.report("E0368", message, plain, span);
+      return ERROR;
+    }
+    if (ty.kind === "ref") throw new Unsupported(span, "a sum with these kinds of value");
+    this.sum(target, by, span);
     return UNIT;
   }
 
-  private index({ value, index, span }: IndexExpr): Ty {
+  // Says that a list cannot be read by a value of this kind.
+  private badIndex(list: Ty, index: string, plain: string, span: Span): void {
+    const message = `the type \`[${inMessage(list)}]\` cannot be indexed by \`${index}\``;
+    this.report("E0277", message, plain, span);
+  }
+
+  // The items of an array or a slice, or of one that a reference refers to.
+  private listOf(value: Expr): { of: Ty } | "error" {
+    const ty = resolve(this.typeOf(value, null));
+    if (ty.kind === "error") return "error";
+    const list = ty.kind === "ref" ? resolve(ty.to) : ty;
+    if (list.kind === "array" || list.kind === "slice") {
+      this.loose.delete(value);
+      return { of: list.of };
+    }
+    throw new Unsupported(value.span, `[] on ${inWords(ty)}`);
+  }
+
+  private index({ value, index }: IndexExpr): Ty {
+    const name = value.kind === "name" ? value.name : "list";
     if (index.kind === "unary" && index.operator === "-") {
-      const last = `${value.name}[${value.name}.len() - 1]`;
+      const last = `${name}[${name}.len() - 1]`;
       const advice = `Rust counts from 0 and has no negative index. The last item is ${last}.`;
       throw new Unsupported(index.span, "a negative index", advice);
     }
-    const ty = resolve(this.typeOf(value, null));
+    const list = this.listOf(value);
     const at = resolve(this.typeOf(index, null));
-    if (ty.kind === "error") return ERROR;
-    if (ty.kind !== "array") throw new Unsupported(span, `[] on ${inWords(ty)}`);
-    if (at.kind === "error") return ty.of;
+    if (list === "error") return ERROR;
+    if (at.kind === "error" || at.kind === "usize") return list.of;
+    if (at.kind === "int") unify(at, USIZE);
+    else if (isNumberKind(at.kind)) {
+      // rustc's E0277. It names the items as it knows them at this point.
+      const plain = `An array is read by a usize, but this index is ${inWords(at)}. Make it a usize, like this: ${name}[i as usize].`;
+      this.badIndex(list.of, at.kind, plain, index.span);
+    } else throw new Unsupported(index.span, `an index that is ${inWords(at)}`);
+    return list.of;
+  }
+
+  // value[start..end]. Each end must be a usize.
+  private slice({ value, start, end, inclusive, range }: SliceExpr): Ty {
+    const name = value.kind === "name" ? value.name : "list";
+    for (const part of [start, end]) {
+      if (part?.kind !== "unary" || part.operator !== "-") continue;
+      const advice = `Rust counts from 0 and has no negative index. The end of the list is ${name}.len().`;
+      throw new Unsupported(part.span, "a negative index", advice);
+    }
+    const list = this.listOf(value);
+    const first = start && this.check(start, null);
+    const lead = "both ends of a range must be the same kind. This end must be";
+    const last = end && this.check(end, first && { ty: first, lead });
+    if (list === "error") return ERROR;
+    const slice: Ty = { kind: "slice", of: list.of };
+    const at = resolve(first ?? last ?? USIZE);
+    if (at.kind === "error" || (last && resolve(last).kind === "error")) return slice;
     if (at.kind === "int") unify(at, USIZE);
     else if (at.kind !== "usize") {
-      if (!isNumberKind(at.kind))
-        throw new Unsupported(index.span, `an index that is ${inWords(at)}`);
-      // rustc's E0277. It names the items as it knows them at this point.
-      const of = resolve(ty.of);
-      const items = of.kind === "int" ? "{integer}" : inRust(of);
-      const message = `the type \`[${items}]\` cannot be indexed by \`${at.kind}\``;
-      const name = value.name;
-      const plain = `An array is read by a usize, but this index is ${inWords(at)}. Make it a usize, like this: ${name}[i as usize].`;
-      this.report("E0277", message, plain, index.span);
+      if (!isNumberKind(at.kind)) {
+        throw new Unsupported(range, `a slice with ${inWords(at)} for an end`);
+      }
+      if (last && !unify(at, last)) return slice;
+      const closed = inclusive ? "Inclusive" : "";
+      const from = end ? `std::ops::Range${closed}` : "std::ops::RangeFrom";
+      const to = inclusive ? "std::ops::RangeToInclusive" : "RangeTo";
+      const plain = `A slice is cut with usize numbers, but this range has ${inWords(at)}. Make each end a usize, like this: i as usize.`;
+      this.badIndex(list.of, `${start ? from : to}<${at.kind}>`, plain, range);
+      return ERROR;
     }
-    return ty.of;
+    return slice;
   }
 
   // as between the number types. rustc gives a number written straight before as the
@@ -518,8 +681,12 @@ class Checker {
   private unary({ operator, operand, span }: UnaryExpr, wanted: Wanted): Ty {
     // rustc passes what is wanted on through - and !, so that an if or a block inside
     // reports its own values.
-    const ty = resolve(this.typeOf(operand, wanted));
+    const given = resolve(this.typeOf(operand, wanted));
+    const ty = behindShared(given);
     if (ty.kind === "error") return ty;
+    if (this.pending.has(ty) || (given !== ty && ty.kind === "int")) {
+      throw new Unsupported(span, `${operator} before a number whose kind is not settled`);
+    }
     if (operator === "!") {
       if (ty.kind === "bool" || isNumber(ty)) return ty;
       throw new Unsupported(span, "! before something that is not true, false or a number");
@@ -536,14 +703,40 @@ class Checker {
   }
 
   // The two sides of + - * / % and their compound forms. rustc has several errors for
-  // these, and we have checked none of them.
+  // these, and we have checked none of them. Either side can be a & of a number.
   private sum(left: Ty, right: Ty, span: Span): Ty {
-    const a = resolve(left);
-    if (a.kind === "error") return a;
-    if (isNumber(a) && (resolve(right).kind === "error" || (isNumber(right) && unify(a, right)))) {
+    if (resolve(left).kind === "error") return ERROR;
+    const a = behindShared(left);
+    const b = behindShared(right);
+    const lent = a !== resolve(left) || b !== resolve(right);
+    if (isNumber(a) && (b.kind === "error" || (isNumber(b) && unify(a, b)))) {
+      if (lent && resolve(a).kind === "int") this.pending.add(resolve(a));
       return a;
     }
     throw new Unsupported(span, "a sum with these kinds of value");
+  }
+
+  // rustc's E0369 and E0277 for a sum with a &mut in it. The number itself needs a *.
+  private sumWithMut({ operator, left, right, sign, span }: BinaryExpr, a: Ty, b: Ty): Ty | null {
+    const isMut = (ty: Ty) => isChanging(ty) && isPlainCopy((resolve(ty) as { to: Ty }).to);
+    if (!isMut(a) && !isMut(b)) return null;
+    const first = inMessage(a);
+    const second = inMessage(b);
+    // rustc's code for it depends on which side has the reference.
+    const other = isMut(a) ? b : a;
+    if (!isPlainCopy(other)) throw new Unsupported(span, "a sum with these kinds of value");
+    const words: Record<string, string> = {
+      "+": `cannot add \`${second}\` to \`${first}\``,
+      "-": `cannot subtract \`${second}\` from \`${first}\``,
+      "*": `cannot multiply \`${first}\` by \`${second}\``,
+      "/": `cannot divide \`${first}\` by \`${second}\``,
+      "%": `cannot calculate the remainder of \`${first}\` divided by \`${second}\``,
+    };
+    const lent = isMut(a) ? left : right;
+    const name = lent.kind === "name" ? lent.name : "this";
+    const plain = `${name} is a reference to a number, and ${operator} works on the number itself. Write *${name} in place of ${name}.`;
+    this.report(isMut(a) ? "E0369" : "E0277", words[operator] ?? "", plain, sign);
+    return ERROR;
   }
 
   private binary(expr: BinaryExpr): Ty {
@@ -560,9 +753,10 @@ class Checker {
     const text = this.text(first);
     if (text) return this.textOperator(expr, first, text);
     if (["+", "-", "*", "/", "%"].includes(operator)) {
-      return this.sum(first, this.check(right, null), span);
+      const second = this.check(right, null);
+      return this.sumWithMut(expr, first, second) ?? this.sum(first, second, span);
     }
-    this.compare(resolve(first), right, span);
+    this.compare(resolve(first), expr);
     return BOOL;
   }
 
@@ -607,22 +801,41 @@ class Checker {
     throw new Unsupported(span, `${operator} with these kinds of value`, advice);
   }
 
-  private compare(left: Ty, right: Expr, span: Span): void {
+  private compare(left: Ty, { left: first, right, operator, sign, span }: BinaryExpr): void {
+    const lead = "both sides of a comparison must be the same kind. The right side must be";
     if (left.kind === "bool" || isNumberKind(left.kind)) {
-      const lead = "both sides of a comparison must be the same kind. The right side must be";
+      this.check(right, { ty: left, lead });
+      return;
+    }
+    const equality = operator === "==" || operator === "!=";
+    if (left.kind === "ref" && isPlainCopy(left.to) && !equality) {
       this.check(right, { ty: left, lead });
       return;
     }
     const second = resolve(this.check(right, null));
-    if (left.kind === "error") return;
-    const fits = second.kind === "error" || (isNumber(second) && unify(left, second));
-    if (left.kind !== "int" || !fits) {
+    if (left.kind === "error" || second.kind === "error") return;
+    if (left.kind === "int" && isNumber(second) && unify(left, second)) return;
+    if (left.kind === "ref" && second.kind === "ref" && left.mutable === second.mutable) {
+      if (isPlainCopy(left.to) && unify(left.to, second.to)) return;
+    }
+    // rustc's E0277 for a reference and a number, which it does not compare.
+    const lent = left.kind === "ref" ? left : second.kind === "ref" ? second : null;
+    const other = lent === left ? second : left;
+    if (!lent || !isPlainCopy(lent.to) || !isPlainCopy(other)) {
       throw new Unsupported(span, "a comparison of these kinds of value");
     }
+    // rustc settles a number on the left by the reference on the right.
+    if (lent === second && !lent.mutable) unify(other, lent.to);
+    const written = lent === left ? first : right;
+    const name = written.kind === "name" ? written.name : "it";
+    const plain = `${name === "it" ? "one side here" : name} is a reference to a value, and the other side is a value. Write *${name} to compare what ${name} refers to.`;
+    const message = `can't compare \`${inMessage(left)}\` with \`${inMessage(second)}\``;
+    this.report("E0277", message, plain, sign);
   }
 
   private call(expr: CallExpr): Ty {
     const { target } = expr;
+    if (target?.kind === "drop") return this.drop(expr);
     if (target?.kind !== "command" && target?.kind !== "function") {
       for (const arg of expr.args) this.typeOf(arg, null);
       // check.ts found that there is no such function.
@@ -651,7 +864,9 @@ class Checker {
       const actual = this.typeOf(arg, wanted);
       const literal = this.literals.at(-1);
       if (literal?.expr === arg) literal.givenTo = expr.name;
-      if (!coerce(actual, ty)) wrong.push({ arg, span: arg.span, wanted, ty: actual });
+      if (coerce(actual, ty)) return;
+      this.loose.delete(arg);
+      wrong.push({ arg, span: arg.span, wanted, ty: actual });
     });
 
     const [first] = wrong;
@@ -685,16 +900,36 @@ class Checker {
     return result;
   }
 
-  private borrow({ mutable, target, span }: BorrowExpr): Ty {
-    if (target.variable) this.lentVariables.add(target.variable);
-    const to = this.typeOf(target, null);
+  // Rust's own drop, which takes one value of any kind.
+  private drop({ args, nameSpan }: CallExpr): Ty {
+    for (const arg of args) this.typeOf(arg, null);
+    if (args.length !== 1) {
+      const were = args.length === 1 ? "was" : "were";
+      const gave = args.length === 0 ? "none" : count(args.length, "value");
+      this.report(
+        "E0061",
+        `this function takes 1 argument but ${count(args.length, "argument")} ${were} supplied`,
+        `drop needs 1 value in its brackets: the one to let go of. You gave it ${gave}.`,
+        nameSpan,
+      );
+    }
+    return UNIT;
+  }
+
+  private borrow({ mutable, target, span }: BorrowExpr, wanted: Wanted): Ty {
+    // What is wanted of the reference says what is wanted of a list written after the &.
+    const asked = wanted && resolve(wanted.ty);
+    const list = target.kind === "array" || target.kind === "repeat";
+    const inner = list && asked?.kind === "ref" ? { ty: asked.to, lead: wanted?.lead ?? "" } : null;
+    const to = this.typeOf(target, inner);
+    this.loose.delete(target);
     // rustc says no more about a value that it could not type.
     if (resolve(to).kind === "error") return ERROR;
     this.lent.push({ ty: to, span });
     return { kind: "ref", mutable, to };
   }
 
-  private called(target: Exclude<Target, { kind: "unknown" }>, at: Span): Called {
+  private called(target: Extract<Target, { kind: "command" | "function" }>, at: Span): Called {
     if (target.kind === "command") {
       const { command } = target;
       return {
@@ -764,6 +999,13 @@ class Checker {
       throw new Unsupported(statement.span, "an array with no value yet");
     }
     if (value) ty = this.check(value, wanted);
+    if (resolve(declared ?? ty).kind === "slice") {
+      const of = inMessage(declared ?? ty);
+      const plain = `${variable.name} would hold a part of a list, and Rust cannot tell how big that is. Lend the part instead, with a & before it.`;
+      const message = `the size for values of type \`${of}\` cannot be known at compilation time`;
+      this.report("E0277", message, plain, variable.span);
+      if (value) this.loose.delete(value);
+    }
     if (!declared && value && resolve(ty).kind === "never") {
       throw new Unsupported(statement.span, "a let whose value never arrives");
     }
@@ -895,6 +1137,14 @@ class Checker {
     if (!end && first.kind === "array") {
       // for v in an array goes through its items, by value.
       this.variables.set(variable, first.of);
+      this.body(body, false);
+      return UNIT;
+    }
+    if (!end && first.kind === "ref") {
+      // Through a reference, each item is one too.
+      const list = resolve(first.to);
+      if (list.kind !== "array" && list.kind !== "slice") return refuse();
+      this.variables.set(variable, { kind: "ref", mutable: first.mutable, to: list.of });
       this.body(body, false);
       return UNIT;
     }
@@ -1035,10 +1285,8 @@ class Checker {
 
   // Settles what is left open, and writes the types into the tree.
   finish(): void {
-    for (const { variable, span } of this.writtenByIndex) {
-      if (this.lentVariables.has(variable)) {
-        throw new Unsupported(span, "writing by index to an array that is lent");
-      }
+    for (const { span } of this.loose) {
+      throw new Unsupported(span, "a part of a list with no & before it", "Write & before it.");
     }
     // rustc asks for the type when nothing settles it (E0284), in words we have not
     // copied. We parse only whole numbers.
@@ -1086,8 +1334,8 @@ export type Checked = {
   failed: Set<BlockExpr>; // the bodies that rustc takes no further
 };
 
-export function typecheck(program: Program): Checked {
-  const checker = new Checker();
+export function typecheck(program: Program, cloneable: string[] = []): Checked {
+  const checker = new Checker(cloneable);
   const failed = new Set<BlockExpr>();
   const judge = (body: BlockExpr, check: () => void) => {
     const before = checker.errors.length;

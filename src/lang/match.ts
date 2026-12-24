@@ -11,7 +11,17 @@ import {
   type Program,
   type Variable,
 } from "./ast";
-import { coerce, ERROR, inWords, isNumber, NEVER, resolve, unify, UNIT } from "./infer";
+import {
+  behindShared,
+  coerce,
+  ERROR,
+  inWords,
+  isNumber,
+  NEVER,
+  resolve,
+  unify,
+  UNIT,
+} from "./infer";
 import type { Ty } from "./infer";
 import { digits, U32_MAX, Unsupported, type Token } from "./lexer";
 import { isName } from "./syntax";
@@ -133,7 +143,7 @@ function subject(scrutinee: Expr): string {
 }
 
 function checkPattern(checker: MatchChecker, found: Pattern, ty: Ty, scrutinee: Expr): void {
-  const settled = resolve(ty);
+  const settled = behindShared(ty);
   const lost = settled.kind === "error";
   if (found.kind === "bind") return checker.bind(found.variable, lost ? ERROR : ty);
   if (found.kind === "wild" || lost) return;
@@ -141,7 +151,7 @@ function checkPattern(checker: MatchChecker, found: Pattern, ty: Ty, scrutinee: 
     checker.report(
       "E0308",
       "mismatched types",
-      `${subject(scrutinee)} is ${inWords(ty)}, so each pattern must be too. This one is ${given}.`,
+      `${subject(scrutinee)} is ${inWords(settled)}, so each pattern must be too. This one is ${given}.`,
       found.span,
     );
   if (found.kind === "bool") {
@@ -151,7 +161,7 @@ function checkPattern(checker: MatchChecker, found: Pattern, ty: Ty, scrutinee: 
   if (settled.kind === "bool") return wrong("a number");
   for (const number of found.kind === "range" ? [found.start, found.end] : [found]) {
     const suffix = /(u8|u32|usize|i32)$/.exec(number.text)?.[0] as NumberKind | undefined;
-    if (suffix && !unify(ty, { kind: suffix })) {
+    if (suffix && !unify(settled, { kind: suffix })) {
       throw new Unsupported(number.span, "a pattern of another kind of number");
     }
   }
@@ -161,7 +171,7 @@ function checkPattern(checker: MatchChecker, found: Pattern, ty: Ty, scrutinee: 
 export function typeMatch(checker: MatchChecker, expr: MatchExpr, wanted: Wanted): Ty {
   const { scrutinee, arms } = expr;
   const ty = checker.typeOf(scrutinee, null);
-  const settled = resolve(ty);
+  const settled = behindShared(ty);
   if (settled.kind !== "error" && settled.kind !== "bool" && !isNumber(settled)) {
     throw new Unsupported(
       scrutinee.span,
@@ -329,8 +339,9 @@ const catchesAll = (arm: MatchArm) =>
 
 // Gives rustc's E0004 for a match, if some value is covered by no arm.
 function exhaustive(expr: MatchExpr): Diagnostic | null {
-  const type: RustType | null = expr.scrutinee.type;
-  if (!type) return null;
+  const given: RustType | null = expr.scrutinee.type;
+  if (!given) return null;
+  const type = given.kind === "ref" ? given.to : given;
   const { kind } = type;
   if (kind !== "u8" && kind !== "u32" && kind !== "i32" && kind !== "bool") {
     // rustc's words for a usize depend on the size of a pointer, which we have not copied.
@@ -370,7 +381,7 @@ function exhaustive(expr: MatchExpr): Diagnostic | null {
     plain = `${who} can be other numbers too, and this match says nothing about them. ${add}`;
   }
   if (witnesses.length === 0) return null;
-  const message = `non-exhaustive patterns: ${notCovered(witnesses)}`;
+  const message = `non-exhaustive patterns: ${notCovered(witnesses.map((one) => (given.kind === "ref" ? `&${one}` : one)))}`;
   return { code: "E0004", message, plain, span: expr.scrutinee.span, related: [] };
 }
 

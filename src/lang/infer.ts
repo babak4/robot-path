@@ -16,6 +16,7 @@ export type Ty =
   | { kind: "result"; ok: Ty } // from .parse()
   | { kind: "tuple"; items: Ty[] }
   | { kind: "array"; of: Ty; length: number }
+  | { kind: "slice"; of: Ty } // only behind a &
   | IntVar
   | Open;
 
@@ -81,10 +82,21 @@ export function unify(first: Ty, second: Ty): boolean {
     );
   } else if (a.kind === "array") {
     return b.kind === "array" && a.length === b.length && unify(a.of, b.of);
+  } else if (a.kind === "slice") {
+    return b.kind === "slice" && unify(a.of, b.of);
   } else if (a.kind === "ref") {
     return b.kind === "ref" && a.mutable === b.mutable && unify(a.to, b.to);
   } else return a.kind === b.kind;
   return true;
+}
+
+// Whether a reference to the first type can be given where a slice is wanted, and is then
+// made into one.
+export function becomesSlice(actual: Ty, wanted: Ty): boolean {
+  const from = resolve(actual);
+  const to = resolve(wanted);
+  if (from.kind !== "ref" || to.kind !== "ref" || (to.mutable && !from.mutable)) return false;
+  return resolve(from.to).kind === "array" && resolve(to.to).kind === "slice";
 }
 
 // Whether a value may be used where another type is wanted.
@@ -96,6 +108,11 @@ export function coerce(actual: Ty, wanted: Ty): boolean {
   if (from.kind === "ref" && to.kind === "ref" && !to.mutable) {
     const inner = resolve(from.to);
     if (inner.kind === "String" && resolve(to.to).kind === "str") return true;
+  }
+  if (from.kind === "ref" && to.kind === "ref" && becomesSlice(from, to)) {
+    const array = resolve(from.to);
+    const slice = resolve(to.to);
+    return array.kind === "array" && slice.kind === "slice" && unify(array.of, slice.of);
   }
   // A &mut may be given where a & is wanted.
   if (from.kind === "ref" && to.kind === "ref" && from.mutable && !to.mutable) {
@@ -115,7 +132,18 @@ export function inRust(ty: Ty): string {
   if (settled.kind === "result") return `Result<${inRust(settled.ok)}, ParseIntError>`;
   if (settled.kind === "tuple") return `(${settled.items.map(inRust).join(", ")})`;
   if (settled.kind === "array") return `[${inRust(settled.of)}; ${settled.length}]`;
+  if (settled.kind === "slice") return `[${inRust(settled.of)}]`;
   return settled.kind === "int" || settled.kind === "open" ? "i32" : settled.kind;
+}
+
+// A type as rustc writes it in an error, where a number may not be settled yet.
+export function inMessage(ty: Ty): string {
+  const settled = resolve(ty);
+  if (settled.kind === "int") return "{integer}";
+  if (settled.kind === "ref") return `&${settled.mutable ? "mut " : ""}${inMessage(settled.to)}`;
+  if (settled.kind === "slice") return `[${inMessage(settled.of)}]`;
+  if (settled.kind === "array") return `[${inMessage(settled.of)}; ${settled.length}]`;
+  return inRust(settled);
 }
 
 export function inWords(ty: Ty): string {
@@ -130,6 +158,7 @@ export function inWords(ty: Ty): string {
   if (kind === "String") return "a String";
   if (settled.kind === "tuple") return `a tuple ${inRust(settled)}`;
   if (settled.kind === "array") return `an array ${inRust(settled)}`;
+  if (settled.kind === "slice") return `a slice ${inRust(settled)}`;
   if (kind === "result") return "a Result, which may hold a number or a problem";
   if (kind === "int") return "a whole number";
   return "nothing";
@@ -151,6 +180,10 @@ export function written(ty: Ty): RustType | null {
     const of = written(end.of);
     return of && { kind: "array", of, length: end.length };
   }
+  if (end.kind === "slice") {
+    const of = written(end.of);
+    return of && { kind: "slice", of };
+  }
   if (end.kind === "result") {
     const ok = written(end.ok);
     return ok && { kind: "result", ok };
@@ -167,4 +200,10 @@ export function written(ty: Ty): RustType | null {
     kind === "str"
     ? { kind }
     : null;
+}
+
+// What a & refers to. A value that is not one is as it is.
+export function behindShared(ty: Ty): Ty {
+  const found = resolve(ty);
+  return found.kind === "ref" && !found.mutable ? resolve(found.to) : found;
 }

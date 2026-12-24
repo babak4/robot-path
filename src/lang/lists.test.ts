@@ -87,10 +87,6 @@ describe("tuples and arrays", () => {
     );
   });
   it.each([
-    "let a = [1, 2];\na[0] = 3;",
-    "let mut a = [1, 2];\nlet r = &a;\na[0] = 3;",
-    "let mut a = [1, 2];\na[0] += 3;",
-    "let mut a = [1, 2];\na[a[0] as usize] = 3;",
     "let mut a: [u32; 2];\na = [1, 2];",
     "let t = (String::new(), 1);",
     "let f = [1, 2];\nlet i = 5;\ntune(f[i]);",

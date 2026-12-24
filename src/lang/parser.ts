@@ -1,6 +1,7 @@
 // Builds the syntax tree. It reads what M2 accepts and nothing more: anything else is
 // unsupported, apart from a missing ";", which is judged as rustc judges it.
 import {
+  extend,
   forEachChild,
   type AssignOperator,
   type BinaryOperator,
@@ -19,8 +20,7 @@ import {
 import { commandTypes } from "./commands";
 import { Unsupported, type Token } from "./lexer";
 import { parseArms } from "./match";
-import { method } from "./methods";
-import { describe, isName, missingSemicolon } from "./syntax";
+import { describe, isKeyword, isName, missingSemicolon } from "./syntax";
 import type { CommandSignature, Diagnostic, RustType, Span } from "./types";
 
 export type Parsed = { program: Program; syntax: Diagnostic[] };
@@ -65,6 +65,10 @@ function endsInOpenIf(expr: Expr): boolean {
   if (expr.kind === "unary") return endsInOpenIf(expr.operand);
   return expr.kind === "return" && expr.value !== null && endsInOpenIf(expr.value);
 }
+
+// What a & can go before: a variable or a part of one, and values that last until the
+// instruction ends.
+const LENDABLE = new Set<Expr["kind"]>(["name", "deref", "field", "index", "slice", "call", "method", "array", "repeat", "path", "number", "bool", "tuple", "unary", "binary", "cast"]); // prettier-ignore
 
 const DECIMAL_ADVICE = "The game uses whole numbers only. It has no f64.";
 const ITERATOR_METHODS = [
@@ -173,6 +177,7 @@ class Parser {
       cutShort,
       span,
       braces: span,
+      close: this.tokens.at(-1)?.span ?? span,
       type: null,
     };
     return { body, functions: this.functions, dropped: this.dropped };
@@ -288,7 +293,7 @@ class Parser {
     const variable = this.variable(underscore ?? this.name(), mutable);
     const annotation = this.take(":") ? this.typeNode() : null;
     let value: Expr | null = null;
-    if (this.take("=")) value = this.expression(false);
+    if (this.take("=")) extend((value = this.expression(false)));
     else if (!this.is(";")) this.refuse(this.next());
     // let _ = name; does not even move the value, which our checks do not copy.
     if (underscore && (!value || value.kind === "name")) this.refuse(underscore, "let _ like this");
@@ -319,12 +324,7 @@ class Parser {
       return { kind: "tuple", items };
     }
     if (text === "[") {
-      const of = this.nested(token.span, () => this.typeNode().type);
-      this.expect(";");
-      const length = this.next();
-      if (length.kind !== "number" || !/^\d+$/.test(length.text)) this.refuse(length);
-      this.expect("]");
-      return { kind: "array", of, length: Number(length.text) };
+      return this.listType(token, false);
     }
     if (text === "&") {
       const mutable = this.take("mut") !== undefined;
@@ -332,12 +332,27 @@ class Parser {
         this.next();
         return { kind: "ref", mutable: false, to: { kind: "str" } };
       }
+      if (this.take("[")) return { kind: "ref", mutable, to: this.listType(token, true) };
       const to = this.nested(token.span, () => this.typeNode().type);
       if (to.kind === "ref") this.refuse(token, "a reference to a reference");
       return { kind: "ref", mutable, to };
     }
     if (text === "&&") this.refuse(token, "a reference to a reference");
     return this.refuse(token, isName(token) ? `the type ${text}` : describe(token));
+  }
+
+  // [T; N], or the [T] of a &[T], after the "[".
+  private listType(first: Token, lent: boolean): RustType {
+    const of = this.nested(first.span, () => this.typeNode().type);
+    if (this.take("]")) {
+      if (lent) return { kind: "slice", of };
+      this.refuse(first, "a slice with no & before it", "Write & before the [.");
+    }
+    this.expect(";");
+    const length = this.next();
+    if (length.kind !== "number" || !/^\d+$/.test(length.text)) this.refuse(length);
+    this.expect("]");
+    return { kind: "array", of, length: Number(length.text) };
   }
 
   private functionItem(topLevel: boolean): void {
@@ -372,7 +387,7 @@ class Parser {
     const open = this.expect("{").span;
     return this.nested(open, () => {
       const { statements, tail, cutShort } = this.statements(false);
-      this.expect("}");
+      const close = this.expect("}").span;
       const span = this.spanFrom(open);
       return this.node({
         kind: "block",
@@ -381,6 +396,7 @@ class Parser {
         cutShort,
         span,
         braces: span,
+        close,
         type: null,
       });
     });
@@ -475,11 +491,17 @@ class Parser {
     const left = this.binary(1, noStruct);
     const operator = this.peek();
     if (!operator || !ASSIGN.has(operator.text)) return left;
-    if (left.kind === "index" && operator.text === "=") {
+    if (left.kind === "index" || left.kind === "deref" || left.kind === "field") {
       this.next();
       const value = this.nested(operator.span, () => this.expression(noStruct));
-      const span = this.spanFrom(left.span);
-      return this.node({ kind: "setIndex", target: left, value, span, type: null });
+      return this.node({
+        kind: "set",
+        operator: operator.text as AssignOperator,
+        target: left,
+        value,
+        span: this.spanFrom(left.span),
+        type: null,
+      });
     }
     if (left.kind !== "name") this.refuse(operator, "changing something that is not a variable");
     this.next();
@@ -547,11 +569,18 @@ class Parser {
       const span = this.spanFrom(token.span);
       return this.node({ kind: "unary", operator, operand, span, type: null });
     }
+    if (token && operator === "*") {
+      this.next();
+      const value = this.nested(token.span, () => this.unary(noStruct));
+      return this.node({ kind: "deref", value, span: this.spanFrom(token.span), type: null });
+    }
     if (token && operator === "&") {
       this.next();
       const mutable = this.take("mut") !== undefined;
       const target = this.nested(token.span, () => this.unary(noStruct));
-      if (target.kind !== "name") this.refuse(token, "& before something that is not a variable");
+      if (!LENDABLE.has(target.kind)) {
+        this.refuse(token, "& before this", "Put the value in a variable first, and lend that.");
+      }
       const span = this.spanFrom(token.span);
       return this.node({ kind: "borrow", mutable, target, span, type: null });
     }
@@ -579,12 +608,8 @@ class Parser {
         });
         continue;
       }
-      if (this.is("[") && expr.kind === "name") {
-        const open = this.next();
-        const index = this.nested(open.span, () => this.expression(false));
-        this.expect("]");
-        const span = this.spanFrom(expr.span);
-        expr = this.node({ kind: "index", value: expr, index, span, type: null });
+      if (this.is("[") && LENDABLE.has(expr.kind)) {
+        expr = this.indexed(expr);
         continue;
       }
       const isMethod =
@@ -601,6 +626,32 @@ class Parser {
     else if (next.text === ".") this.refuse(next, "a decimal number", DECIMAL_ADVICE);
     if (["(", "[", "?"].includes(next.text)) this.refuse(next);
     return expr;
+  }
+
+  // value[index] or value[start..end]
+  private indexed(value: Expr): Expr {
+    const open = this.next();
+    const inside = this.peek()?.span ?? open.span;
+    const part = () => this.nested(open.span, () => this.expression(false));
+    const start = this.is("..") || this.is("..=") ? null : part();
+    const range = this.take("..") ?? this.take("..=");
+    const end = range && !this.is("]") ? part() : null;
+    if (range?.text === "..=" && !end) this.refuse(range, "a range with no end");
+    const written = this.spanFrom(inside);
+    this.expect("]");
+    const span = this.spanFrom(value.span);
+    if (start && !range) return this.node({ kind: "index", value, index: start, span, type: null });
+    const inclusive = range?.text === "..=";
+    return this.node({
+      kind: "slice",
+      value,
+      range: written,
+      start,
+      end,
+      inclusive,
+      span,
+      type: null,
+    });
   }
 
   private afterName({ name, span }: NameExpr, next: Token, noStruct: boolean): void {
@@ -744,13 +795,7 @@ class Parser {
         "Methods such as iter, map and chars are not in the game. Use a for loop over a range, such as for i in 0..list.len().";
       this.refuse(name, `the method ${name.text}`, advice);
     }
-    if (!method(name.text)) {
-      this.refuse(
-        name,
-        `the method ${name.text}`,
-        "Here, the methods are len, trim, to_string, clone and push_str.",
-      );
-    }
+    if (name.kind !== "word" || isKeyword(name.text)) this.refuse(name);
     let turbofish: TypeNode | null = null;
     if (this.take("::")) {
       if (name.text !== "parse") this.refuse(name, `::<> after ${name.text}`);

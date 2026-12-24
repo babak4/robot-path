@@ -23,6 +23,7 @@ import {
   type Expr,
   type ForExpr,
   type IfExpr,
+  type MatchExpr,
   type MethodExpr,
   type Program,
   type UnaryExpr,
@@ -31,6 +32,7 @@ import {
 import { borrowKind, Holdings } from "./holdings";
 import { digits } from "./lexer";
 import { patternMatches } from "./match";
+import { method } from "./methods";
 import {
   TICK_LIMIT,
   type Host,
@@ -40,15 +42,59 @@ import {
   type TraceEvent,
   type Value as TraceValue,
 } from "./types";
-import { defaultValue, trimRust, utf8Length } from "./values";
+import { defaultValue, isCopy, trimRust, utf8Length } from "./values";
 
-// null is (). A borrowed value is the value itself: nothing can tell them apart yet.
-type Value = TraceValue | null;
+// The way from a variable to a part of it: an item of a list, or some items in a row.
+type Step = number | { from: number; to: number };
+
+// What a reference refers to: a variable of a function that is running, or a part of one.
+class Ref {
+  constructor(
+    readonly variables: Map<Variable, Value>,
+    readonly variable: Variable,
+    readonly path: Step[] = [],
+  ) {}
+
+  part(step: Step): Ref {
+    return new Ref(this.variables, this.variable, [...this.path, step]);
+  }
+
+  get(): Value {
+    const whole = this.variables.get(this.variable);
+    // The checks refuse a name with no value, so this is our bug.
+    if (whole === undefined) throw new Error("A variable was read before it had a value.");
+    return this.path.reduce(partOf, whole);
+  }
+
+  // The whole variable, with a new value in this part of it.
+  with(value: Value): Value {
+    const change = (now: Value, [step, ...rest]: Step[]): Value => {
+      if (step === undefined) return value;
+      const list = listOf(now);
+      if (typeof step === "number") {
+        const item = change(partOf(now, step), rest);
+        return { list: list.map((old, index) => (index === step ? item : old)) };
+      }
+      const inside = listOf(change(partOf(now, step), rest));
+      return { list: [...list.slice(0, step.from), ...inside, ...list.slice(step.to)] };
+    };
+    return change(this.variables.get(this.variable) ?? null, this.path);
+  }
+}
+
+// null is (). What a trace holds has no references: each stands for what it refers to.
+type Value =
+  | Exclude<TraceValue, { list: unknown } | { option: unknown }>
+  | { list: Value[] }
+  | { option: Value }
+  | Ref
+  | null;
 type Work = Generator<Work, Value, Value>;
 
 // Thrown to leave the program, a loop or a function from wherever we are.
 const TICKS_USED_UP = Symbol("tick limit");
 const PANIC = Symbol("panic");
+const FINISHED = Symbol("the end of the program");
 const BREAK = Symbol("break");
 const CONTINUE = Symbol("continue");
 class Return {
@@ -64,6 +110,11 @@ class Interpreter {
   private tick: Tick | null = null;
   private variables = new Map<Variable, Value>();
   private items = 0;
+  private calls = 0; // how many functions of the player's are running
+  // The values that the instruction made and that no variable holds.
+  private temporaries: Ref[] = [];
+  // The variables of the block of the let that is being worked on.
+  private made: Variable[] = [];
   private readonly holdings = new Holdings(this.events);
 
   constructor(private readonly host: Host | undefined) {}
@@ -83,17 +134,66 @@ class Interpreter {
     if (command === "drop") this.holdings.drop(args[0] ?? null, tick.number);
     const event = { tick: tick.number, command, args, span, holdings: [] };
     const answer = this.host?.(event) ?? null;
-    const result = type.kind === "unit" ? null : (answer ?? this.made(type));
+    const result = type.kind === "unit" ? null : (answer ?? this.newValue(type));
     this.events.push({ ...event, result });
     return result;
   }
 
   // The default a command gives back: 0, false, "", a new thing of its own, or a list.
-  private made(type: RustType): TraceValue | null {
+  private newValue(type: RustType): TraceValue | null {
     return defaultValue(type, (name): Item => {
       this.items += 1;
       return { type: name, id: this.items };
     });
+  }
+
+  // A value comes to its end. Each item in it gives an event.
+  private drop(value: Value, span: Span): void {
+    if (value instanceof Ref) return;
+    const around = this.tick;
+    // The end of a block is no instruction, so it goes with the one before it.
+    this.tick ??= { number: this.ticks, span, recorded: true };
+    for (const item of itemsIn(value)) this.record("drop", [item], span);
+    this.tick = around;
+  }
+
+  // The variables that a block or a function made come to their end, the last made first.
+  private forget(made: Variable[], span: Span): void {
+    for (const variable of [...made].reverse()) {
+      const value = this.variables.get(variable);
+      // One that was moved away has no value here.
+      if (value === undefined) continue;
+      this.variables.delete(variable);
+      this.drop(value, span);
+    }
+  }
+
+  // Runs work, and then lets go of what forget says, however the work ended. Once the
+  // program has come to its end, or stops half way, nothing more happens.
+  private *ending(work: Work, forget: () => void): Work {
+    let value: Value;
+    try {
+      value = yield work;
+    } catch (signal) {
+      if (![PANIC, TICKS_USED_UP, FINISHED].includes(signal as symbol)) forget();
+      throw signal;
+    }
+    forget();
+    return value;
+  }
+
+  // Works something out, and then ends the values that were made only for that.
+  private *alone(span: Span, work: Work): Work {
+    const around = this.temporaries;
+    this.temporaries = [];
+    const made = this.temporaries;
+    try {
+      return yield this.ending(work, () => {
+        for (const ref of [...made].reverse()) this.drop(ref.get(), span);
+      });
+    } finally {
+      this.temporaries = around;
+    }
   }
 
   // Every tick gives at least one event, so that each line that runs can be shown.
@@ -138,25 +238,50 @@ class Interpreter {
   // Gives a variable its value. during: the instruction is still being worked on.
   private set(variable: Variable, value: Value, during = false): void {
     this.variables.set(variable, value);
-    this.holdings.set(variable, value, during ? (this.tick?.number ?? null) : null);
+    this.holdings.set(variable, plain(value), during ? (this.tick?.number ?? null) : null);
+  }
+
+  // Gives what a reference refers to a new value. The old one comes to its end.
+  private change(place: Ref, value: Value, span: Span): void {
+    const old = place.variables.has(place.variable) ? place.get() : null;
+    this.drop(old, span);
+    const whole = place.with(value);
+    if (place.variables === this.variables) this.set(place.variable, whole, true);
+    else place.variables.set(place.variable, whole);
   }
 
   // An instruction or a last value. An if, a loop or a block is not a tick itself.
   private instruction(expr: Expr, span = expr.span): Work {
-    return isBlockLike(expr) ? this.value(expr) : this.ticked(span, this.value(expr));
+    return isBlockLike(expr)
+      ? this.value(expr)
+      : this.alone(span, this.ticked(span, this.value(expr)));
   }
 
-  private *block({ statements, tail }: BlockExpr): Work {
+  private block(block: BlockExpr): Work {
+    const made: Variable[] = [];
+    return this.ending(this.statements(block, made), () => this.forget(made, block.close));
+  }
+
+  private *statements({ statements, tail }: BlockExpr, made: Variable[]): Work {
     for (const statement of statements) {
       if (statement.kind === "expr") {
-        yield this.instruction(statement.expr);
+        this.drop(yield this.instruction(statement.expr), statement.expr.span);
         continue;
       }
       const { value, variable, span, pattern } = statement;
-      if (value) this.set(variable, yield this.ticked(span, this.value(value)));
-      else this.end(this.begin(span));
+      made.push(variable);
+      if (value) {
+        const around = this.made;
+        this.made = made;
+        const given = yield this.alone(span, this.ticked(span, this.value(value)));
+        this.made = around;
+        // let _ = ... keeps nothing.
+        if (variable.name === "_") this.drop(given, span);
+        else this.set(variable, given);
+      } else this.end(this.begin(span));
       if (pattern) {
         const parts = listOf(this.read(variable));
+        made.push(...pattern.variables);
         pattern.variables.forEach((part, index) => this.set(part, parts[index] ?? null));
       }
     }
@@ -176,17 +301,27 @@ class Interpreter {
         return yield this.method(expr);
       case "unit":
         return null;
-      case "name":
-        return this.read(expr.variable);
+      case "name": {
+        const { variable, reborrow } = expr;
+        const value = this.read(variable);
+        // A value that is not copied leaves the variable.
+        if (variable && !reborrow && !isCopy(variable.type)) this.variables.delete(variable);
+        return value;
+      }
       case "borrow":
-        return this.read(expr.target.variable);
+        return yield this.place(expr.target);
+      case "deref":
+      case "field":
+      case "index":
+      case "slice":
+        return refOf(yield this.place(expr)).get();
       case "call":
         return yield this.call(expr);
       case "unary":
         return yield this.unary(expr);
       case "tuple":
       case "array": {
-        const list: TraceValue[] = [];
+        const list: Value[] = [];
         for (const item of expr.items) list.push((yield this.value(item)) ?? { list: [] });
         return { list };
       }
@@ -194,24 +329,12 @@ class Interpreter {
         const value = (yield this.value(expr.value)) ?? { list: [] };
         return { list: Array.from({ length: Number(expr.count.text) }, () => value) };
       }
-      case "field":
-        return listOf(yield this.value(expr.value))[expr.index] ?? null;
-      case "setIndex": {
-        const given = (yield this.value(expr.value)) ?? { list: [] };
-        const { variable } = expr.target.value;
-        const at = Number(yield this.value(expr.target.index));
-        const list = listOf(this.read(variable));
-        if (at >= list.length) throw PANIC;
-        if (variable)
-          this.set(variable, { list: list.map((item, i) => (i === at ? given : item)) }, true);
+      case "set": {
+        const { operator, target, value: by } = expr;
+        const given = yield this.value(by);
+        const place = refOf(yield this.place(target));
+        this.change(place, this.changed(operator, place, given, target.type, expr.span), expr.span);
         return null;
-      }
-      case "index": {
-        const list = listOf(this.read(expr.value.variable));
-        const at = Number(yield this.value(expr.index));
-        // Rust stops the program at an index past the end.
-        if (at >= list.length) throw PANIC;
-        return list[at] ?? null;
       }
       case "cast": {
         const value = Number(yield this.value(expr.value));
@@ -227,7 +350,9 @@ class Interpreter {
         return yield this.if(expr);
       case "while":
         for (;;) {
-          const test = yield this.ticked(expr.condition.span, this.value(expr.condition));
+          const { condition } = expr;
+          const { span } = condition;
+          const test = yield this.alone(span, this.ticked(span, this.value(condition)));
           if (!test || !(yield this.pass(expr.body))) return null;
         }
       case "loop":
@@ -237,25 +362,87 @@ class Interpreter {
           if (!(yield this.pass(expr.body))) return null;
         }
       case "for":
-        return yield this.for(expr);
-      case "match": {
-        const value = yield this.ticked(expr.scrutinee.span, this.value(expr.scrutinee));
-        const arm = expr.arms.find(({ patterns }) =>
-          patterns.some((found) => patternMatches(found, value as number | boolean)),
-        );
-        // The checks refuse a match that leaves out a value.
-        if (!arm) throw new Error("No arm of a match took the value.");
-        const [first] = arm.patterns;
-        if (first?.kind === "bind") this.set(first.variable, value);
-        return yield this.instruction(arm.body);
-      }
+        return yield this.alone(expr.span, this.for(expr));
+      case "match":
+        return yield this.alone(expr.span, this.match(expr));
       case "break":
         throw BREAK;
       case "continue":
         throw CONTINUE;
       case "return":
+        if (this.calls === 0) throw FINISHED;
         throw new Return(expr.value ? yield this.value(expr.value) : null);
     }
+  }
+
+  // The part of a variable that an expression names. A value that is in no variable is
+  // kept until the instruction ends.
+  private *place(expr: Expr): Work {
+    switch (expr.kind) {
+      case "name":
+        if (expr.variable) this.holdings.use(expr.variable, this.tick?.number ?? null);
+        return new Ref(this.variables, expr.variable ?? missing(expr.name));
+      case "deref":
+        return yield this.behind(expr.value);
+      case "field":
+        return refOf(yield this.behind(expr.value)).part(expr.index);
+      case "index": {
+        const list = refOf(yield this.behind(expr.value));
+        const at = Number(plain(yield this.value(expr.index)));
+        // Rust stops the program at an index past the end.
+        if (at >= listOf(list.get()).length) throw PANIC;
+        return list.part(at);
+      }
+      case "slice": {
+        const list = refOf(yield this.behind(expr.value));
+        const { length } = listOf(list.get());
+        const from = expr.start ? Number(plain(yield this.value(expr.start))) : 0;
+        const last = expr.end ? Number(plain(yield this.value(expr.end))) : length;
+        const to = expr.inclusive ? last + 1 : last;
+        if (from > to || to > length) throw PANIC;
+        return list.part({ from, to });
+      }
+      default: {
+        const { span, type } = expr;
+        const variable: Variable = { name: "", span, mutable: true, type };
+        if (!expr.extended) {
+          const ref = new Ref(new Map([[variable, yield this.value(expr)]]), variable);
+          this.temporaries.push(ref);
+          return ref;
+        }
+        // A let keeps this one for as long as its own variable.
+        const { variables, made } = this;
+        const kept = yield this.value(expr);
+        variables.set(variable, kept);
+        made.push(variable);
+        return new Ref(variables, variable);
+      }
+    }
+  }
+
+  // The same, or what it refers to if it is a reference.
+  private *behind(expr: Expr): Work {
+    const place = refOf(yield this.place(expr));
+    const value = place.get();
+    return value instanceof Ref ? value : place;
+  }
+
+  // The value of something that is only looked at.
+  private *look(expr: Expr): Work {
+    return isPart(expr) ? refOf(yield this.place(expr)).get() : yield this.value(expr);
+  }
+
+  private *match({ scrutinee, arms }: MatchExpr): Work {
+    const given = yield this.ticked(scrutinee.span, this.value(scrutinee));
+    const value = plain(given);
+    const arm = arms.find(({ patterns }) =>
+      patterns.some((found) => patternMatches(found, value as number | boolean)),
+    );
+    // The checks refuse a match that leaves out a value.
+    if (!arm) throw new Error("No arm of a match took the value.");
+    const [first] = arm.patterns;
+    if (first?.kind === "bind") this.set(first.variable, given);
+    return yield this.instruction(arm.body);
   }
 
   // One pass through the body of a loop. false means that it met a break.
@@ -270,14 +457,15 @@ class Interpreter {
   }
 
   private *if({ condition, then, otherwise }: IfExpr): Work {
-    const test = yield this.ticked(condition.span, this.value(condition));
+    const { span } = condition;
+    const test = yield this.alone(span, this.ticked(span, this.value(condition)));
     const branch = test ? then : otherwise;
     return branch ? yield this.value(branch) : null;
   }
 
   private *for({ variable, start, end, inclusive, body, header }: ForExpr): Work {
-    // With no range, the checks let only an array through.
-    let items: TraceValue[] | null = null;
+    // With no range, the checks let only an array or a reference to one through.
+    let items: Value[] | null = null;
     let next = 0;
     let last = 0;
     for (let first = true; ; first = false) {
@@ -285,11 +473,15 @@ class Interpreter {
       const around = this.begin(header);
       try {
         if (first && end) {
-          next = Number(yield this.value(start));
-          last = Number(yield this.value(end));
+          next = Number(plain(yield this.value(start)));
+          last = Number(plain(yield this.value(end)));
           if (!inclusive) last -= 1;
         } else if (first) {
-          items = listOf(yield this.value(start));
+          const list = yield this.value(start);
+          items =
+            list instanceof Ref
+              ? listOf(list.get()).map((_, index) => list.part(index))
+              : listOf(list);
           last = items.length - 1;
         }
       } finally {
@@ -305,37 +497,49 @@ class Interpreter {
   private *call({ name, args, target, span }: CallExpr): Work {
     const values: Value[] = [];
     for (const arg of args) values.push(yield this.value(arg));
+    if (target?.kind === "drop") {
+      for (const value of values) this.drop(value, span);
+      return null;
+    }
     if (target?.kind === "command") {
       const { command } = target;
       // A value named by its own variable shows that variable, and not the command too.
       command.params.forEach(({ type, givenTo }, index) => {
         if (borrowKind(type) !== null && args[index]?.kind === "name") return;
-        this.holdings.pass(values[index] ?? null, type, givenTo ?? name, this.tick?.number ?? 0);
+        this.holdings.pass(
+          plain(values[index] ?? null),
+          type,
+          givenTo ?? name,
+          this.tick?.number ?? 0,
+        );
       });
       // No command takes (), so every value is one a trace can hold.
-      return this.record(name, values as TraceValue[], span, command.result);
+      return this.record(name, values.map(plain) as TraceValue[], span, command.result);
     }
     // The checks refuse a call of anything else.
     if (target?.kind !== "function") throw new Error(`There is no function called ${name}.`);
     const caller = this.variables;
     const outside = this.holdings.enter(name);
     this.variables = new Map();
-    target.item.params.forEach(({ variable }, index) =>
-      this.set(variable, values[index] ?? null, true),
-    );
+    const { params, body } = target.item;
+    params.forEach(({ variable }, index) => this.set(variable, values[index] ?? null, true));
+    const made = params.map(({ variable }): Variable => variable);
+    this.calls += 1;
     try {
-      return yield this.block(target.item.body);
+      return yield this.ending(this.block(body), () => this.forget(made, body.close));
     } catch (signal) {
       if (signal instanceof Return) return signal.value;
       throw signal;
     } finally {
+      this.calls -= 1;
       this.variables = caller;
       this.holdings.leave(outside);
     }
   }
 
   private *method({ receiver, name, args, parsed, span }: MethodExpr): Work {
-    const given = yield this.value(receiver);
+    const place = method(name)?.receiver === "value" ? null : refOf(yield this.behind(receiver));
+    const given = place ? place.get() : yield this.value(receiver);
     if (name === "unwrap") {
       // Rust stops the program when there is no number to unwrap.
       if (typeof given !== "object" || given === null || !("option" in given)) {
@@ -347,6 +551,7 @@ class Interpreter {
     if (name === "len" && typeof given === "object" && given !== null && "list" in given) {
       return given.list.length;
     }
+    if (name === "clone") return this.cloned(given);
     const text = String(given);
     if (name === "parse")
       return { option: parseNumber(text, numberType(parsed ?? null) ?? "i32", span) };
@@ -357,21 +562,27 @@ class Interpreter {
         return utf8Length(text);
       case "trim":
         return trimRust(text);
-      case "push_str": {
-        // The type checker lets push_str change only a variable.
-        if (receiver.kind !== "name" || !receiver.variable) throw new Error("push_str on a value.");
-        this.variables.set(receiver.variable, text + String(values[0]));
+      case "push_str":
+        place?.variables.set(place.variable, place.with(text + String(plain(values[0] ?? null))));
         return null;
-      }
       default:
-        return text; // to_string and clone
+        return text; // to_string
     }
+  }
+
+  // A second value like the first, with new items in it. A second reference refers to the
+  // same thing.
+  private cloned(value: Value): Value {
+    if (typeof value !== "object" || value === null || value instanceof Ref) return value;
+    if ("list" in value) return { list: value.list.map((item) => this.cloned(item)) };
+    if ("option" in value) return { option: this.cloned(value.option) };
+    return this.newValue({ kind: "named", name: value.type });
   }
 
   private *unary({ operator, operand, type, span }: UnaryExpr): Work {
     // -2147483648 fits an i32, though 2147483648 does not.
     if (operator === "-" && operand.kind === "number") return -Number(digits(operand.text)) + 0;
-    const value = yield this.value(operand);
+    const value = plain(yield this.value(operand));
     if (typeof value === "boolean") return !value;
     const number = numberType(type) ?? "i32";
     return operator === "-"
@@ -380,10 +591,12 @@ class Interpreter {
   }
 
   private *binary({ operator, left, right, type, span }: BinaryExpr): Work {
-    const first = yield this.value(left);
+    // Only a sum takes what it is given. Everything else just looks at it.
+    const work = (side: Expr) => (isSum(operator) ? this.value(side) : this.look(side));
+    const first = plain(yield work(left));
     if (operator === "&&") return first ? yield this.value(right) : false;
     if (operator === "||") return first ? true : yield this.value(right);
-    const second = yield this.value(right);
+    const second = plain(yield work(right));
     if (typeof first === "string") {
       if (operator === "+") return first + String(second);
       return operator === "==" ? first === second : first !== second;
@@ -396,15 +609,22 @@ class Interpreter {
     const given = yield this.value(value);
     const { variable } = target;
     if (!variable) throw new Error(`There is no variable called ${target.name}.`);
-    if (operator === "=") {
-      this.set(variable, given, true);
-      return null;
-    }
-    const sign = operator.slice(0, 1) as Sum;
-    const type = numberType(variable.type) ?? "i32";
-    const now = Number(this.read(variable));
-    this.variables.set(variable, sum(sign, now, Number(given), type, span));
+    const place = new Ref(this.variables, variable);
+    this.change(place, this.changed(operator, place, given, variable.type, span), span);
     return null;
+  }
+
+  // What a place holds after = or += and the like.
+  private changed(
+    operator: AssignExpr["operator"],
+    place: Ref,
+    given: Value,
+    type: RustType | null,
+    span: Span,
+  ): Value {
+    if (operator === "=") return given;
+    const sign = operator.slice(0, 1) as Sum;
+    return sum(sign, Number(place.get()), Number(plain(given)), numberType(type) ?? "i32", span);
   }
 
   // Once the program has ended, for whatever reason.
@@ -414,14 +634,49 @@ class Interpreter {
   }
 
   *program({ body }: Program): Work {
-    return yield this.block(body);
+    // What is left at the end of the program goes with it, so that is no event.
+    return yield this.statements(body, []);
   }
 }
 
 // The parts of a tuple or an array.
-function listOf(value: Value): TraceValue[] {
+function listOf(value: Value): Value[] {
   if (typeof value === "object" && value !== null && "list" in value) return value.list;
   throw new Error("A tuple or an array was expected.");
+}
+
+function partOf(value: Value, step: Step): Value {
+  const list = listOf(value);
+  if (typeof step === "number") return list[step] ?? null;
+  return { list: list.slice(step.from, step.to) };
+}
+
+function refOf(value: Value): Ref {
+  if (value instanceof Ref) return value;
+  throw new Error("A reference was expected.");
+}
+
+function missing(name: string): never {
+  throw new Error(`There is no variable called ${name}.`);
+}
+
+const isPart = ({ kind }: Expr) => ["name", "deref", "field", "index"].includes(kind);
+
+// A value as a trace holds it, with what each reference refers to in its place.
+function plain(value: Value): TraceValue | null {
+  if (value instanceof Ref) return plain(value.get());
+  if (typeof value !== "object" || value === null) return value;
+  if ("list" in value) return { list: value.list.map((item) => plain(item) ?? { list: [] }) };
+  if ("option" in value) return { option: plain(value.option) };
+  return value;
+}
+
+// The items that a value owns, in the order that Rust drops them.
+function itemsIn(value: Value): Item[] {
+  if (typeof value !== "object" || value === null || value instanceof Ref) return [];
+  if ("list" in value) return value.list.flatMap(itemsIn);
+  if ("option" in value) return itemsIn(value.option);
+  return [value];
 }
 
 // Works through the generators. What one of them throws is thrown into the one that
@@ -465,7 +720,7 @@ export function interpret(
     if (signal === TICKS_USED_UP) return { events: interpreter.finish(), stopped: "tickLimit" };
     if (signal === PANIC) return { events: interpreter.finish(), stopped: "panic" };
     // A return in the main program ends it.
-    if (!(signal instanceof Return)) throw signal;
+    if (signal !== FINISHED) throw signal;
   }
   return { events: interpreter.finish(), stopped: "finished" };
 }

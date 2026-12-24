@@ -377,7 +377,6 @@ describe("a number that is too big", () => {
 
 describe("code the interpreter cannot judge", () => {
   it.each([
-    "drop(3);",
     "main();",
     "walk(-1);",
     "walk(1.5);",

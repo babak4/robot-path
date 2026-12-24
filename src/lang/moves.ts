@@ -3,7 +3,7 @@
 // that is not mut (E0384) and a &mut of one (E0596). It does this as rustc's borrow
 // checker does, on the graph from cfg.ts.
 import { forEachChild, type Expr } from "./ast";
-import type { Choice, Local, Point } from "./cfg";
+import { describePart, overlaps, type Choice, type Local, type Path, type Point } from "./cfg";
 import { Flow, writes, type At } from "./flow";
 import { Unsupported } from "./lexer";
 import { Moves, type Site } from "./reaching";
@@ -79,6 +79,7 @@ function movedWords(flow: Flow, local: Local, sites: Site[], use: At, line: numb
   if (to.kind === "argument" && to.givenTo) {
     return `you gave ${name} to ${to.givenTo} on line ${moved}, so the robot no longer has it on line ${line}.`;
   }
+  if (to.kind === "drop") return `you dropped ${name} ${after}`;
   if (to.kind === "argument") return `${name} moved into ${to.call} ${after}`;
   if (to.kind === "variable") return `${name} moved into ${to.name} ${after}`;
   return `${name} moved ${after}`;
@@ -163,9 +164,9 @@ class Ownership {
   private readonly moved: Diagnostic[] = [];
   private readonly lent: Lends = new Map();
   private readonly emptyReported = new Set<Local>();
-  // The sets of moves already reported, each with its error, and whether that is about
-  // what the variable refers to.
-  private readonly movesReported = new Map<string, { error: Diagnostic; deref: boolean }>();
+  // The sets of moves already reported, each with its error, and the part of the variable
+  // that was used.
+  private readonly movesReported = new Map<string, { error: Diagnostic; path: Path }>();
   private readonly moves: Moves;
   private writes: Writes | null = null; // worked out when a value is first found empty
 
@@ -197,20 +198,94 @@ class Ownership {
   private point(point: Point, at: At, state: State): void {
     if (point.kind === "assign") {
       const { to, span } = point;
+      if (point.path !== "") return this.changed(point, at, state);
       if (!to.mutable && this.has(state.given, to)) this.assignedTwice(to, at, span);
       return;
     }
     if (point.kind === "storageStart" || point.kind === "storageEnd") return;
     if (point.kind === "branch" || point.kind === "activate") return;
     const { from, span } = point;
+    if (point.kind === "borrow" && point.mutable && point.behind) {
+      this.throughShared(point.from, point.path, at, span, "borrow");
+    }
+    if (point.kind === "move" && /[*[]/.test(point.path)) this.notItsOwn(point, at);
     // What a reference points to may be changed even though the reference may not.
-    const lentToChange = point.kind === "borrow" && point.mutable && !point.deref;
-    if (lentToChange && !from.mutable && this.has(state.given, from)) this.lentToChange(from, span);
+    const lentToChange =
+      point.kind === "borrow" && point.mutable && !point.path.includes("*") && from.name !== null;
+    if (lentToChange && !from.mutable && this.has(state.given, from)) {
+      this.lentToChange(from, point.path, span);
+    }
     if (this.has(state.empty, from)) this.empty(from, at, span, point);
+  }
+
+  // A part of a variable is given a new value, or what a reference refers to is.
+  private changed(point: Point & { kind: "assign" }, at: At, state: State): void {
+    const { to, path, behind, span } = point;
+    if (to.name === null) return;
+    if (behind) this.throughShared(to, path, at, span, "assign");
+    else if (!to.mutable && !path.includes("*") && this.has(state.given, to)) {
+      this.changedWithoutMut(to, path, at, span);
+    }
+    if (this.has(state.empty, to)) this.empty(to, at, span, point);
+  }
+
+  // A change through a &, which can only be used to look.
+  private throughShared(
+    local: Local,
+    path: Path,
+    at: At,
+    span: Span,
+    how: "assign" | "borrow",
+  ): void {
+    const part = describePart(local, path);
+    const name = local.name ?? "";
+    const what =
+      how === "assign"
+        ? `cannot assign to \`${part}\`,`
+        : `cannot borrow \`${part}\` as mutable, as it`;
+    const done = how === "assign" ? "changed" : "lent out for changes";
+    this.add(at, local, {
+      code: how === "assign" ? "E0594" : "E0596",
+      message: `${what} ${how === "assign" ? "which is" : "is"} behind a \`&\` reference`,
+      plain: `${name} is a & reference, so it can only be used to look. What it refers to cannot be ${done} on line ${span.line}. Use &mut where ${name} is made.`,
+      span,
+      related: [{ span: local.span, label: "this reference can only look" }],
+    });
+  }
+
+  private changedWithoutMut(local: Local, path: Path, at: At, span: Span): void {
+    const name = local.name ?? "";
+    const line = local.span.line;
+    const advice =
+      local.origin === "let"
+        ? `Write let mut ${name} on line ${line}.`
+        : `Write let mut ${name} = ${name}; before you change it.`;
+    this.add(at, local, {
+      code: "E0594",
+      message: `cannot assign to \`${describePart(local, path)}\`, as \`${name}\` is not declared as mutable`,
+      plain: `${name} was made without mut, so nothing in it can change on line ${span.line}. ${advice}`,
+      span,
+      related: [{ span: local.span, label: "made here without mut" }],
+    });
+  }
+
+  // A value that is only borrowed is given away.
+  private notItsOwn({ from, path, behind, span }: Point & { kind: "move" }, at: At): void {
+    if (from.name === null) return;
+    const name = from.name;
+    const part = describePart(from, path);
+    this.add(at, from, {
+      code: "E0507",
+      message: `cannot move out of \`${part}\` which is behind a ${behind ? "shared" : "mutable"} reference`,
+      plain: `${name} only borrows this value, so it cannot be given away on line ${span.line}. Use ${name} without the *, to pass on the reference.`,
+      span,
+      related: [{ span: from.span, label: "this is a reference" }],
+    });
   }
 
   private empty(local: Local, at: At, span: Span, point: Point): void {
     const borrowed = point.kind === "borrow";
+    const path = "path" in point ? point.path : "";
     const sites = this.moves.before(local, at, span, this.flow.graph.parameters);
     // The same moves as before: no error.
     if (sites.length > 0 && this.moves.follows(local, at)) {
@@ -224,10 +299,16 @@ class Ownership {
       this.writes ??= writesByVariable(this.flow);
       const given = this.writes.get(local) ?? [];
       const how = emptyWords(this.flow, given, at, span, this.flow.graph.choices);
+      // A part of a tuple or a struct is given a value, but the whole has none.
+      const partly = point.kind === "assign" && /^\.[^*[]*$/.test(path);
       this.add(at, local, {
         code: "E0381",
-        message: `used binding \`${name}\` ${how}`,
-        plain: `${name} has no value yet on line ${span.line}. Give it one before you use it.`,
+        message: partly
+          ? `partially assigned binding \`${name}\` isn't fully initialized`
+          : `used binding \`${name}\` ${how}`,
+        plain: partly
+          ? `${name} has no value yet on line ${span.line}, so a part of it cannot be given one. Give ${name} a whole value first.`
+          : `${name} has no value yet on line ${span.line}. Give it one before you use it.`,
         span,
         related: [{ span: local.span, label: "binding declared here but left uninitialized" }],
       });
@@ -248,19 +329,19 @@ class Ownership {
         })),
     };
     this.concerns.set(error, local);
-    this.addMoved(error, sites, borrowed && point.deref);
+    this.addMoved(error, sites, path);
   }
 
   // rustc reports one error for the same moves. It keeps the first that it comes to, but
-  // a later one about what the variable refers to takes its place.
-  private addMoved(error: Diagnostic, sites: Site[], deref: boolean): void {
+  // a later one about a part of what that used takes its place.
+  private addMoved(error: Diagnostic, sites: Site[], path: Path): void {
     const key = sites
       .map(({ at }) => place(at.block, at.index))
       .sort()
       .join();
     const first = this.movesReported.get(key);
     if (!first) {
-      this.movesReported.set(key, { error, deref });
+      this.movesReported.set(key, { error, path });
       this.moved.push(error);
       return;
     }
@@ -270,9 +351,9 @@ class Ownership {
       const what = "a value given away on more than one path and then used twice";
       throw new Unsupported(error.span, what);
     }
-    if (deref && !first.deref) {
+    if (path.length > first.path.length || !overlaps(path, first.path)) {
       this.moved[this.moved.indexOf(first.error)] = error;
-      this.movesReported.set(key, { error, deref });
+      this.movesReported.set(key, { error, path });
     }
   }
 
@@ -302,24 +383,25 @@ class Ownership {
     });
   }
 
-  private lentToChange(local: Local, span: Span): void {
+  private lentToChange(local: Local, path: Path, span: Span): void {
     const sites = this.lent.get(local);
-    if (sites) sites.push(span);
-    else this.lent.set(local, [span]);
+    if (sites) sites.push({ path, span });
+    else this.lent.set(local, [{ path, span }]);
   }
 }
 
 // Each variable lent out for changes though not made with mut, and where that is done.
-export type Lends = Map<Local, Span[]>;
+export type Lends = Map<Local, { path: Path; span: Span }[]>;
 
 // rustc puts every &mut of one variable into one error. It says nothing of one that starts
 // where unsaid holds.
 export function lendErrors(lends: Lends, unsaid: Set<number>, concerns: Concerns): Diagnostic[] {
   const errors: Diagnostic[] = [];
   for (const [local, all] of lends) {
-    const sites = all.filter(({ start }) => !unsaid.has(start));
+    const sites = all.filter(({ span }) => !unsaid.has(span.start));
     const [first] = sites;
     if (!first) continue;
+    const part = describePart(local, first.path);
     const name = local.name ?? "";
     const advice =
       local.origin === "let"
@@ -327,11 +409,11 @@ export function lendErrors(lends: Lends, unsaid: Set<number>, concerns: Concerns
         : `Write let mut ${name} = ${name}; before you lend it.`;
     const error: Diagnostic = {
       code: "E0596",
-      message: `cannot borrow \`${name}\` as mutable, as it is not declared as mutable`,
-      plain: `${name} was made without mut, so it cannot be lent out for changes on line ${first.line}. ${advice}`,
+      message: `cannot borrow \`${part}\` as mutable, as ${first.path === "" ? "it" : `\`${name}\``} is not declared as mutable`,
+      plain: `${name} was made without mut, so it cannot be lent out for changes on line ${first.span.line}. ${advice}`,
       // With more than one, rustc points at where the variable is made.
-      span: sites.length > 1 ? local.span : first,
-      related: sites.map((span) => ({ span, label: "cannot borrow as mutable" })),
+      span: sites.length > 1 ? local.span : first.span,
+      related: sites.map(({ span }) => ({ span, label: "cannot borrow as mutable" })),
     };
     concerns.set(error, local);
     errors.push(error);

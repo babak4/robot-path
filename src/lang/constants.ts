@@ -16,6 +16,7 @@ import {
 } from "./arithmetic";
 import {
   forEachChild,
+  rootVariable,
   type AssignExpr,
   type BinaryExpr,
   type BlockExpr,
@@ -24,6 +25,7 @@ import {
   type IndexExpr,
   type MatchExpr,
   type Program,
+  type SetExpr,
   type UnaryExpr,
   type Variable,
 } from "./ast";
@@ -130,7 +132,7 @@ function refuseOutOfReach(expr: Expr, gone: boolean): void {
   });
   // An assignment is made after its value is worked out, so the value can jump past it.
   const jump = expr.kind === "break" || expr.kind === "continue";
-  const change = expr.kind === "assign" || expr.kind === "setIndex";
+  const change = expr.kind === "assign" || expr.kind === "set";
   if ((jump && gone) || (change && never)) {
     const advice =
       "Nothing reaches this line, as a jump or an endless loop always comes before it.";
@@ -141,10 +143,23 @@ function refuseOutOfReach(expr: Expr, gone: boolean): void {
 // The variables that the expression gives a new value.
 function assigned(expr: Expr, found = new Set<Variable>()): Set<Variable> {
   if (expr.kind === "assign" && expr.target.variable) found.add(expr.target.variable);
-  if (expr.kind === "setIndex" && expr.target.value.variable) {
-    found.add(expr.target.value.variable);
+  if (expr.kind === "set") {
+    const variable = rootVariable(expr.target);
+    if (variable) found.add(variable);
   }
   forEachChild(expr, (child) => assigned(child, found));
+  return found;
+}
+
+// The variables that are lent with &mut somewhere in the expression.
+function lentToChange(expr: Expr, found = new Set<Variable>()): Set<Variable> {
+  const variable = expr.kind === "borrow" && expr.mutable ? rootVariable(expr.target) : null;
+  if (variable) found.add(variable);
+  // To rustc, += with a reference is a call that is lent the variable.
+  if (expr.kind === "assign" && expr.value.type?.kind === "ref" && expr.target.variable) {
+    found.add(expr.target.variable);
+  }
+  forEachChild(expr, (child) => lentToChange(child, found));
   return found;
 }
 
@@ -181,13 +196,22 @@ function overflowLint(span: Span): Diagnostic {
   };
 }
 
+// The number of items of an array, or of one that a reference refers to.
+function lengthOf(list: Expr): number | undefined {
+  const type = list.type?.kind === "ref" ? list.type.to : list.type;
+  return type?.kind === "array" ? type.length : undefined;
+}
+
 function indexLint({ span, value }: IndexExpr, at: number, length: number): Diagnostic {
+  const name = value.kind === "name" ? value.name : "this array";
+  const last = value.kind === "name" ? `${name}[${length - 1}]` : `number ${length - 1}`;
+  const missing = value.kind === "name" ? `${name}[${at}]` : `number ${at}`;
   return {
     code: "unconditional_panic",
     message: "this operation will panic at runtime",
     plain:
-      `${value.name} has ${length} items, counted from 0, so the last is ${value.name}[${length - 1}]. ` +
-      `There is no ${value.name}[${at}].`,
+      `${name} has ${length} items, counted from 0, so the last is ${last}. ` +
+      `There is no ${missing}.`,
     span,
     related: [],
   };
@@ -206,9 +230,12 @@ class Constants {
   private journal: [Variable, Value][] = [];
   private loops: Loop[] = [];
 
+  // changing: the variables that a &mut can change from somewhere else.
+  constructor(private readonly changing: Set<Variable>) {}
+
   private set(variable: Variable, value: Value): void {
     this.journal.push([variable, this.values.get(variable)]);
-    this.values.set(variable, value);
+    this.values.set(variable, this.changing.has(variable) ? undefined : value);
   }
 
   // Follows a part of the program that may or may not run, then takes it back.
@@ -281,22 +308,9 @@ class Constants {
       }
       case "index":
         return this.index(expr);
-      case "setIndex": {
-        const given = this.follow(expr.value);
-        // The checks let only a name or a written number be the index here.
-        const at = this.follow(expr.target.index);
-        this.outOfBounds(expr.target, at);
-        const { variable } = expr.target.value;
-        const array = variable ? this.values.get(variable) : undefined;
-        if (variable) {
-          const changed =
-            Array.isArray(array) && typeof at === "number"
-              ? array.map((item, index) => (index === at ? given : item))
-              : undefined;
-          this.set(variable, changed);
-        }
+      case "set":
+        this.setPart(expr);
         return undefined;
-      }
       case "cast": {
         const value = this.follow(expr.value);
         const type = numberType(expr.to.type);
@@ -490,17 +504,37 @@ class Constants {
   private index(expr: IndexExpr): Value {
     const array = this.follow(expr.value);
     const at = this.follow(expr.index);
-    const type = expr.value.type;
-    const length = type?.kind === "array" ? type.length : undefined;
-    if (typeof at !== "number" || length === undefined) return undefined;
+    if (typeof at !== "number") return undefined;
     if (this.outOfBounds(expr, at)) return undefined;
     return Array.isArray(array) ? array[at] : undefined;
   }
 
+  // A part of a variable is given a new value, or what a reference refers to is. rustc
+  // follows an item of an array, but not a += on one.
+  private setPart({ target, operator, value }: SetExpr): void {
+    const given = this.follow(value);
+    const variable = rootVariable(target);
+    if (target.kind !== "index") forEachChild(target, (child) => this.follow(child));
+    else {
+      this.follow(target.value);
+      const at = this.follow(target.index);
+      this.outOfBounds(target, at);
+      const array =
+        variable && target.value.kind === "name" ? this.values.get(variable) : undefined;
+      if (variable && Array.isArray(array) && typeof at === "number" && operator === "=") {
+        this.set(
+          variable,
+          array.map((item, index) => (index === at ? given : item)),
+        );
+        return;
+      }
+    }
+    if (variable) this.set(variable, undefined);
+  }
+
   // Whether a known index is past the end, which gives the lint or is refused.
   private outOfBounds(expr: IndexExpr, at: Value): boolean {
-    const type = expr.value.type;
-    const length = type?.kind === "array" ? type.length : undefined;
+    const length = lengthOf(expr.value);
     if (typeof at !== "number" || length === undefined || at < length) return false;
     if (!this.certain || expr.index.kind !== "number") {
       throw new Unsupported(expr.span, "an index past the end of the array");
@@ -562,7 +596,7 @@ class Constants {
 // function. Any other overflow or division by zero is refused as unsupported.
 export function checkConstants({ body, functions }: Program): Diagnostic[] {
   return [body, ...functions.map((item) => item.body)].flatMap((block) => {
-    const constants = new Constants();
+    const constants = new Constants(lentToChange(block));
     constants.follow(block);
     return constants.lints.sort((a, b) => a.span.start - b.span.start);
   });

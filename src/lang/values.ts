@@ -65,3 +65,25 @@ export const utf8Length = (text: string) => new TextEncoder().encode(text).lengt
 export function trimRust(text: string): string {
   return text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
 }
+
+// Whether a value of this type is copied when it is given to something else, and not moved.
+export function isCopy(type: RustType | null): boolean {
+  switch (type?.kind) {
+    case "String":
+    case "named":
+    case "result":
+    case "vec":
+      return false;
+    case "ref":
+      return !type.mutable;
+    case "option":
+      return isCopy(type.of);
+    default:
+      return true;
+  }
+}
+
+// Whether a value of this type is or has in it a reference.
+export function holdsRef(type: RustType | null): boolean {
+  return type?.kind === "ref" || (type?.kind === "option" && holdsRef(type.of));
+}

@@ -21,6 +21,8 @@ export type AssignOperator = "=" | "+=" | "-=" | "*=" | "/=" | "%=";
 
 type Node = {
   span: Span;
+  // A value written straight after let x = &, which lives as long as x.
+  extended?: true;
   type: RustType | null; // what the expression gives. null until typecheck.ts
 };
 
@@ -49,6 +51,7 @@ export type NameExpr = Node & {
   // Set by typecheck.ts where rustc lends on what the reference in this variable points
   // to, rather than hand over the reference itself.
   reborrow?: "shared" | "mutable";
+  unsized?: true; // a reference to an array, which is made into one to a slice
 };
 export type CallExpr = Node & {
   kind: "call";
@@ -63,9 +66,26 @@ export type TupleExpr = Node & { kind: "tuple"; items: Expr[] };
 export type ArrayExpr = Node & { kind: "array"; items: Expr[] };
 export type RepeatExpr = Node & { kind: "repeat"; value: Expr; count: NumberExpr };
 export type FieldExpr = Node & { kind: "field"; value: Expr; index: number; token: Span };
-export type IndexExpr = Node & { kind: "index"; value: NameExpr; index: Expr };
-// target[index] = value
-export type SetIndexExpr = Node & { kind: "setIndex"; target: IndexExpr; value: Expr };
+export type IndexExpr = Node & { kind: "index"; value: Expr; index: Expr };
+// value[start..end], which only makes sense after a &. Either end may be left out.
+export type SliceExpr = Node & {
+  kind: "slice";
+  value: Expr;
+  range: Span; // start..end
+  start: Expr | null;
+  end: Expr | null;
+  inclusive: boolean;
+};
+// *value, which is what the reference refers to.
+export type DerefExpr = Node & { kind: "deref"; value: Expr };
+// A part of a variable, or what a reference refers to, given a new value.
+export type PlaceExpr = DerefExpr | FieldExpr | IndexExpr;
+export type SetExpr = Node & {
+  kind: "set";
+  operator: AssignOperator;
+  target: PlaceExpr;
+  value: Expr;
+};
 // value as u8. to is a number type.
 export type CastExpr = Node & { kind: "cast"; value: Expr; to: TypeNode };
 export type BinaryExpr = Node & {
@@ -81,13 +101,14 @@ export type AssignExpr = Node & {
   target: NameExpr;
   value: Expr;
 };
-export type BorrowExpr = Node & { kind: "borrow"; mutable: boolean; target: NameExpr };
+export type BorrowExpr = Node & { kind: "borrow"; mutable: boolean; target: Expr };
 export type BlockExpr = Node & {
   kind: "block";
   statements: Statement[];
   tail: Expr | null; // the last expression, when it has no ";"
   cutShort: boolean; // a syntax error swallowed the rest of the block
   braces: Span; // from "{" to "}". span also takes in any brackets around it.
+  close: Span; // the "}", or the end of the program
   // Set by typecheck.ts where rustc lends on the &mut that the whole of this gives.
   relent?: true;
 };
@@ -138,7 +159,9 @@ export type Expr =
   | RepeatExpr
   | FieldExpr
   | IndexExpr
-  | SetIndexExpr
+  | SliceExpr
+  | DerefExpr
+  | SetExpr
   | CastExpr
   | BinaryExpr
   | AssignExpr
@@ -181,6 +204,7 @@ export type FunctionItem = {
 export type Target =
   | { kind: "command"; command: CommandSignature }
   | { kind: "function"; item: FunctionItem }
+  | { kind: "drop" } // Rust's own drop
   | { kind: "unknown"; error: Diagnostic };
 
 // The body is that of the implied main. The functions are the ones written beside it.
@@ -198,6 +222,41 @@ export function isBlockLike(expr: Expr): boolean {
   return ["block", "if", "match", "while", "loop", "for"].includes(kind);
 }
 
+// Marks the values that a let keeps alive: in let x = &value and the like, the value lives
+// for as long as x would.
+export function extend(expr: Expr): void {
+  if (expr.kind === "borrow") return keep(expr.target);
+  if (expr.kind === "block" && expr.tail) extend(expr.tail);
+  if (expr.kind === "if" && expr.otherwise) {
+    extend(expr.then);
+    extend(expr.otherwise);
+  }
+}
+
+function keep(expr: Expr): void {
+  if (["field", "index", "slice"].includes(expr.kind)) return keep((expr as FieldExpr).value);
+  if (expr.kind === "name" || expr.kind === "deref") return;
+  expr.extended = true;
+  extend(expr);
+}
+
+// Whether a value is so plain that Rust keeps it for the whole program when it is lent.
+export function isConstant(expr: Expr): boolean {
+  if (["number", "bool", "string", "unit"].includes(expr.kind)) return true;
+  if (expr.kind === "tuple" || expr.kind === "array") return expr.items.every(isConstant);
+  if (expr.kind === "repeat") return isConstant(expr.value);
+  if (expr.kind === "unary") return isConstant(expr.operand);
+  if (expr.kind !== "binary" || !["+", "-", "*"].includes(expr.operator)) return false;
+  return isConstant(expr.left) && isConstant(expr.right);
+}
+
+// The variable that a place is in or is part of. null for one behind a reference.
+export function rootVariable(expr: Expr): Variable | null {
+  if (expr.kind === "name") return expr.variable;
+  if (expr.kind === "field" || expr.kind === "index") return rootVariable(expr.value);
+  return null;
+}
+
 export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
   switch (expr.kind) {
     case "call":
@@ -210,6 +269,7 @@ export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
       return visit(expr.operand);
     case "cast":
     case "field":
+    case "deref":
       return visit(expr.value);
     case "tuple":
     case "array":
@@ -220,7 +280,12 @@ export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
     case "index":
       visit(expr.value);
       return visit(expr.index);
-    case "setIndex":
+    case "slice":
+      visit(expr.value);
+      if (expr.start) visit(expr.start);
+      if (expr.end) visit(expr.end);
+      return;
+    case "set":
       visit(expr.target);
       return visit(expr.value);
     case "binary":

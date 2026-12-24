@@ -95,7 +95,7 @@ function judge(source: string, commands: CommandSignature[], options: RunOptions
 
   // Syntax first, then names, then types, then ownership, then lints: rustc's order.
   const names = checkNames(program, commands);
-  const { errors, tooBig, failed } = typecheck(program);
+  const { errors, tooBig, failed } = typecheck(program, options.cloneable);
   const overflows = checkConstants(program);
   const skipped = [...names.map(({ span }) => span), ...program.dropped];
   const ownership = checkOwnership(program, failed, skipped, checkMatches(program));

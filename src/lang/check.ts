@@ -280,6 +280,7 @@ class Resolver {
   private find(name: string): Target | null {
     const item = this.functions.get(name);
     if (item) return { kind: "function", item };
+    if (name === "drop") return { kind: "drop" };
     const command = this.commands.find((candidate) => candidate.name === name);
     return command ? { kind: "command", command } : null;
   }
