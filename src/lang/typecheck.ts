@@ -496,6 +496,14 @@ class Checker {
   // type it is cast to, so 300 as u8 is too big for a u8.
   private cast({ value, to, span }: CastExpr): Ty {
     const target = this.fromRust(to.type);
+    // rustc passes the type on through - and ! to a number inside. We copy only -5 as i32.
+    if (value.kind === "unary") {
+      const signed =
+        value.operator === "-" && value.operand.kind === "number" && to.type.kind === "i32";
+      if (!signed) throw new Unsupported(span, "as after - or !");
+      unify(this.typeOf(value, null), target);
+      return target;
+    }
     if (value.kind === "number") {
       unify(this.number(value), target);
       return target;
