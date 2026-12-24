@@ -18,6 +18,10 @@ describe.each([...steps, ...drafts])("step $id", (step) => {
 });
 
 describe.each([...steps, ...drafts])("step $id", (step) => {
+  it("has a briefing of at most 80 words", () => {
+    expect(step.briefing.split(/\s+/).length).toBeLessThanOrEqual(80);
+  });
+
   it("uses its own ideas in its solution and remix", () => {
     for (const puzzle of [step.puzzle, step.remix ?? step.puzzle]) {
       const used = ideasIn(puzzle.solution);
@@ -71,8 +75,8 @@ describe("steps", () => {
     expect(steps[0]?.id).toBe("1.1");
   });
 
-  it("has 2.1 and 4.3 after 1.1, and keeps drafts out of the game", () => {
-    expect(steps.map((step) => step.id)).toEqual(["1.1", "2.1", "4.3"]);
+  it("has the steps in order, and keeps drafts out of the game", () => {
+    expect(steps.map((step) => step.id)).toEqual(["1.1", "2.1", "2.2", "4.3"]);
     for (const draft of drafts) expect(steps).not.toContain(draft);
   });
 
