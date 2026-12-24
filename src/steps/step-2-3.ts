@@ -46,7 +46,7 @@ export const step23: Step = {
   subject: "loop and break",
   docsUrl: "https://doc.rust-lang.org/book/ch03-05-control-flow.html#repeating-code-with-loop",
   briefing:
-    "Bo buried half the supplies in a row of holes, and Ferro must find them. " +
+    "Bo, one of the crew, buried half the supplies in a row of holes, and Ferro must find them. " +
     "A loop runs its body for ever, until break stops it. dig() gives true when Ferro " +
     "finds something. Count the holes as you go. You can use walk(tiles), turn_left(), " +
     "turn_right(), dig() and report_holes(count).",

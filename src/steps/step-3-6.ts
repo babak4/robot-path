@@ -48,13 +48,13 @@ export const step36: Step = {
   docsUrl:
     "https://doc.rust-lang.org/book/ch06-02-match.html#catch-all-patterns-and-the-_-placeholder",
   briefing:
-    "Chidi's recording of the landing is in three pieces, out of order. Piece 1 is " +
+    "Chidi, one of the crew, recorded the landing. The recording is in three pieces, out of order. Piece 1 is " +
     '"was brought down ", piece 2 is "on purpose" and piece 3 is "The ship ". read_order ' +
     "gives the right order, as an array. Go through it by index, match each number to its " +
     "words, and add them to one String. You can use read_order() and play(recording).",
   goalText: "Play the whole recording, using match, an array index and a String.",
   successText:
-    "The recording plays in the right order. Chidi was right: the Wren was brought down on purpose.",
+    "The recording plays in the right order. The Wren did not just crash. It was brought down on purpose.",
   pythonNote:
     "A match can give a value, as Python's x if c else y does, so let words = match ... works. " +
     "The match must still cover every number, and push_str needs a String made with let mut.",

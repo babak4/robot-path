@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { emptyProgress, fromData, solve, useHint, type Progress } from "../progress";
+import { emptyProgress, fromData, load, solve, useHint, type Progress } from "../progress";
 import { steps } from "../steps";
 import {
   endsLevel,
   levelPlace,
   nextLevelStart,
   placeLevel,
-  startingStep,
+  whereToStart,
   winBackSteps,
 } from "./levelEnd";
 import { levelSummary } from "./levelSummary";
@@ -89,20 +89,34 @@ describe("a level as the level screen tells it", () => {
   });
 });
 
-describe("startingStep", () => {
-  it("opens a save from before M4, with only 1.1 and 4.3 solved, at the first open step", () => {
-    const done = { solved: true, hintUsed: false, wonBack: false };
-    const restored = fromData({
-      version: 1,
-      steps: { "1.1": done, "4.3": done },
-      bonus: 0,
-      levels: {},
-    });
-    expect(restored.ok).toBe(true);
-    if (!restored.ok) return;
-    const allIds = steps.map((step) => step.id);
-    const start = startingStep(restored.progress, allIds);
-    expect(start).toBe(allIds[allIds.indexOf("1.1") + 1]);
-    expect(start).toBe("1.2");
+// Review Focus item 4: before M4 the game had only 1.1 and 4.3, so an owner's save holds
+// exactly those two, solved, and nothing else. This is that save as the old game wrote it.
+const BEFORE_M4 = JSON.stringify({
+  version: 1,
+  steps: {
+    "1.1": { solved: true, hintUsed: false, wonBack: false },
+    "4.3": { solved: true, hintUsed: false, wonBack: false },
+  },
+  bonus: 0,
+  levels: {},
+});
+
+describe("a save from before M4", () => {
+  const allIds = steps.map((step) => step.id);
+
+  it("loads as it was", () => {
+    const store = { getItem: () => BEFORE_M4, setItem: () => {} };
+    const progress = load(store);
+    expect(progress).toEqual(JSON.parse(BEFORE_M4));
+    expect(fromData(JSON.parse(BEFORE_M4)).ok).toBe(true);
+  });
+
+  it("starts at the first open step not yet solved, which is 1.2", () => {
+    const progress = load({ getItem: () => BEFORE_M4, setItem: () => {} });
+    expect(whereToStart(progress, allIds)).toBe("1.2");
+  });
+
+  it("starts at 1.1 with no save", () => {
+    expect(whereToStart(emptyProgress(), allIds)).toBe(allIds[0]);
   });
 });

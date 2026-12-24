@@ -10,8 +10,9 @@ export function placeLevel(place: string): number | null {
   return found ? Number(found[1]) : null;
 }
 
-// The first open step not yet solved, so a reload carries on where the player was.
-export function startingStep(progress: Progress, allIds: string[]): string | undefined {
+// The first open step not yet solved, so a reload carries on where the player was. A save
+// from an older game, with steps that were solved out of today's order, starts here too.
+export function whereToStart(progress: Progress, allIds: string[]): string | undefined {
   return (
     allIds.find((id) => isOpen(progress, id, allIds) && !recordOf(progress, id).solved) ?? allIds[0]
   );

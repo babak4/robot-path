@@ -18,7 +18,7 @@ import {
   levelPlace,
   nextLevelStart,
   placeLevel,
-  startingStep,
+  whereToStart,
   winBackSteps,
 } from "./levelEnd";
 import { LevelScreen } from "./LevelScreen";
@@ -29,8 +29,6 @@ import { stepLabel } from "./stepLabel";
 import { useProgress } from "./useProgress";
 
 const ids = steps.map((step) => step.id);
-
-const whereToStart = (progress: Progress) => startingStep(progress, ids);
 
 // The open steps, each settled level's screen just after its last open step.
 function places(progress: Progress): { value: string; label: string }[] {
@@ -47,7 +45,7 @@ function places(progress: Progress): { value: string; label: string }[] {
 export function App() {
   const { progress, setProgress, kept } = useProgress();
   // A step id, or a level screen such as "level-1".
-  const [place, setPlace] = useState(() => whereToStart(progress) ?? "");
+  const [place, setPlace] = useState(() => whereToStart(progress, ids) ?? "");
   // The step whose changed puzzle is being played, to win a cell back.
   const [remixOf, setRemixOf] = useState<string | null>(null);
   const goTo = (id: string | undefined, { remix = false } = {}) => {
@@ -84,7 +82,7 @@ export function App() {
         kept={kept}
         onRestore={(restored) => {
           setProgress(restored);
-          goTo(whereToStart(restored));
+          goTo(whereToStart(restored, ids));
         }}
       />
     </>

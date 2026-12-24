@@ -69,8 +69,8 @@ export const step16: Step = {
     "Stand beside the ship and open the hatch with the battery that is left, using let mut and an if.",
   successText: "The hatch is open. The crew left the scanner inside, and a note.",
   pythonNote:
-    "Rust has fewer surprises than Python here: a variable changes only if it has mut, " +
-    "and an if needs a real bool.",
+    "Nothing new from Python here. Remember that a variable changes only if it has mut, " +
+    "and that an if needs a real bool.",
   mode: "blocks",
   needs: ["mut", "if"],
   hint:

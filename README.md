@@ -4,7 +4,7 @@ A browser game that teaches Rust to Python programmers. You write Rust to guide 
 
 ![A robot and a drone on angled tiles, with Rust code and an error message beside them](docs/design/style-c.png)
 
-**Status:** the project setup, the Rust checker, scoring, paid hints, saving, blocks and gap filling are built (milestones M0 to M4). Three of the 41 steps can be played: 1.1 with blocks, 2.1 with gaps and 4.3 typed. The other steps and the practice terminal are still to come (M5 to M8).
+**Status:** the project setup, the Rust checker, scoring, paid hints, saving, blocks, gap filling and levels 1 to 3 are built (milestones M0 to M5). Nineteen of the 41 steps can be played: 1.1 to 3.6, with blocks in level 1, gaps in level 2 and typing in level 3, and 4.3. The other steps and the practice terminal are still to come (M6 to M8).
 
 ## Commands
 
