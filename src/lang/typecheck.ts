@@ -43,7 +43,6 @@ import {
   ERROR,
   I32,
   inMessage,
-  inRust,
   inWords,
   isNumber,
   isNumberKind,
@@ -152,9 +151,6 @@ const isChanging = (ty: Ty) => {
   return found.kind === "ref" && found.mutable;
 };
 const sameChanging = (first: Ty, second: Ty) => isChanging(first) && isChanging(second);
-
-// Whether this is a variable or a part of one.
-const isPart = ({ kind }: Expr) => ["name", "deref", "field", "index"].includes(kind);
 
 class Checker {
   // cloneable: the command types that have .clone().
