@@ -185,6 +185,37 @@ describe("MapView", () => {
     expect(count(svg, 'data-tile="path"')).toBe(1);
   });
 
+  it("stands a rock in the dunes on sand, and a rock in a field on grass", () => {
+    const dunes = mapFromText(["ddd", "drd", "ddg"], { x: 0, y: 0, facing: "east" }, null);
+    expect(count(draw(dunes), 'data-tile="sand"')).toBe(8);
+    expect(count(draw(dunes), 'data-tile="grass"')).toBe(1);
+    // Two sand and two grass beside it: grass, as before.
+    const edge = mapFromText(["gdg", "drg", "ggg"], { x: 0, y: 0, facing: "east" }, null);
+    expect(count(draw(edge), 'data-tile="grass"')).toBe(7);
+  });
+
+  it("draws rails and sleepers on tracks, so they differ from sand by shape", () => {
+    const tracks = mapFromText(["ttt", "ddd"], { x: 0, y: 1, facing: "east" }, null);
+    const svg = draw(tracks);
+    expect(count(svg, 'data-part="track-marks"')).toBe(3);
+    // Four sleepers and two rails on each tracks tile, and nothing on sand.
+    expect(count(svg, "<line")).toBe(3 * 6);
+    const sand = draw(mapFromText(["ddd"], { x: 0, y: 0, facing: "east" }, null));
+    expect(count(sand, 'data-part="track-marks"')).toBe(0);
+  });
+
+  it("turns the rails to follow tracks that run north to south", () => {
+    const rails = (rows: string[]) => {
+      const svg = draw(mapFromText(rows, { x: 0, y: 0, facing: "east" }, null));
+      const marks = /<g data-part="track-marks"[^>]*>(.*?)<\/g>/s.exec(svg)?.[1] ?? "";
+      // The last line is a rail: from its start to its end, which way does it go?
+      const found = [...marks.matchAll(/x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)"/g)].at(-1);
+      return Math.sign(Number(found?.[3]) - Number(found?.[1]));
+    };
+    expect(rails(["tt"])).toBe(1); // along x: down and to the right
+    expect(rails(["t", "t"])).toBe(-1); // along y: down and to the left
+  });
+
   it("draws the 2 by 2 ship once, and every rock, crystal and the beacon", () => {
     const svg = draw(map);
     const letters = (tile: string) => map.tiles.flat().filter((t) => t === tile).length;

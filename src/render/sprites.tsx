@@ -16,7 +16,9 @@ const GRASS = ["#61b480", "#6cc08b"] as const; // alternate, like a chess board
 const EARTH: Paint = { left: "#a8674a", right: "#84493a", top: GRASS[0] };
 const PATH: Paint = { left: "#c99a62", right: "#a97a4c", top: "#f3d9a4" };
 const SAND = ["#e8c77d", "#efd08a"] as const; // dunes, alternate like grass
-const TRACKS = "#cfa45c"; // sand pressed down by the crew's treads; M5 draws the marks
+const TRACKS = "#cfa45c"; // sand pressed down by the crew's treads
+const SLEEPER = "#9a6f3a"; // the cross pieces of the tracks
+const RAIL = "#5b4a3c"; // the two lines along the tracks
 
 const WHITE = "#ffffff";
 const RED = "#ee5d4c";
@@ -149,8 +151,48 @@ export function Underside({ width, height }: { width: number; height: number }) 
   );
 }
 
-// The ground of one tile. Things that stand on it are drawn separately.
-export function TileBlock({ x, y, tile }: { x: number; y: number; tile: Tile }) {
+// Rails and sleepers on a tracks tile, so that it differs from sand by shape, not only by
+// colour. along is the map's direction they run in. top is the tile's top corner.
+function TrackMarks({ top, along }: { top: { x: number; y: number }; along: "x" | "y" }) {
+  // A point on the top face: a share of the way along the tracks, and a share across.
+  const at = (run: number, across: number) => {
+    const [u, v] = along === "x" ? [run, across] : [across, run];
+    return {
+      x: top.x + HALF_WIDTH * (u - v),
+      y: top.y + HALF_HEIGHT * (u + v),
+    };
+  };
+  const line = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+    x1: a.x,
+    y1: a.y,
+    x2: b.x,
+    y2: b.y,
+  });
+  return (
+    <g data-part="track-marks" stroke-linecap="round">
+      {[0.125, 0.375, 0.625, 0.875].map((run) => (
+        <line key={run} {...line(at(run, 0.22), at(run, 0.78))} stroke={SLEEPER} stroke-width={4} />
+      ))}
+      {[0.32, 0.68].map((across) => (
+        <line key={across} {...line(at(0, across), at(1, across))} stroke={RAIL} stroke-width={2} />
+      ))}
+    </g>
+  );
+}
+
+// The ground of one tile. Things that stand on it are drawn separately. along: which
+// way tracks run, for a tracks tile.
+export function TileBlock({
+  x,
+  y,
+  tile,
+  along = "x",
+}: {
+  x: number;
+  y: number;
+  tile: Tile;
+  along?: "x" | "y";
+}) {
   const drop = tile === "path" ? PATH_DROP : 0;
   const top = tileTop({ x, y });
   const ty = top.y + drop;
@@ -177,6 +219,7 @@ export function TileBlock({ x, y, tile }: { x: number; y: number; tile: Tile }) 
         ]}
         paint={paint}
       />
+      {tile === "tracks" && <TrackMarks top={{ x: top.x, y: ty }} along={along} />}
     </g>
   );
 }

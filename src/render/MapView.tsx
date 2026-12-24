@@ -43,6 +43,31 @@ function tileAt(map: MapSpec, { x, y }: Position): Tile {
   return map.tiles[y]?.[x] ?? "grass";
 }
 
+const sandy = (tile: Tile | undefined) => tile === "sand" || tile === "tracks";
+const grassy = (tile: Tile | undefined) => tile === "grass" || tile === "path";
+
+// The ground drawn under a tile. A rock or a crystal stands on sand when more of the
+// tiles beside it are sand than grass, so that rocks in the dunes do not sit on grass.
+// Tracks run along the map's x unless only the tiles north or south of them are tracks.
+function ground(map: MapSpec, x: number, y: number): { tile: Tile; along?: "x" | "y" } {
+  const tile = tileAt(map, { x, y });
+  const beside = [
+    map.tiles[y]?.[x - 1],
+    map.tiles[y]?.[x + 1],
+    map.tiles[y - 1]?.[x],
+    map.tiles[y + 1]?.[x],
+  ];
+  if (tile === "rock" || tile === "crystal") {
+    const sand = beside.filter(sandy).length;
+    return { tile: sand > beside.filter(grassy).length ? "sand" : tile };
+  }
+  if (tile === "tracks") {
+    const [west, east, north, south] = beside.map((t) => t === "tracks");
+    return { tile, along: !west && !east && (north || south) ? "y" : "x" };
+  }
+  return { tile };
+}
+
 // Something standing on the ground. at decides what it is drawn in front of.
 type Standing = { at: Position; node: JSX.Element };
 
@@ -99,7 +124,7 @@ export function MapView({
   crate = map.crate ? "ground" : null,
   scanning = false,
 }: Props): JSX.Element {
-  const tiles = map.tiles.flatMap((row, y) => row.map((tile, x) => ({ x, y, tile })));
+  const tiles = map.tiles.flatMap((row, y) => row.map((_, x) => ({ x, y, ...ground(map, x, y) })));
   const standing = standingOn(map, crate);
   // The robot goes last, so it is drawn over anything on its own tile.
   const order = drawOrder([...standing.map((thing) => thing.at), robot]);
