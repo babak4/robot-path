@@ -60,6 +60,19 @@ test("keeps a bought hint, and progress, across a reload", async ({ page }) => {
   await expect(cells(page)).toHaveText("1 of 12 cells");
 });
 
+test("never loses a save it cannot read", async ({ page }) => {
+  const stored = (key: string) => page.evaluate((name) => localStorage.getItem(name), key);
+  const newer = JSON.stringify({ version: 2, steps: {}, levels: {}, bonus: 3 });
+  await page.evaluate((text) => localStorage.setItem("robot-path-progress", text), newer);
+  await page.reload();
+  await expect(cells(page)).toHaveText("0 of 12 cells");
+  expect(await stored("robot-path-progress")).toBe(newer);
+
+  await solve11(page);
+  expect(await stored("robot-path-progress")).not.toBe(newer);
+  expect(await stored("robot-path-progress-unreadable")).toBe(newer);
+});
+
 test("lists only open steps, and replays a finished one for practice", async ({ page }) => {
   await expect(goTo(page).locator("option")).toHaveText(["Step 1.1"]);
   await solve11(page);

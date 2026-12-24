@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { emptyProgress, solve, useHint } from "./progress";
-import { fromData, fromSaveCode, load, save, STORAGE_KEY, toSaveCode } from "./save";
+import {
+  fromData,
+  fromSaveCode,
+  load,
+  loadAtStart,
+  save,
+  STORAGE_KEY,
+  toSaveCode,
+  UNREADABLE_KEY,
+} from "./save";
 
 const ids = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"];
 const played = ids.reduce((now, id) => solve(now, id, ids), useHint(emptyProgress(), "1.2"));
@@ -73,5 +82,67 @@ describe("saving in the browser", () => {
     const store = memoryStore();
     store.items.set(STORAGE_KEY, "{not json");
     expect(load(store)).toEqual(emptyProgress());
+  });
+});
+
+describe("loading as the game starts", () => {
+  const unreadable = [
+    ["damaged", "{not json"],
+    ["from a newer version", JSON.stringify({ ...played, version: 2 })],
+  ] as const;
+
+  it("says progress is kept when the browser stores it, with or without a save", () => {
+    const store = memoryStore();
+    expect(loadAtStart(store)).toEqual({ progress: emptyProgress(), kept: true });
+    save(store, played);
+    expect(loadAtStart(store)).toEqual({ progress: played, kept: true });
+    expect(load(store)).toEqual(played);
+    expect(store.items.has(UNREADABLE_KEY)).toBe(false);
+  });
+
+  it.each(unreadable)("leaves text that is %s as it is, and copies it", (_, text) => {
+    const store = memoryStore();
+    store.items.set(STORAGE_KEY, text);
+    expect(loadAtStart(store)).toEqual({ progress: emptyProgress(), kept: true });
+    expect(store.items.get(STORAGE_KEY)).toBe(text);
+    expect(store.items.get(UNREADABLE_KEY)).toBe(text);
+    save(store, played);
+    expect(store.items.get(UNREADABLE_KEY)).toBe(text);
+  });
+
+  it.each(unreadable)("says nothing is kept when text %s cannot be copied", (_, text) => {
+    const store = memoryStore();
+    store.items.set(STORAGE_KEY, text);
+    const full = {
+      getItem: store.getItem,
+      setItem: () => {
+        throw new Error("full");
+      },
+    };
+    expect(loadAtStart(full)).toEqual({ progress: emptyProgress(), kept: false });
+    expect(store.items.get(STORAGE_KEY)).toBe(text);
+  });
+
+  it("says nothing is kept when storage is missing or blocked", () => {
+    expect(loadAtStart(null)).toEqual({ progress: emptyProgress(), kept: false });
+    const full = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("full");
+      },
+    };
+    expect(loadAtStart(full)).toEqual({ progress: emptyProgress(), kept: false });
+  });
+
+  it("writes nothing when what is stored cannot be looked at", () => {
+    const store = memoryStore();
+    const hidden = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: store.setItem,
+    };
+    expect(loadAtStart(hidden)).toEqual({ progress: emptyProgress(), kept: false });
+    expect(store.items.size).toBe(0);
   });
 });

@@ -4,6 +4,7 @@ import { emptyProgress, SAVE_VERSION, type Progress } from "./progress";
 import type { Settlement, StepRecord } from "./scoring";
 
 export const STORAGE_KEY = "robot-path-progress";
+export const UNREADABLE_KEY = "robot-path-progress-unreadable";
 const CODE_PREFIX = "RP";
 
 export type Restored = { ok: true; progress: Progress } | { ok: false; message: string };
@@ -99,14 +100,38 @@ export function browserStore(): Store | null {
   }
 }
 
+// The progress in stored text, or null when it is damaged or from a newer version.
+function parse(text: string): Progress | null {
+  try {
+    const restored = fromData(JSON.parse(text));
+    return restored.ok ? restored.progress : null;
+  } catch {
+    return null;
+  }
+}
+
 export function load(store: Store | null): Progress {
   try {
     const text = store?.getItem(STORAGE_KEY);
-    if (!text) return emptyProgress();
-    const restored = fromData(JSON.parse(text));
-    return restored.ok ? restored.progress : emptyProgress();
+    return (text ? parse(text) : null) ?? emptyProgress();
   } catch {
     return emptyProgress();
+  }
+}
+
+// Loads progress as the page opens, and finds out whether the browser stores it. Text that
+// cannot be read is left as it is, and copied so that it outlasts the next save.
+export function loadAtStart(store: Store | null): { progress: Progress; kept: boolean } {
+  try {
+    const text = store?.getItem(STORAGE_KEY);
+    if (store && text && !parse(text)) {
+      store.setItem(UNREADABLE_KEY, text);
+      return { progress: emptyProgress(), kept: true };
+    }
+    const progress = load(store);
+    return { progress, kept: save(store, progress) };
+  } catch {
+    return { progress: emptyProgress(), kept: false };
   }
 }
 
