@@ -17,6 +17,13 @@ export type MapSpec = {
   drone?: Position;
   // What a command gives, in order, with the last one repeating, such as next_beep.
   inputs?: Record<string, Value[]>; // any value, such as the text that receive gives
+  // What a command gives for the first value it is given, such as the log with that name. An
+  // item is given only once. For anything else an Option is None, and find_part has it so
+  // that an empty list means that nothing is there.
+  answers?: Record<string, Record<string, Value>>;
+  // The ship of a step that ends with launch(): who must be on board, what is in the tank
+  // at the start, and what it must hold.
+  launch?: { crew: string[]; fuel: number; fullTank: number };
   // A command that works only on this tile or beside it. Anywhere else it has a problem.
   near?: Record<string, Position>;
   // The words of a command's said line, such as "Ferro tunes to {0}." {0}, {1} and so on
@@ -51,9 +58,14 @@ export type Frame = {
 // tasks: every task's command must have worked at least once. missing says what is
 // left to do, and reads on after "Ferro still needs to ".
 // inOrder: each task must first work after the one before it. all: every goal at once.
-// args: what the command must be given, with null for anything. Task 5.2 widens these to
-// the other kinds of value.
-export type Task = { command: string; args?: (Value | null)[]; missing: string };
+// args: what the command must be given, with null for anything.
+// times: exactly how often it must work, if that matters.
+export type Task = {
+  command: string;
+  args?: (Value | null)[];
+  times?: number;
+  missing: string;
+};
 export type Goal =
   | { kind: "reachBeacon" }
   | { kind: "tasks"; tasks: Task[]; inOrder?: true }

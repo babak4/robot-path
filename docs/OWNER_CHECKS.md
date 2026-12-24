@@ -21,3 +21,11 @@ The game makes no network requests, so this cannot be checked by the build.
 1. On each level screen, click **Open the Rust Playground**. Check that it opens `https://play.rust-lang.org/?edition=2024` in a new tab.
 2. Try to write the exercise yourself first. Say whether the task was clear, and whether it was the right size for the end of that level.
 3. Click **Show one answer**, paste the answer into the Playground and run it. It should print what the level screen says. `npm run verify:rust` already checks this with the pinned `rustc`, so a difference would mean the Playground's Rust has changed.
+
+## 3. Play levels 4 to 6, and say which steps are too hard or too easy
+
+1. Build and open the game as in check 1. Carry on in the browser window where you solved levels 1 to 3.
+2. Play every step from 4.1 to 6.6 in order, and write down the same notes as for levels 1 to 3.
+3. From 4.1 on, look at the table of who holds what, and at the lines from Ferro to whoever has borrowed something. Say whether they made ownership clearer, or got in the way.
+4. In 6.6 the editor is empty. Write the launch your own way, not as the hint does. If a program that you think is right does not work, keep it and put it in an issue.
+5. Try the Playground exercises of levels 4 to 6 as in check 2.

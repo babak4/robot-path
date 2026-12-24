@@ -2,22 +2,22 @@ import { describe, expect, it } from "vitest";
 import { fromSource, toSource, valuesFrom } from "../blocks";
 import { ideasIn, run } from "../lang";
 import { judge, startWorld } from "../world";
-import { drafts, nextStep, steps } from "./index";
+import { nextStep, steps } from "./index";
 
 // npm run verify:rust checks the same samples against the real rustc.
-const puzzles = [...steps, ...drafts].flatMap((step) =>
+const puzzles = steps.flatMap((step) =>
   [step.puzzle, step.remix].flatMap((puzzle, index) =>
     puzzle ? [{ name: index === 0 ? step.id : `${step.id} remix`, puzzle }] : [],
   ),
 );
 
-describe.each([...steps, ...drafts])("step $id", (step) => {
+describe.each(steps)("step $id", (step) => {
   it("links to the Rust documentation", () => {
     expect(step.docsUrl).toMatch(/^https:\/\/doc\.rust-lang\.org\//);
   });
 });
 
-describe.each([...steps, ...drafts])("step $id", (step) => {
+describe.each(steps)("step $id", (step) => {
   it("has a briefing of at most 80 words", () => {
     expect(step.briefing.split(/\s+/).length).toBeLessThanOrEqual(80);
   });
@@ -75,7 +75,7 @@ describe("steps", () => {
     expect(steps[0]?.id).toBe("1.1");
   });
 
-  it("has the steps in order, and keeps drafts out of the game", () => {
+  it("has the steps in order", () => {
     expect(steps.map((step) => step.id)).toEqual([
       "1.1",
       "1.2",
@@ -95,9 +95,25 @@ describe("steps", () => {
       "3.4",
       "3.5",
       "3.6",
+      "4.1",
+      "4.2",
       "4.3",
+      "4.4",
+      "4.5",
+      "4.6",
+      "5.1",
+      "5.2",
+      "5.3",
+      "5.4",
+      "5.5",
+      "5.6",
+      "6.1",
+      "6.2",
+      "6.3",
+      "6.4",
+      "6.5",
+      "6.6",
     ]);
-    for (const draft of drafts) expect(steps).not.toContain(draft);
   });
 
   it("gives the next step, or null after the last one or for an unknown id", () => {

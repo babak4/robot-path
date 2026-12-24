@@ -74,7 +74,9 @@ export function Tethers({ holdings, held, spot }: Props) {
   const lines = holdings
     .flatMap((holding) => {
       const { x, y } = heldAt(Math.max(held.indexOf(holding), 0));
-      const to = { x: spot.x + x, y: spot.y + y };
+      // To the left of the item and its words, so that the line crosses neither.
+      const side = holding.item.type === "Crate" ? 30 : labelWidth(itemName(holding, holdings)) / 2;
+      const to = { x: spot.x + x - side, y: spot.y + y };
       return holding.borrowedBy.map((borrower) => ({ ...borrower, to }));
     })
     .map((line, index) => {

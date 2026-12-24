@@ -1,0 +1,552 @@
+[
+  {
+    "name": "accepted: step 6.2's program",
+    "source": "struct Ship {\n  fuel: u32,\n}\nimpl Ship {\n  fn level(&self) -> u32 {\n    self.fuel\n  }\n  fn refuel(&mut self, amount: u32) {\n    self.fuel += amount;\n  }\n  fn launch(self) {\n    start_engines(self.fuel);\n  }\n}\nlet mut ship = Ship { fuel: 40 };\nship.refuel(50);\nshow_fuel(ship.level());\nship.launch();",
+    "expect": []
+  },
+  {
+    "name": "accepted: a function with no self that makes one",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn new() -> Ship {\n    Ship { fuel: 10 }\n  }\n}\nlet ship = Ship::new();\nshow_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: Self as the result and the maker",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn new(fuel: u32) -> Self {\n    Self { fuel }\n  }\n}\nlet ship = Ship::new(3);\nshow_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a method called twice through &self",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn show(&self) {\n    show_fuel(self.fuel);\n  }\n}\nlet ship = Ship { fuel: 3 };\nship.show();\nship.show();",
+    "expect": []
+  },
+  {
+    "name": "accepted: a method that calls another",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n  fn show(&self) { show_fuel(self.level()); }\n}\nlet ship = Ship { fuel: 3 };\nship.show();",
+    "expect": []
+  },
+  {
+    "name": "accepted: a changing method that calls another",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn add(&mut self, n: u32) { self.fuel += n; }\n  fn fill(&mut self) {\n    while self.fuel < 10 {\n      self.add(2);\n    }\n  }\n}\nlet mut ship = Ship { fuel: 3 };\nship.fill();\nshow_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a method with two values",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn after(&self, km: u32, each: u32) -> u32 {\n    self.fuel - km * each\n  }\n}\nlet ship = Ship { fuel: 30 };\nshow_fuel(ship.after(4, 5));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a method that gives a bool, used in an if",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn ready(&self) -> bool { self.fuel > 20 }\n}\nlet ship = Ship { fuel: 30 };\nif ship.ready() {\n  start_engines(ship.fuel);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a method on a reference",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n}\nfn report(ship: &Ship) { show_fuel(ship.level()); }\nlet ship = Ship { fuel: 30 };\nreport(&ship);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a changing method on a &mut reference",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn add(&mut self, n: u32) { self.fuel += n; }\n}\nfn top_up(ship: &mut Ship) { ship.add(5); }\nlet mut ship = Ship { fuel: 30 };\ntop_up(&mut ship);\nshow_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: two impl blocks",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n}\nimpl Ship {\n  fn show(&self) { show_fuel(self.level()); }\n}\nlet ship = Ship { fuel: 1 };\nship.show();",
+    "expect": []
+  },
+  {
+    "name": "accepted: methods of the same name on two structs",
+    "source": "struct Tank { level: u32 }\nstruct Ship { fuel: u32 }\nimpl Tank {\n  fn amount(&self) -> u32 { self.level }\n}\nimpl Ship {\n  fn amount(&self) -> u32 { self.fuel }\n}\nlet tank = Tank { level: 1 };\nlet ship = Ship { fuel: 2 };\nshow_fuel(tank.amount() + ship.amount());",
+    "expect": []
+  },
+  {
+    "name": "accepted: a method on a field",
+    "source": "struct Tank { level: u32 }\nimpl Tank {\n  fn fill(&mut self) { self.level = 100; }\n}\nstruct Ship { tank: Tank }\nlet mut ship = Ship { tank: Tank { level: 1 } };\nship.tank.fill();\nshow_fuel(ship.tank.level);",
+    "expect": []
+  },
+  {
+    "name": "accepted: self given on to a function",
+    "source": "struct Ship { fuel: u32 }\nfn park(ship: Ship) { show_fuel(ship.fuel); }\nimpl Ship {\n  fn land(self) { park(self); }\n}\nlet ship = Ship { fuel: 1 };\nship.land();",
+    "expect": []
+  },
+  {
+    "name": "accepted: a method that takes self and gives it back",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn with_fuel(mut self, fuel: u32) -> Ship {\n    self.fuel = fuel;\n    self\n  }\n}\nlet ship = Ship { fuel: 1 };\nlet ship = ship.with_fuel(9);\nshow_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a method that takes another struct",
+    "source": "struct Tank { level: u32 }\nstruct Ship { fuel: u32 }\nimpl Ship {\n  fn pour(&mut self, tank: Tank) { self.fuel += tank.level; }\n}\nlet mut ship = Ship { fuel: 1 };\nship.pour(Tank { level: 7 });\nshow_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a method that lends a String field",
+    "source": "struct Ship { name: String }\nimpl Ship {\n  fn call(&self) { broadcast(&self.name); }\n}\nlet ship = Ship { name: String::from(\"Wren\") };\nship.call();",
+    "expect": []
+  },
+  {
+    "name": "accepted: a method called with the type's name",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n}\nlet ship = Ship { fuel: 4 };\nshow_fuel(Ship::level(&ship));",
+    "expect": []
+  },
+  {
+    "name": "E0599: a misspelled method",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn refuel(&mut self, amount: u32) {\n    self.fuel += amount;\n  }\n}\nlet mut ship = Ship { fuel: 40 };\nship.refule(50);\nshow_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0599: a method that was never written",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 40 };\nship.launch();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0599: a field called like a method",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 40 };\nshow_fuel(ship.fuel());",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0599: a function with no self called on a value",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn new() -> Ship { Ship { fuel: 1 } }\n}\nlet ship = Ship::new();\nship.new();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0599: a function the struct does not have",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship::new();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0599: a misspelled function of the struct",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn new() -> Ship { Ship { fuel: 1 } }\n}\nlet ship = Ship::nwe();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0599: the method of another struct",
+    "source": "struct Tank { level: u32 }\nstruct Ship { fuel: u32 }\nimpl Tank {\n  fn fill(&mut self) { self.level = 100; }\n}\nlet mut tank = Tank { level: 1 };\nlet mut ship = Ship { fuel: 1 };\ntank.fill();\nship.fill();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 9
+      }
+    ]
+  },
+  {
+    "name": "E0599: a misspelled method on self",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n  fn show(&self) { show_fuel(self.levle()); }\n}\nlet ship = Ship { fuel: 1 };\nship.show();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0599: a clone of a struct that cannot be cloned",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 1 };\nlet copy = ship.clone();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0599: a misspelled method through a reference",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n}\nfn report(ship: &Ship) { show_fuel(ship.lvl()); }\nlet ship = Ship { fuel: 1 };\nreport(&ship);",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0599: a method on the wrong field's struct",
+    "source": "struct Tank { level: u32 }\nimpl Tank {\n  fn fill(&mut self) { self.level = 100; }\n}\nstruct Ship { tank: Tank }\nlet mut ship = Ship { tank: Tank { level: 1 } };\nship.fill();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0599: a method on a command's crate",
+    "source": "let crate_a = pick_up();\ncrate_a.open();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0599: a method on a number",
+    "source": "let n: u32 = 4;\nn.fill();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: a changing method without mut",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn refuel(&mut self, amount: u32) { self.fuel += amount; }\n}\nlet ship = Ship { fuel: 40 };\nship.refuel(50);\nshow_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0594: a field changed through &self",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn refuel(&self, amount: u32) { self.fuel += amount; }\n}\nlet ship = Ship { fuel: 40 };\nship.refuel(50);",
+    "expect": [
+      {
+        "code": "E0594",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0594: a field set through &self",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn empty(&self) {\n    self.fuel = 0;\n  }\n}\nlet ship = Ship { fuel: 40 };\nship.empty();",
+    "expect": [
+      {
+        "code": "E0594",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0596: a changing method called through &self",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn add(&mut self) { self.fuel += 1; }\n  fn fill(&self) { self.add(); }\n}\nlet ship = Ship { fuel: 40 };\nship.fill();",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0596: a changing method through a & reference",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn add(&mut self) { self.fuel += 1; }\n}\nfn top_up(ship: &Ship) { ship.add(); }\nlet ship = Ship { fuel: 40 };\ntop_up(&ship);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: a ship used after a method took it",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n  fn launch(self) { start_engines(self.fuel); }\n}\nlet ship = Ship { fuel: 40 };\nship.launch();\nshow_fuel(ship.level());",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0382: launched twice",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn launch(self) { start_engines(self.fuel); }\n}\nlet ship = Ship { fuel: 40 };\nship.launch();\nship.launch();",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0382: a field read after a method took the ship",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn launch(self) { start_engines(self.fuel); }\n}\nlet ship = Ship { fuel: 40 };\nship.launch();\nshow_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0382: launched in a loop",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn launch(self) { start_engines(self.fuel); }\n}\nlet ship = Ship { fuel: 40 };\nfor _ in 0..2 {\n  ship.launch();\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0507: a method that takes self, on a reference",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn launch(self) { start_engines(self.fuel); }\n}\nfn go(ship: &Ship) { ship.launch(); }\nlet ship = Ship { fuel: 40 };\ngo(&ship);",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0507: a String field given away from &self",
+    "source": "struct Ship { name: String }\nimpl Ship {\n  fn name(&self) -> String { self.name }\n}\nlet ship = Ship { name: String::from(\"Wren\") };\nbroadcast(&ship.name());",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a crate field given away from &self",
+    "source": "struct Bay { item: Crate }\nimpl Bay {\n  fn unload(&self) { give(self.item); }\n}\nlet bay = Bay { item: pick_up() };\nbay.unload();",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a crate field given away from &mut self",
+    "source": "struct Bay { item: Crate }\nimpl Bay {\n  fn unload(&mut self) { give(self.item); }\n}\nlet mut bay = Bay { item: pick_up() };\nbay.unload();",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a String field put in a variable from &self",
+    "source": "struct Ship { name: String }\nimpl Ship {\n  fn call(&self) {\n    let name = self.name;\n    broadcast(&name);\n  }\n}\nlet ship = Ship { name: String::from(\"Wren\") };\nship.call();",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0507: a String field given away through a reference",
+    "source": "struct Ship { name: String }\nfn name_of(ship: &Ship) -> String {\n  ship.name\n}\nlet ship = Ship { name: String::from(\"Wren\") };\nbroadcast(&name_of(&ship));",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0061: a method with a value left out",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn refuel(&mut self, amount: u32) { self.fuel += amount; }\n}\nlet mut ship = Ship { fuel: 40 };\nship.refuel();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0061: a method given one value too many",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n}\nlet ship = Ship { fuel: 40 };\nshow_fuel(ship.level(1));",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0061: a function of the struct with a value left out",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn new(fuel: u32) -> Ship { Ship { fuel } }\n}\nlet ship = Ship::new();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0308: the wrong kind of value given to a method",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn refuel(&mut self, amount: u32) { self.fuel += amount; }\n}\nlet mut ship = Ship { fuel: 40 };\nship.refuel(true);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0308: a method's result dropped by a semicolon",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel; }\n}\nlet ship = Ship { fuel: 40 };\nshow_fuel(ship.level());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a method with no result used as a number",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn show(&self) { show_fuel(self.fuel); }\n}\nlet ship = Ship { fuel: 40 };\nshow_fuel(ship.show());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0425: a field without self in a method",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { fuel }\n}\nlet ship = Ship { fuel: 40 };\nshow_fuel(ship.level());",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0424: self used in a function that has none",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level() -> u32 { self.fuel }\n}",
+    "expect": [
+      {
+        "code": "E0424",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0425: a method called without self",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n  fn show(&self) { show_fuel(level()); }\n}\nlet ship = Ship { fuel: 40 };\nship.show();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0615: a method without its brackets",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n}\nlet ship = Ship { fuel: 40 };\nshow_fuel(ship.level);",
+    "expect": [
+      {
+        "code": "E0615",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0615: a method on self without its brackets",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.level }\n}\nlet ship = Ship { fuel: 40 };\nshow_fuel(ship.level());",
+    "expect": [
+      {
+        "code": "E0615",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0502: a changing method while a field is lent",
+    "source": "struct Ship { name: String }\nimpl Ship {\n  fn rename(&mut self) { self.name.push_str(\"-2\"); }\n}\nlet mut ship = Ship { name: String::from(\"Wren\") };\nlet name = &ship.name;\nship.rename();\nbroadcast(name);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0505: a method takes the ship while it is lent",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn level(&self) -> u32 { self.fuel }\n  fn launch(self) { start_engines(self.fuel); }\n}\nlet ship = Ship { fuel: 40 };\nlet look = &ship;\nship.launch();\nshow_fuel(look.level());",
+    "expect": [
+      {
+        "code": "E0505",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0425: an impl for a struct that is not there",
+    "source": "impl Ship {\n  fn new() {}\n}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0592: the same method written twice",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn show(&self) { show_fuel(self.fuel); }\n  fn show(&self) { show_fuel(1); }\n}",
+    "expect": [
+      {
+        "code": "E0592",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "syntax: a method outside an impl",
+    "source": "struct Ship { fuel: u32 }\nfn level(&self) -> u32 { 1 }",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: a method inside the struct, as in a Python class",
+    "source": "struct Ship {\n  fuel: u32,\n  fn level(&self) -> u32 { self.fuel }\n}",
+    "expect": [
+      {
+        "code": null,
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0609: an unknown field on self",
+    "source": "struct Ship { fuel: u32 }\nimpl Ship {\n  fn show(&self) { show_fuel(self.fule); }\n}\nlet ship = Ship { fuel: 40 };\nship.show();",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 3
+      }
+    ]
+  }
+]
