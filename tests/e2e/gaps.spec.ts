@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fillGaps, startWith } from "./helpers";
+import { fillGaps, LEVEL_1, startWith } from "./helpers";
 
 const messages = (page: Page) => page.getByRole("status");
 const runButton = (page: Page) => page.getByRole("button", { name: "Run" });
@@ -7,7 +7,7 @@ const gap = (page: Page, number: number, line: number) =>
   page.getByRole("textbox", { name: `Gap ${number}, line ${line}` });
 
 test.beforeEach(async ({ page }) => {
-  await startWith(page, ["1.1"]);
+  await startWith(page, LEVEL_1);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("for loops and ranges");
 });
 
