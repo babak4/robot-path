@@ -35,11 +35,12 @@ export function judge(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stoppe
       (task) => !frames.some((frame) => frame.command === task.command && !frame.problem),
     );
     const [first] = left;
-    if (!first) return { reached: true };
-    return {
-      reached: false,
-      message: `${whatHappened(frames, stopped)} Ferro still needs to ${first.missing}.`,
-    };
+    // Every command must work, not only the tasks' own: a crate from a failed pick_up
+    // is not one Ferro holds.
+    const troubled = frames.some((frame) => frame.problem);
+    if (!first && !troubled) return { reached: true };
+    const still = first ? ` Ferro still needs to ${first.missing}.` : "";
+    return { reached: false, message: `${whatHappened(frames, stopped)}${still}` };
   }
 
   // A goal of reaching the beacon asks where the robot ends.

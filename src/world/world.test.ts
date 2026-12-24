@@ -379,3 +379,50 @@ describe("crates and the drone", () => {
     expect(frames[1]?.blockedBy).toBeNull();
   });
 });
+
+describe("a goal of tasks, when another command fails", () => {
+  const crate = { kind: "named", name: "Crate" } as const;
+  const crateCommands: CommandSignature[] = [
+    ...commands,
+    { name: "pick_up", params: [], result: crate },
+    {
+      name: "scan",
+      params: [{ name: "item", type: { kind: "ref", mutable: false, to: crate } }],
+      result: { kind: "unit" },
+    },
+    { name: "give_to_drone", params: [{ name: "item", type: crate }], result: { kind: "unit" } },
+  ];
+  const map = mapFromText(["gggggg"], { x: 1, y: 0, facing: "east" }, null, {
+    crate: { x: 0, y: 0 },
+    drone: { x: 5, y: 0 },
+  });
+  const goal: Goal = {
+    kind: "tasks",
+    tasks: [
+      { command: "scan", missing: "scan the crate" },
+      { command: "give_to_drone", missing: "give the crate to the drone" },
+    ],
+  };
+
+  // Found in review: each of these did every task once, but with a crate it never had.
+  it.each([
+    "let a = pick_up();\nlet b = pick_up();\nscan(&b);\nwalk(3);\ngive_to_drone(b);",
+    "let a = pick_up();\nlet b = pick_up();\nscan(&a);\nwalk(3);\ngive_to_drone(b);\ngive_to_drone(a);",
+    "let a = pick_up();\nwalk(3);\nlet b = pick_up();\nscan(&a);\ngive_to_drone(a);",
+  ])("is not reached by %j", (source) => {
+    const result = run(source, crateCommands);
+    if (result.kind !== "trace") throw new Error(`Not a program: ${source}`);
+    const outcome = judge(map, goal, simulate(map, result.events), result.stopped);
+    expect(outcome.reached).toBe(false);
+  });
+
+  it("names the line that went wrong", () => {
+    const source = "let a = pick_up();\nlet b = pick_up();\nscan(&b);\nwalk(3);\ngive_to_drone(b);";
+    const result = run(source, crateCommands);
+    if (result.kind !== "trace") throw new Error("Not a program");
+    expect(judge(map, goal, simulate(map, result.events), result.stopped)).toEqual({
+      reached: false,
+      message: "On line 2, Ferro was already carrying the crate.",
+    });
+  });
+});
