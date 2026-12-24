@@ -149,8 +149,8 @@ function printing(source) {
     const given = command.params.map(({ name }) => `, ${name}.show()`);
     const words = [command.name, ...given.map(() => "{}")].join(" ");
     const print = `println!("${words}"${given.join("")});`;
-    // What a command keeps is not dropped: Ferro has given it away.
-    const kept = command.params.filter(({ givenTo }) => givenTo);
+    // What a command is given is not dropped: the game has no event for that.
+    const kept = command.params.filter(({ type }) => type.kind !== "ref");
     const keep = kept.map(({ name }) => ` std::mem::forget(${name});`).join("");
     program = program.replace(
       `${lang.rustSignature(command)} {`,

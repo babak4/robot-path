@@ -18,6 +18,7 @@ import {
   isBlockLike,
   type AssignExpr,
   type BinaryExpr,
+  rootVariable,
   type BlockExpr,
   type CallExpr,
   type Expr,
@@ -33,7 +34,7 @@ import {
   type Variable,
 } from "./ast";
 import { borrowKind, Holdings } from "./holdings";
-import { digits } from "./lexer";
+import { digits, Unsupported } from "./lexer";
 import { boundIn, patternMatches } from "./match";
 import {
   TICK_LIMIT,
@@ -45,7 +46,7 @@ import {
   type Value as TraceValue,
   type Stopped,
 } from "./types";
-import { defaultValue, isCopy, trimRust, utf8Length } from "./values";
+import { defaultValue, holdsRef, isCopy, trimRust, utf8Length } from "./values";
 
 // The way from a variable to a part of it: an item of a list, some items in a row, or what
 // is in the Some of an Option. A struct is a list of its fields, in the order of the struct.
@@ -100,10 +101,23 @@ type Work = Generator<Work, Value, Value>;
 const TICKS_USED_UP = Symbol("tick limit");
 const PANIC = Symbol("panic");
 const FINISHED = Symbol("the end of the program");
+// After one of these nothing more happens, so nothing is dropped either.
+const ENDS: unknown[] = [PANIC, TICKS_USED_UP, FINISHED];
 const BREAK = Symbol("break");
 const CONTINUE = Symbol("continue");
 class Return {
   constructor(readonly value: Value) {}
+}
+
+// Text that doubles each time round a loop would soon fill the memory. No player needs this
+// much.
+const LONGEST_TEXT = 1_000_000;
+
+function joined(first: string, second: string, span: Span): string {
+  if (first.length + second.length > LONGEST_TEXT) {
+    throw new Unsupported(span, "text of more than 1,000,000 letters");
+  }
+  return first + second;
 }
 
 type Tick = { number: number; span: Span; recorded: boolean };
@@ -199,7 +213,7 @@ class Interpreter {
     try {
       value = yield work;
     } catch (signal) {
-      if (![PANIC, TICKS_USED_UP, FINISHED].includes(signal as symbol)) forget();
+      if (!ENDS.includes(signal)) forget();
       throw signal;
     }
     forget();
@@ -265,13 +279,38 @@ class Interpreter {
     this.holdings.set(variable, plain(value), during ? (this.tick?.number ?? null) : null);
   }
 
-  // Gives what a reference refers to a new value. The old one comes to its end.
-  private change(place: Ref, value: Value, span: Span): void {
+  // Works out some values in order. If one of them leaves for somewhere else, the ones before
+  // it come to their end.
+  private *all(exprs: Expr[], values: Value[] = []): Work {
+    for (const expr of exprs) {
+      try {
+        values.push(yield this.value(expr));
+      } catch (signal) {
+        if (!ENDS.includes(signal)) {
+          for (const value of values.reverse()) this.drop(value, expr.span);
+        }
+        throw signal;
+      }
+    }
+    return { list: values };
+  }
+
+  // Puts a new value in a place, which may be in a variable of another function. through: a
+  // reference leads there.
+  private put(place: Ref, value: Value, through: boolean): void {
+    const { variables, variable } = place;
+    // What an old reference refers to may be gone.
+    const before = holdsRef(variable.type) ? null : plain(variables.get(variable) ?? null);
+    const whole = place.with(value);
+    variables.set(variable, whole);
+    this.holdings.replace(variable, before, plain(whole), through, this.tick?.number ?? null);
+  }
+
+  // Gives a place a new value. The old one comes to its end.
+  private change(place: Ref, value: Value, span: Span, through: boolean): void {
     const old = place.variables.has(place.variable) ? place.get() : null;
     this.drop(old, span);
-    const whole = place.with(value);
-    if (place.variables === this.variables) this.set(place.variable, whole, true);
-    else place.variables.set(place.variable, whole);
+    this.put(place, value, through);
   }
 
   // An instruction or a last value. An if, a loop or a block is not a tick itself.
@@ -324,8 +363,9 @@ class Interpreter {
       case "some":
         return { option: yield this.value(expr.args[0] ?? expr) };
       case "struct": {
+        const values = listOf(yield this.all(expr.fields.map(({ value }) => value)));
         const list: Value[] = [];
-        for (const { index, value } of expr.fields) list[index] = yield this.value(value);
+        expr.fields.forEach(({ index }, at) => (list[index] = values[at] ?? null));
         return { list };
       }
       case "let":
@@ -370,7 +410,8 @@ class Interpreter {
         const { operator, target, value: by } = expr;
         const given = yield this.value(by);
         const place = refOf(yield this.place(target));
-        this.change(place, this.changed(operator, place, given, target.type, expr.span), expr.span);
+        const value = this.changed(operator, place, given, target.type, expr.span);
+        this.change(place, value, expr.span, rootVariable(target) !== place.variable);
         return null;
       }
       case "cast": {
@@ -459,6 +500,11 @@ class Interpreter {
         const { variables, made } = this;
         const kept = yield this.value(expr);
         variables.set(variable, kept);
+        this.holdings.set(
+          { ...variable, name: "a value with no name" },
+          plain(kept),
+          this.tick?.number ?? null,
+        );
         made.push(variable);
         return new Ref(variables, variable);
       }
@@ -601,8 +647,7 @@ class Interpreter {
   }
 
   private *call({ name, args, target, span }: CallExpr): Work {
-    const values: Value[] = [];
-    for (const arg of args) values.push(yield this.value(arg));
+    const values = listOf(yield this.all(args));
     if (target?.kind === "drop") {
       for (const value of values) this.drop(value, span);
       return null;
@@ -647,18 +692,18 @@ class Interpreter {
     }
   }
 
-  private *method({ receiver, name, args, parsed, span, takes, item }: MethodExpr): Work {
+  private *method(expr: MethodExpr): Work {
+    const { receiver, name, args, parsed, span, takes, item } = expr;
     const place = takes === "value" ? null : refOf(yield this.behind(receiver));
     const self = place ?? (yield this.value(receiver));
     const given = self instanceof Ref ? self.get() : self;
     if (item) {
-      const values = [self];
-      for (const arg of args) values.push(yield this.value(arg));
-      return yield this.invoke(item, values);
+      return yield this.invoke(item, listOf(yield this.all(args, [self])));
     }
     if (place && typeof given === "object" && given !== null && "list" in given) {
       const [arg] = args;
-      return this.listMethod(name, place, arg ? yield this.value(arg) : null, given.list);
+      const value = arg ? yield this.value(arg) : null;
+      return this.listMethod(expr, place, value, listOf(place.get()));
     }
     if (name === "is_some") return optionOf(given) !== null;
     if (name === "is_none") return optionOf(given) === null;
@@ -670,7 +715,12 @@ class Interpreter {
       if (given.option === null) this.panic(".unwrap() found no value");
       return given.option;
     }
-    if (name === "clone") return this.cloned(given);
+    if (name === "clone") {
+      // Where the value cannot be cloned, rustc makes a second reference to it.
+      return place && expr.type?.kind === "ref" && typeof given === "object"
+        ? place
+        : this.cloned(given);
+    }
     const text = String(given);
     if (name === "parse")
       return { option: parseNumber(text, numberType(parsed ?? null) ?? "i32", span) };
@@ -684,7 +734,10 @@ class Interpreter {
       case "trim":
         return trimRust(text);
       case "push_str":
-        place?.variables.set(place.variable, place.with(text + String(plain(values[0] ?? null))));
+        place?.variables.set(
+          place.variable,
+          place.with(joined(text, String(plain(values[0] ?? null)), span)),
+        );
         return null;
       default:
         return text; // to_string
@@ -692,9 +745,14 @@ class Interpreter {
   }
 
   // The methods of a Vec, an array and a slice.
-  private listMethod(name: string, place: Ref, given: Value, list: Value[]): Value {
+  private listMethod(
+    { name, receiver }: MethodExpr,
+    place: Ref,
+    given: Value,
+    list: Value[],
+  ): Value {
     const change = (items: Value[]) =>
-      place.variables.set(place.variable, place.with({ list: items }));
+      this.put(place, { list: items }, rootVariable(receiver) !== place.variable);
     switch (name) {
       case "len":
         return list.length;
@@ -702,8 +760,6 @@ class Interpreter {
         return list.length === 0;
       case "push":
         change([...list, given]);
-        if (place.variables === this.variables)
-          this.set(place.variable, this.read(place.variable), true);
         return null;
       case "pop": {
         const last = list.at(-1) ?? null;
@@ -743,12 +799,16 @@ class Interpreter {
   private *binary({ operator, left, right, type, span }: BinaryExpr): Work {
     // Only a sum takes what it is given. Everything else just looks at it.
     const work = (side: Expr) => (isSum(operator) ? this.value(side) : this.look(side));
+    if (operator === "&&" || operator === "||") {
+      // What each side makes on the way is gone before the other side starts.
+      const test = yield this.alone(left.span, this.value(left));
+      if (Boolean(test) === (operator === "||")) return test;
+      return yield this.alone(right.span, this.value(right));
+    }
     const first = plain(yield work(left));
-    if (operator === "&&") return first ? yield this.value(right) : false;
-    if (operator === "||") return first ? true : yield this.value(right);
     const second = plain(yield work(right));
     if (typeof first === "string") {
-      if (operator === "+") return first + String(second);
+      if (operator === "+") return joined(first, String(second), span);
       return operator === "==" ? first === second : first !== second;
     }
     if (!isSum(operator)) return compare(operator, first as number, second as number);
@@ -760,7 +820,7 @@ class Interpreter {
     const { variable } = target;
     if (!variable) throw new Error(`There is no variable called ${target.name}.`);
     const place = new Ref(this.variables, variable);
-    this.change(place, this.changed(operator, place, given, variable.type, span), span);
+    this.change(place, this.changed(operator, place, given, variable.type, span), span, false);
     return null;
   }
 
