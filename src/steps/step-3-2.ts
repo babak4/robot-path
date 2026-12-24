@@ -65,7 +65,7 @@ export const step32: Step = {
   goalText: "Tune to the number the radio hears and set the volume to it, reusing one name.",
   successText: "The radio hums. Someone was using this frequency.",
   pythonNote:
-    'Python\'s int(" 97 ") trims and converts at once. In Rust, trim and parse are two steps, ' +
+    'Python\'s int(" 97 ") trims and converts at once. In Rust, trim and parse are two separate calls, ' +
     "and parse might fail, so unwrap stops the program if the text is not a number. " +
     "A let with an old name makes a new variable, so its type can change.",
   mode: "typed",

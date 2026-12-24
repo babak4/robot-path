@@ -13,7 +13,14 @@ import {
   type Progress,
 } from "../progress";
 import { nextStep, steps } from "../steps";
-import { endsLevel, levelPlace, nextLevelStart, placeLevel, winBackSteps } from "./levelEnd";
+import {
+  endsLevel,
+  levelPlace,
+  nextLevelStart,
+  placeLevel,
+  startingStep,
+  winBackSteps,
+} from "./levelEnd";
 import { LevelScreen } from "./LevelScreen";
 import { levelSummary } from "./levelSummary";
 import { SaveCode } from "./SaveCode";
@@ -23,10 +30,7 @@ import { useProgress } from "./useProgress";
 
 const ids = steps.map((step) => step.id);
 
-// The first open step not yet solved, so a reload carries on where the player was.
-function whereToStart(progress: Progress): string | undefined {
-  return ids.find((id) => isOpen(progress, id, ids) && !recordOf(progress, id).solved) ?? ids[0];
-}
+const whereToStart = (progress: Progress) => startingStep(progress, ids);
 
 // The open steps, each settled level's screen just after its last open step.
 function places(progress: Progress): { value: string; label: string }[] {
