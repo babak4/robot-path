@@ -205,15 +205,15 @@ Build step 1.1 from end to end, in plain form, to prove the pipeline.
 
 This is the main technical risk. Build it before writing more content.
 
-**Status, 23 December 2026:** paused with four of its five parts built. The two steps are next. Start from "Where we stopped" in [the M2 plan](superpowers/plans/2026-12-23-m2-ownership-checker.md).
+**Status, 24 December 2026:** built. Step 4.3 is in the game, a test version of 5.4 is in `src/steps/drafts.ts`, and every corpus program agrees with `rustc`.
 
 - [x] `let`, `mut`, functions, `if`, loops and basic types
 - [x] Control-flow graph and the move pass
 - [x] Borrow endings and clash checks
 - [x] `tools/verify-rust`, running in GitHub Actions
 - [x] First `lang-corpus/` programs for E0382, E0499, E0502 and E0505
-- [ ] Step 4.3 playable, showing the exact error in the PRD
-- [ ] A test version of step 5.4
+- [x] Step 4.3 playable, showing the exact error in the PRD
+- [x] A test version of step 5.4
 
 **Done when:** every corpus program agrees with `rustc` on code and line. If agreement cannot be reached for a feature, stop and ask before narrowing the subset, because that changes what level 5 can teach.
 

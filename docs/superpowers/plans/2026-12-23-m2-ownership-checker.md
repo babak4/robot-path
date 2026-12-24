@@ -53,7 +53,7 @@ On the machine where this was built, `.superpowers/sdd/2026-12-23-m2-ownership-c
 
 ### Small things put off
 
-- **A wrong line:** in `let count;count={if 0{let b:i32=count` + new line + `}else{}}` we put the second E0308 on line 1 and rustc puts it on line 2. It needs a missing `;` as well. It is in the type checker, and is the only known disagreement with rustc. Fix it before M2 is finished, or refuse it. The fuzzer shows it with `npm run fuzz:rust -- --seed 507 --count 5000`.
+- **A wrong line (refused on 24 December):** in `let count;count={if 0{let b:i32=count` + new line + `}else{}}` we put the second E0308 on line 1 and rustc puts it on line 2. The missing `;` turned out not to matter. When a line inside an `if` that ends a `{ }` block settles the block's own kind, rustc reports a part of the `if` by rules we have not copied. That shape is now `unsupported`, and `--seed 507 --count 5000` agrees.
 - `constants.ts` refuses some valid programs that assign inside a `while` condition.
 - Programs of thousands of lines with many `mut` variables and `break`s can take seconds.
 - The advice for `n = continue;` says that a jump "always comes before it", which is slightly off.
@@ -269,7 +269,7 @@ If a returned reference would need rustc's lifetime errors (null code, "lifetime
 
 **Screen:** each error shows `In plain words: ` before `plain`. The success card's line fits the step ("You reached the beacon." is only for 1.1). The drone, crate and carrying follow `docs/design/style-c.html`, which has a drone holding a crate. Scenery never hides them. The map's text description says where the crate and drone are. Next step takes the player from 1.1 to 4.3.
 
-- [ ] **Step 1:** Write failing world, step and message tests.
-- [ ] **Step 2:** Write failing browser tests: solve 1.1, press Next step, solve 4.3; the PRD's example shows ``error[E0382]: borrow of moved value: `crate_a` `` and "In plain words: you gave crate_a to the drone on line 2, so the robot no longer has it on line 3." with line 3 underlined; Next line plays every line; keyboard alone is enough.
-- [ ] **Step 3:** Implement. Look at screenshots of 4.3 at the start, while carrying, solved and with the error, at 1280 by 720 and 800 by 700.
-- [ ] **Step 4:** `npm run check`, `npm run test:e2e`, `npm run verify:rust` and `npm run fuzz:rust -- --seed 1 --count 1000` pass. Tick M2's boxes. Commit.
+- [x] **Step 1:** Write failing world, step and message tests.
+- [x] **Step 2:** Write failing browser tests: solve 1.1, press Next step, solve 4.3; the PRD's example shows ``error[E0382]: borrow of moved value: `crate_a` `` and "In plain words: you gave crate_a to the drone on line 2, so the robot no longer has it on line 3." with line 3 underlined; Next line plays every line; keyboard alone is enough.
+- [x] **Step 3:** Implement. Look at screenshots of 4.3 at the start, while carrying, solved and with the error, at 1280 by 720 and 800 by 700.
+- [x] **Step 4:** `npm run check`, `npm run test:e2e`, `npm run verify:rust` and `npm run fuzz:rust -- --seed 1 --count 1000` pass. Tick M2's boxes. Commit.
