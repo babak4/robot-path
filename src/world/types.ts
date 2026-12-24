@@ -16,7 +16,7 @@ export type MapSpec = {
   crate?: Position;
   drone?: Position;
   // What a command gives, in order, with the last one repeating, such as next_beep.
-  inputs?: Record<string, (number | boolean)[]>;
+  inputs?: Record<string, Value[]>; // any value, such as the text that receive gives
   // A command that works only on this tile or beside it. Anywhere else it has a problem.
   near?: Record<string, Position>;
   // The words of a command's said line, such as "Ferro tunes to {0}." {0}, {1} and so on

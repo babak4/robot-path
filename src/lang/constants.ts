@@ -21,6 +21,7 @@ import {
   type BlockExpr,
   type Expr,
   type IfExpr,
+  type IndexExpr,
   type MatchExpr,
   type Program,
   type UnaryExpr,
@@ -35,7 +36,13 @@ import type { Diagnostic, Span } from "./types";
 const TOO_BIG = Symbol("too big");
 
 // undefined: not fixed.
-type Value = number | boolean | typeof TOO_BIG | undefined;
+// An array of values is a tuple or an array.
+type Value = number | boolean | typeof TOO_BIG | undefined | Value[];
+
+const same = (a: Value, b: Value): boolean =>
+  Array.isArray(a) && Array.isArray(b)
+    ? a.length === b.length && a.every((value, index) => same(value, b[index]))
+    : a === b;
 type Values = Map<Variable, Value>;
 
 type Branch = { value: Value; changed: Values };
@@ -123,7 +130,8 @@ function refuseOutOfReach(expr: Expr, gone: boolean): void {
   });
   // An assignment is made after its value is worked out, so the value can jump past it.
   const jump = expr.kind === "break" || expr.kind === "continue";
-  if ((jump && gone) || (expr.kind === "assign" && never)) {
+  const change = expr.kind === "assign" || expr.kind === "setIndex";
+  if ((jump && gone) || (change && never)) {
     const advice =
       "Nothing reaches this line, as a jump or an endless loop always comes before it.";
     throw new Unsupported(expr.span, "an instruction that can never run", advice);
@@ -133,6 +141,9 @@ function refuseOutOfReach(expr: Expr, gone: boolean): void {
 // The variables that the expression gives a new value.
 function assigned(expr: Expr, found = new Set<Variable>()): Set<Variable> {
   if (expr.kind === "assign" && expr.target.variable) found.add(expr.target.variable);
+  if (expr.kind === "setIndex" && expr.target.value.variable) {
+    found.add(expr.target.value.variable);
+  }
   forEachChild(expr, (child) => assigned(child, found));
   return found;
 }
@@ -165,6 +176,18 @@ function overflowLint(span: Span): Diagnostic {
     plain:
       "This sum gives a number too big or too small for its type, so Rust stops here. " +
       "Use smaller numbers, or a type that holds more.",
+    span,
+    related: [],
+  };
+}
+
+function indexLint({ span, value }: IndexExpr, at: number, length: number): Diagnostic {
+  return {
+    code: "unconditional_panic",
+    message: "this operation will panic at runtime",
+    plain:
+      `${value.name} has ${length} items, counted from 0, so the last is ${value.name}[${length - 1}]. ` +
+      `There is no ${value.name}[${at}].`,
     span,
     related: [],
   };
@@ -213,7 +236,7 @@ class Constants {
       const now = this.values.get(variable);
       const one = first.has(variable) ? first.get(variable) : now;
       const other = second.has(variable) ? second.get(variable) : now;
-      this.set(variable, one === other ? one : undefined);
+      this.set(variable, same(one, other) ? one : undefined);
     }
   }
 
@@ -245,6 +268,35 @@ class Constants {
         return expr.variable ? this.values.get(expr.variable) : undefined;
       case "unary":
         return this.unary(expr);
+      case "tuple":
+      case "array":
+        return expr.items.map((item) => this.follow(item));
+      case "repeat": {
+        const value = this.follow(expr.value);
+        return Array.from({ length: Number(expr.count.text) }, () => value);
+      }
+      case "field": {
+        const value = this.follow(expr.value);
+        return Array.isArray(value) ? value[expr.index] : undefined;
+      }
+      case "index":
+        return this.index(expr);
+      case "setIndex": {
+        const given = this.follow(expr.value);
+        // The checks let only a name or a written number be the index here.
+        const at = this.follow(expr.target.index);
+        this.outOfBounds(expr.target, at);
+        const { variable } = expr.target.value;
+        const array = variable ? this.values.get(variable) : undefined;
+        if (variable) {
+          const changed =
+            Array.isArray(array) && typeof at === "number"
+              ? array.map((item, index) => (index === at ? given : item))
+              : undefined;
+          this.set(variable, changed);
+        }
+        return undefined;
+      }
       case "cast": {
         const value = this.follow(expr.value);
         const type = numberType(expr.to.type);
@@ -276,7 +328,7 @@ class Constants {
         const { changing, exits } = this.loop(expr, expr.body, true);
         for (const variable of exits.length > 0 ? changing : []) {
           const [first, ...rest] = exits.map((exit) => exit.get(variable));
-          this.set(variable, rest.every((value) => value === first) ? first : undefined);
+          this.set(variable, rest.every((value) => same(value, first)) ? first : undefined);
         }
         return undefined;
       }
@@ -289,7 +341,16 @@ class Constants {
         this.forget([...assigned(expr)]);
         return undefined;
       }
+      case "return":
+        forEachChild(expr, (child) => this.follow(child));
+        // Nothing after this in the same expression can be reached.
+        this.certain = false;
+        return undefined;
+      case "continue":
+        this.certain = false;
+        return undefined;
       case "break": {
+        this.certain = false;
         const loop = this.loops.at(-1);
         if (loop?.isLoop) {
           const exit = loop.changing.map(
@@ -327,7 +388,11 @@ class Constants {
         this.follow(statement.expr);
         if (mayJump(statement.expr)) this.certain = false;
       } else if (statement.value) {
-        this.set(statement.variable, this.follow(statement.value));
+        const value = this.follow(statement.value);
+        this.set(statement.variable, value);
+        statement.pattern?.variables.forEach((part, index) => {
+          this.set(part, Array.isArray(value) ? value[index] : undefined);
+        });
         if (mayJump(statement.value)) this.certain = false;
       }
     }
@@ -351,7 +416,7 @@ class Constants {
     if (test === true) return this.keep(yes);
     if (test === false) return this.keep(no);
     this.merge(yes.changed, no.changed);
-    return yes.value === no.value ? yes.value : undefined;
+    return same(yes.value, no.value) ? yes.value : undefined;
   }
 
   // As for an if: each arm may run. When the value looked at is known, so is the arm.
@@ -394,7 +459,7 @@ class Constants {
     const value = this.follow(operand);
     if (value === TOO_BIG) outOfRange(number ?? "i32", span);
     if (typeof value === "boolean") return !value;
-    if (value === undefined || !number) return undefined;
+    if (typeof value !== "number" || !number) return undefined;
     return operator === "-" ? negate(value, number, span) : invert(value, number, span);
   }
 
@@ -418,6 +483,30 @@ class Constants {
       return undefined;
     }
     return this.sum(operator, first, second, expr.type?.kind, span);
+  }
+
+  // An index past the end is rustc's unconditional_panic lint, where we are sure that
+  // rustc looks: a written number, that every run of the body reaches.
+  private index(expr: IndexExpr): Value {
+    const array = this.follow(expr.value);
+    const at = this.follow(expr.index);
+    const type = expr.value.type;
+    const length = type?.kind === "array" ? type.length : undefined;
+    if (typeof at !== "number" || length === undefined) return undefined;
+    if (this.outOfBounds(expr, at)) return undefined;
+    return Array.isArray(array) ? array[at] : undefined;
+  }
+
+  // Whether a known index is past the end, which gives the lint or is refused.
+  private outOfBounds(expr: IndexExpr, at: Value): boolean {
+    const type = expr.value.type;
+    const length = type?.kind === "array" ? type.length : undefined;
+    if (typeof at !== "number" || length === undefined || at < length) return false;
+    if (!this.certain || expr.index.kind !== "number") {
+      throw new Unsupported(expr.span, "an index past the end of the array");
+    }
+    this.lints.push(indexLint(expr, at, length));
+    return true;
   }
 
   private compared(operator: BinaryExpr["operator"], first: Value, second: Value): Value {

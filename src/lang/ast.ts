@@ -36,7 +36,9 @@ export type MethodExpr = Node & {
   receiver: Expr;
   name: string;
   nameSpan: Span;
+  turbofish: TypeNode | null; // the u32 of parse::<u32>()
   args: Expr[];
+  parsed?: RustType; // what parse gives, set by typecheck.ts
 };
 export type UnitExpr = Node & { kind: "unit" };
 export type NameExpr = Node & {
@@ -56,6 +58,14 @@ export type CallExpr = Node & {
   target: Target | null; // null until check.ts
 };
 export type UnaryExpr = Node & { kind: "unary"; operator: "-" | "!"; operand: Expr };
+// (a, b) or (a, b, c), [a, b, c], [value; count], value.0 and value[index].
+export type TupleExpr = Node & { kind: "tuple"; items: Expr[] };
+export type ArrayExpr = Node & { kind: "array"; items: Expr[] };
+export type RepeatExpr = Node & { kind: "repeat"; value: Expr; count: NumberExpr };
+export type FieldExpr = Node & { kind: "field"; value: Expr; index: number; token: Span };
+export type IndexExpr = Node & { kind: "index"; value: NameExpr; index: Expr };
+// target[index] = value
+export type SetIndexExpr = Node & { kind: "setIndex"; target: IndexExpr; value: Expr };
 // value as u8. to is a number type.
 export type CastExpr = Node & { kind: "cast"; value: Expr; to: TypeNode };
 export type BinaryExpr = Node & {
@@ -123,6 +133,12 @@ export type Expr =
   | NameExpr
   | CallExpr
   | UnaryExpr
+  | TupleExpr
+  | ArrayExpr
+  | RepeatExpr
+  | FieldExpr
+  | IndexExpr
+  | SetIndexExpr
   | CastExpr
   | BinaryExpr
   | AssignExpr
@@ -138,7 +154,9 @@ export type Expr =
 
 export type LetStatement = {
   kind: "let";
+  // For let (x, y) = ..., variable holds the whole tuple, and pattern the names.
   variable: Variable;
+  pattern?: { variables: Variable[]; span: Span };
   annotation: TypeNode | null;
   value: Expr | null;
   span: Span; // up to the value, without the ";"
@@ -191,6 +209,19 @@ export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
     case "unary":
       return visit(expr.operand);
     case "cast":
+    case "field":
+      return visit(expr.value);
+    case "tuple":
+    case "array":
+      return expr.items.forEach(visit);
+    case "repeat":
+      visit(expr.value);
+      return visit(expr.count);
+    case "index":
+      visit(expr.value);
+      return visit(expr.index);
+    case "setIndex":
+      visit(expr.target);
       return visit(expr.value);
     case "binary":
       visit(expr.left);

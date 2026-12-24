@@ -1,6 +1,7 @@
 // Which of the game's Rust ideas a program uses, so that a step can ask for its own idea.
 // It reads the tokens, so it works on any program that runs.
 import { lex, type Token } from "./lexer";
+import { isKeyword } from "./syntax";
 
 export type Idea =
   | "let"
@@ -71,7 +72,7 @@ function shadows(tokens: Token[]): boolean {
     } else if (token.text === "let") {
       const next = tokens[i + 1];
       const name = next?.text === "mut" ? tokens[i + 2] : next;
-      if (name?.kind !== "word") continue;
+      if (name?.kind !== "word" || name.text === "_") continue;
       for (let at = scopes.length - 1; at >= 0; at -= 1) {
         const seen = scopes[at];
         if (seen?.names.has(name.text)) return true;
@@ -83,6 +84,25 @@ function shadows(tokens: Token[]): boolean {
   return false;
 }
 
+// A token after which ( is a call and [ is an index: a name, or the end of a value.
+const endsValue = (token: Token | undefined) =>
+  token !== undefined &&
+  ((token.kind === "word" && !isKeyword(token.text)) || token.text === ")" || token.text === "]");
+
+// Whether the ( at open holds a comma outside any inner bracket before its ).
+function holdsComma(tokens: Token[], open: number): boolean {
+  let depth = 0;
+  for (let i = open; i < tokens.length; i += 1) {
+    const text = tokens[i]?.text;
+    if (text === "(" || text === "[" || text === "{") depth += 1;
+    else if (text === ")" || text === "]" || text === "}") {
+      depth -= 1;
+      if (depth === 0) return false;
+    } else if (text === "," && depth === 1) return true;
+  }
+  return false;
+}
+
 // The ideas that only some shapes of code show. The others in Idea are found here as
 // their language features arrive (M5 and M6); until then they are never found.
 function shapes(tokens: Token[], found: Set<Idea>): void {
@@ -90,6 +110,13 @@ function shapes(tokens: Token[], found: Set<Idea>): void {
     const next = tokens[i + 1];
     const after = tokens[i + 2];
     if (token.text === "." && next?.text === "clone") found.add("clone");
+    // A tuple: (a, b) as a value, a pattern or a type, or a part such as .0.
+    if (token.text === "(" && !endsValue(tokens[i - 1]) && holdsComma(tokens, i)) {
+      found.add("tuple");
+    }
+    if (token.text === "." && next?.kind === "number") found.add("tuple");
+    // An index: [ straight after a name or a value, as in frequencies[i].
+    if (token.text === "[" && endsValue(tokens[i - 1])) found.add("index");
     if (token.text === "&" && next?.text === "mut") found.add("mutRef");
     if (token.text === "->") {
       found.add("fnResult");

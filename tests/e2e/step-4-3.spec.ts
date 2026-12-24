@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { levelOf } from "../../src/progress";
-import { before, GAPS_2_6, startWith, stepAfter, tabTo } from "./helpers";
+import { before, fillGaps, GAPS_2_6, startWith, stepAfter, tabTo } from "./helpers";
 
 const solution = "let crate_a = pick_up();\nscan(&crate_a);\nwalk(3);\ngive_to_drone(crate_a);";
 
@@ -23,6 +23,27 @@ async function openStep43(page: Page) {
   await startWith(page, before("4.3"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moves into functions");
 }
+
+// The step after 2.6 in the game: 3.1 now, and always the first step of the next level.
+function afterLevel2() {
+  const next = stepAfter("2.6");
+  if (!next) throw new Error("No step after 2.6");
+  return {
+    next,
+    start: (page: Page) => page.getByRole("button", { name: `Start level ${levelOf(next.id)}` }),
+  };
+}
+
+test("goes from 2.6, through the level screen, to the next level", async ({ page }) => {
+  const { next, start } = afterLevel2();
+  await startWith(page, before("2.6"));
+  await fillGaps(page, GAPS_2_6);
+  await runButton(page).click();
+  await expect(messages(page)).toContainText("The cache is open", { timeout: 10_000 });
+  await page.getByRole("button", { name: "See how level 2 went" }).click();
+  await start(page).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(next.subject);
+});
 
 test("opens 4.3 with its starter, link and map", async ({ page }) => {
   await openStep43(page);
@@ -113,11 +134,9 @@ test("solves 2.6, the last step of level 2, and goes on through the level screen
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Level 2: The dunes");
 
-  // On to the next level the game has: level 3 once its steps are in, until then level 4.
-  const next = stepAfter("2.6");
-  if (!next) throw new Error("No step after 2.6");
-  const start = page.getByRole("button", { name: `Start level ${levelOf(next.id)}` });
-  await tabTo(page, start, 40);
+  // On to the next level the game has.
+  const { next, start } = afterLevel2();
+  await tabTo(page, start(page), 40);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(next.subject);
 });

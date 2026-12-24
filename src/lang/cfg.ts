@@ -177,7 +177,10 @@ class Lowering {
   private variable(variable: Variable, origin: Local["origin"]): Local {
     const { name, span, mutable, type } = variable;
     const copy =
-      type?.kind !== "named" && type?.kind !== "String" && !(type?.kind === "ref" && type.mutable);
+      type?.kind !== "named" &&
+      type?.kind !== "String" &&
+      type?.kind !== "result" &&
+      !(type?.kind === "ref" && type.mutable);
     const goes: Destination = { kind: "variable", name };
     const local: Local = { name, span, mutable, copy, ref: type?.kind === "ref", origin, goes };
     // Only the body's own curly brackets are around a variable that is not inner.
@@ -249,6 +252,38 @@ class Lowering {
         this.use(this.operand(expr.operand), expr.operand.span);
         // -5 is a number as it stands. Other numbers made negative are checked.
         if (expr.operator === "-" && expr.operand.kind !== "number") this.cut();
+        return this.assign(to, span);
+      }
+      case "tuple":
+      case "array": {
+        const values = expr.items.map((item) => this.operand(item));
+        values.forEach((value, index) => this.use(value, expr.items[index]?.span ?? span));
+        return this.assign(to, span);
+      }
+      case "repeat":
+        this.use(this.operand(expr.value), expr.value.span);
+        return this.assign(to, span);
+      case "field":
+        this.use(this.operand(expr.value), expr.value.span);
+        return this.assign(to, span);
+      case "setIndex": {
+        const { target } = expr;
+        const value = this.operand(expr.value);
+        this.use(value, expr.value.span);
+        const index = this.operand(target.index);
+        this.use(index, target.index.span);
+        this.cut();
+        // The array is Copy and never lent (typecheck.ts), so this reads and changes it.
+        this.use(this.find(target.value.variable), target.value.span);
+        return this.assign(to, span);
+      }
+      case "index": {
+        const array = this.operand(expr.value);
+        const index = this.operand(expr.index);
+        this.use(index, expr.index.span);
+        // rustc checks the index before it reads the item.
+        this.cut();
+        this.use(array, expr.value.span);
         return this.assign(to, span);
       }
       case "cast":
@@ -512,9 +547,8 @@ class Lowering {
   }
 
   private for({ variable, start, end, body, header }: ForExpr): void {
-    // The type checker refuses a for over anything but a range.
-    if (!end) throw new Error("A for came with no range.");
-    const ends = [this.operand(start), this.operand(end)];
+    // With no range, the type checker lets only an array through, which is Copy.
+    const ends = end ? [this.operand(start), this.operand(end)] : [this.operand(start)];
     for (const value of ends) this.use(value, value.span);
     const range = this.temporary(header);
     this.cut();
@@ -535,7 +569,7 @@ class Lowering {
         this.lower(body, this.temporary(body.span));
       });
     });
-    const bounds = { start: start.span.start, end: end.span.end, line: start.span.line };
+    const bounds = { start: start.span.start, end: (end ?? start).span.end, line: start.span.line };
     this.choice(body, null, [bounds]);
   }
 
@@ -589,6 +623,12 @@ class Lowering {
           if (local.ref) this.add({ kind: "use", from: local, stored: true, span: local.span });
         } else if (local.ref) this.add({ kind: "storageStart", local, span: local.span });
         scope.push(local);
+        // let (x, y) = ... copies each part, as every part is a number or a bool.
+        for (const variable of statement.pattern?.variables ?? []) {
+          const part = this.variable(variable, "let");
+          this.add({ kind: "copy", from: local, to: part, span: variable.span });
+          scope.push(part);
+        }
       }
       if (tail) this.lower(tail, to);
       else this.assign(to, braces);

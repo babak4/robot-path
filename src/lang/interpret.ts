@@ -3,7 +3,17 @@
 // Each method is a generator: to have something worked out, it yields the generator
 // that does it, and run() keeps them on a list of its own. So even very deep recursion
 // in the player's program cannot use up the JavaScript stack.
-import { cast, compare, invert, isSum, negate, numberType, sum, type Sum } from "./arithmetic";
+import {
+  cast,
+  compare,
+  invert,
+  parseNumber,
+  isSum,
+  negate,
+  numberType,
+  sum,
+  type Sum,
+} from "./arithmetic";
 import {
   isBlockLike,
   type AssignExpr,
@@ -37,6 +47,7 @@ type Work = Generator<Work, Value, Value>;
 
 // Thrown to leave the program, a loop or a function from wherever we are.
 const TICKS_USED_UP = Symbol("tick limit");
+const PANIC = Symbol("panic");
 const BREAK = Symbol("break");
 const CONTINUE = Symbol("continue");
 class Return {
@@ -131,9 +142,13 @@ class Interpreter {
         yield this.instruction(statement.expr);
         continue;
       }
-      const { value, variable, span } = statement;
+      const { value, variable, span, pattern } = statement;
       if (value) this.variables.set(variable, yield this.ticked(span, this.value(value)));
       else this.end(this.begin(span));
+      if (pattern) {
+        const parts = listOf(this.read(variable));
+        pattern.variables.forEach((part, index) => this.variables.set(part, parts[index] ?? null));
+      }
     }
     return tail ? yield this.instruction(tail) : null;
   }
@@ -159,6 +174,35 @@ class Interpreter {
         return yield this.call(expr);
       case "unary":
         return yield this.unary(expr);
+      case "tuple":
+      case "array": {
+        const list: TraceValue[] = [];
+        for (const item of expr.items) list.push((yield this.value(item)) ?? { list: [] });
+        return { list };
+      }
+      case "repeat": {
+        const value = (yield this.value(expr.value)) ?? { list: [] };
+        return { list: Array.from({ length: Number(expr.count.text) }, () => value) };
+      }
+      case "field":
+        return listOf(yield this.value(expr.value))[expr.index] ?? null;
+      case "setIndex": {
+        const given = (yield this.value(expr.value)) ?? { list: [] };
+        const { variable } = expr.target.value;
+        const at = Number(yield this.value(expr.target.index));
+        const list = listOf(this.read(variable));
+        if (at >= list.length) throw PANIC;
+        if (variable)
+          this.variables.set(variable, { list: list.map((item, i) => (i === at ? given : item)) });
+        return null;
+      }
+      case "index": {
+        const list = listOf(this.read(expr.value.variable));
+        const at = Number(yield this.value(expr.index));
+        // Rust stops the program at an index past the end.
+        if (at >= list.length) throw PANIC;
+        return list[at] ?? null;
+      }
       case "cast": {
         const value = Number(yield this.value(expr.value));
         return cast(value, numberType(expr.to.type) ?? "i32", expr.span);
@@ -222,24 +266,27 @@ class Interpreter {
   }
 
   private *for({ variable, start, end, inclusive, body, header }: ForExpr): Work {
-    // The checks refuse a for over anything but a range.
-    if (!end) throw new Error("A for came with no range.");
+    // With no range, the checks let only an array through.
+    let items: TraceValue[] | null = null;
     let next = 0;
     let last = 0;
     for (let first = true; ; first = false) {
       // Each check is a tick. The first one also works out both ends of the range.
       const around = this.begin(header);
       try {
-        if (first) {
+        if (first && end) {
           next = Number(yield this.value(start));
           last = Number(yield this.value(end));
           if (!inclusive) last -= 1;
+        } else if (first) {
+          items = listOf(yield this.value(start));
+          last = items.length - 1;
         }
       } finally {
         this.end(around);
       }
       if (next > last) return null;
-      this.variables.set(variable, next);
+      this.variables.set(variable, items ? (items[next] ?? null) : next);
       next += 1;
       if (!(yield this.pass(body))) return null;
     }
@@ -268,8 +315,22 @@ class Interpreter {
     }
   }
 
-  private *method({ receiver, name, args }: MethodExpr): Work {
-    const text = String(yield this.value(receiver));
+  private *method({ receiver, name, args, parsed, span }: MethodExpr): Work {
+    const given = yield this.value(receiver);
+    if (name === "unwrap") {
+      // Rust stops the program when there is no number to unwrap.
+      if (typeof given !== "object" || given === null || !("option" in given)) {
+        throw new Error("unwrap on something that is not a Result.");
+      }
+      if (given.option === null) throw PANIC;
+      return given.option;
+    }
+    if (name === "len" && typeof given === "object" && given !== null && "list" in given) {
+      return given.list.length;
+    }
+    const text = String(given);
+    if (name === "parse")
+      return { option: parseNumber(text, numberType(parsed ?? null) ?? "i32", span) };
     const values: Value[] = [];
     for (const arg of args) values.push(yield this.value(arg));
     switch (name) {
@@ -332,6 +393,12 @@ class Interpreter {
   }
 }
 
+// The parts of a tuple or an array.
+function listOf(value: Value): TraceValue[] {
+  if (typeof value === "object" && value !== null && "list" in value) return value.list;
+  throw new Error("A tuple or an array was expected.");
+}
+
 // Works through the generators. What one of them throws is thrown into the one that
 // asked for it.
 function drive(first: Work): void {
@@ -364,13 +431,14 @@ export function interpret(
   host?: Host,
 ): {
   events: TraceEvent[];
-  stopped: "finished" | "tickLimit";
+  stopped: "finished" | "tickLimit" | "panic";
 } {
   const interpreter = new Interpreter(host);
   try {
     drive(interpreter.program(program));
   } catch (signal) {
     if (signal === TICKS_USED_UP) return { events: interpreter.events, stopped: "tickLimit" };
+    if (signal === PANIC) return { events: interpreter.events, stopped: "panic" };
     // A return in the main program ends it.
     if (!(signal instanceof Return)) throw signal;
   }

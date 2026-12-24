@@ -715,6 +715,7 @@ describe("a sum that Rust would stop at", () => {
     "for i in 0..3 {\n  let r: u8 = 250 + 10;\n}",
     "let r: u8 = 250 + 10;\nlet p: bool = 1;",
     "let r: u8 = 300 + 10;",
+    "fn f(a: u32) -> u32 {\n  a\n}\nwalk(f(return) + (4294967295 + 1));",
     "let a = 2147483647;\nlet b = a + 1;",
     "let a = - -2147483648;",
     "walk(1 / 0);",

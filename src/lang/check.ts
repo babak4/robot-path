@@ -192,7 +192,10 @@ class Resolver {
     this.outside = new Set(
       this.program.body.statements.flatMap((statement) =>
         statement.kind === "let" && statement.variable.span.start < nameSpan.start
-          ? [statement.variable.name]
+          ? [
+              statement.variable.name,
+              ...(statement.pattern?.variables ?? []).map(({ name }) => name),
+            ]
           : [],
       ),
     );
@@ -228,6 +231,7 @@ class Resolver {
             }
             if (statement.value) this.expr(statement.value);
             this.bind(statement.variable);
+            statement.pattern?.variables.forEach((variable) => this.bind(variable));
           }
           if (expr.tail) this.expr(expr.tail);
         });

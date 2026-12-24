@@ -2,10 +2,10 @@
 // receiver says how the method takes the value before the dot.
 export type Method = {
   name: string;
-  receiver: "ref" | "mutRef";
-  on: "text"; // String or &str
+  receiver: "ref" | "mutRef" | "value";
+  on: "text" | "result"; // text is a String or &str
   params: "&str"[];
-  result: "usize" | "&str" | "String" | "unit";
+  result: "usize" | "&str" | "String" | "unit" | "Result" | "ok";
   rust: string; // as Rust's documentation writes it
 };
 
@@ -49,6 +49,22 @@ export const METHODS: Method[] = [
     params: ["&str"],
     result: "unit",
     rust: "fn push_str(&mut self, string: &str)",
+  },
+  {
+    name: "parse",
+    receiver: "ref",
+    on: "text",
+    params: [],
+    result: "Result",
+    rust: "fn parse<F>(&self) -> Result<F, F::Err>",
+  },
+  {
+    name: "unwrap",
+    receiver: "value",
+    on: "result",
+    params: [],
+    result: "ok",
+    rust: "fn unwrap(self) -> T",
   },
 ];
 

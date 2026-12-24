@@ -26,6 +26,7 @@ import { givenBack } from "./given-back.mjs";
 import { moves } from "./moves.mjs";
 import { patterns } from "./patterns.mjs";
 import { traps } from "./traps.mjs";
+import { typed } from "./typed.mjs";
 import { values } from "./values.mjs";
 import { Writer } from "./writer.mjs";
 
@@ -51,6 +52,7 @@ export const FEATURE_SETS = {
   borrows,
   givenBack,
   patterns,
+  typed,
 };
 export const FEATURES = Object.keys(FEATURE_SETS).filter(
   (name) => !FEATURE_SETS[name].program && !FEATURE_SETS[name].askedFor,

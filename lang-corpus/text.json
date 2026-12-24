@@ -298,5 +298,265 @@
         "line": 2
       }
     ]
+  },
+  {
+    "name": "accepted: step 3.2",
+    "source": "let signal = receive();\nlet signal = signal.trim();\nlet signal: u32 = signal.parse().unwrap();\nwalk(signal);\nset_range(signal as u8);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse settled by a command",
+    "source": "let s = receive();\nlet n = s.parse().unwrap();\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse with ::<u32>",
+    "source": "let s = receive();\nlet n = s.trim().parse::<u32>().unwrap();\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse into a u8",
+    "source": "let s = \"5\";\nlet n: u8 = s.parse().unwrap();\nset_range(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse into an i32",
+    "source": "let n: i32 = \"-4\".parse().unwrap();\nset_offset(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse a written String variable",
+    "source": "let s = String::from(\"7\");\nlet n: usize = s.parse().unwrap();\nwalk(n as u32);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Result in a variable",
+    "source": "let s = receive();\nlet r = s.parse::<u32>();\nlet n = r.unwrap();\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse in a function",
+    "source": "fn number(text: &str) -> u32 {\n  text.trim().parse().unwrap()\n}\nwalk(number(\" 3 \"));",
+    "expect": []
+  },
+  {
+    "name": "E0308: parse without unwrap",
+    "source": "let signal = receive();\nlet signal = signal.trim();\nlet signal: u32 = signal.parse();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a u32 where a u8 is wanted, after parse",
+    "source": "let signal = receive();\nlet signal: u32 = signal.trim().parse().unwrap();\nset_range(signal);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: text where a number is wanted",
+    "source": "let signal = receive();\nlet signal = signal.trim();\nwalk(signal);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: parse given straight to a command",
+    "source": "let s = receive();\nwalk(s.parse());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0382: a Result unwrapped twice",
+    "source": "let s = receive();\nlet r = s.parse::<u32>();\nlet a = r.unwrap();\nlet b = r.unwrap();",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: parse into u8 given to walk",
+    "source": "let s = \"5\";\nlet n: u8 = s.parse().unwrap();\nwalk(n);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0369: a &str variable and written text",
+    "source": "let a = \"WREN\";\nlet b = a + \"-CREW\";\nsend(b);",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: written text and a &str variable",
+    "source": "let b = \"-CREW\";\nlet c = \"WREN\" + b;",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: a &str added to itself",
+    "source": "let s = \"ab\";\nlet t = s + s;",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: inside a function",
+    "source": "fn join(a: &str, b: &str) {\n  let c = a + b;\n}\njoin(\"a\", \"b\");",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: given straight to send",
+    "source": "send(\"FERRO\" + \"-7\");",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0369: after a trim",
+    "source": "let s = receive();\nlet t = s.trim() + \"!\";",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: on line 3",
+    "source": "walk(1);\nturn_left();\nlet sign = \"A\" + \"B\";",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0369: in an if",
+    "source": "let a = \"A\";\nif true {\n  let b = a + \"B\";\n}",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on a parameter",
+    "source": "fn shout(words: String) {\n  words.push_str(\"!\");\n  send(&words);\n}\nshout(String::from(\"hi\"));",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str after String::new",
+    "source": "let s = String::new();\ns.push_str(\"a\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str in a loop",
+    "source": "let s = String::new();\nfor _ in 0..3 {\n  s.push_str(\"a\");\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on a clone",
+    "source": "let a = String::from(\"A\");\nlet b = a.clone();\nb.push_str(\"B\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on a String moved into a variable",
+    "source": "let mut a = String::from(\"A\");\na.push_str(\"x\");\nlet b = a;\nb.push_str(\"B\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str in an if",
+    "source": "let s = String::from(\"A\");\nif s.len() > 0 {\n  s.push_str(\"B\");\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on to_string",
+    "source": "let s = \"A\".to_string();\ns.push_str(\"B\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str of another String",
+    "source": "let a = String::from(\"A\");\nlet b = String::from(\"B\");\na.push_str(&b);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
   }
 ]

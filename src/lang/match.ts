@@ -216,7 +216,9 @@ export function typeMatch(checker: MatchChecker, expr: MatchExpr, wanted: Wanted
   if (allDiverge) return NEVER;
   const result = target ?? UNIT;
   const kind = resolve(result).kind;
-  if (!["u32", "i32", "int", "bool", "unit"].includes(kind)) {
+  // Text in quotes in every arm gives a &str that borrows nothing, as step 3.6 needs.
+  const allText = arms.every(({ body }) => body.kind === "string");
+  if (!["u32", "i32", "int", "bool", "unit"].includes(kind) && !allText) {
     throw new Unsupported(expr.span, "a match that gives this kind of value");
   }
   if (asked === "unit" && kind !== "unit") {
