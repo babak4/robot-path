@@ -220,14 +220,16 @@ This is the main technical risk. Build it before writing more content.
 ### M3. Scoring, hints and saving (M)
 
 - [x] Scoring module with the tests in section 5
-- [ ] Paid hint with its price and a confirmation
+- [x] Paid hint with its price and a confirmation
 - [ ] Cell count in the header, and a level summary screen
 - [ ] Replay with the changed puzzle
-- [ ] Move between open steps, and replay any finished step for practice
-- [ ] Saving in the browser, with a version number and a safe fallback when storage is unavailable
-- [ ] Copy and restore a save code, rejecting damaged codes with a clear message
+- [x] Move between open steps, and replay any finished step for practice
+- [x] Saving in the browser, with a version number and a safe fallback when storage is unavailable
+- [x] Copy and restore a save code, rejecting damaged codes with a clear message
 
 **Done when:** all scoring tests pass, and a browser test covers pass, perfect, bonus spent, blocked and recovered.
+
+**Status, 24 December 2026:** under way. The cell count is in the header, and the level summary is written into the success card of a level's sixth step. Pass, perfect, bonus spent, blocked and recovered are covered by unit tests in `src/progress`. The browser test for them, and replay with the changed puzzle, need a level with six steps and remixes, which arrive in M5.
 
 ### M4. Input for levels 1 and 2 (M)
 
