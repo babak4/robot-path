@@ -13,6 +13,7 @@ import {
   type Expr,
   type ForExpr,
   type IfExpr,
+  type MatchExpr,
   type ReturnExpr,
   type Variable,
 } from "./ast";
@@ -280,6 +281,8 @@ class Lowering {
       case "for":
         this.for(expr);
         return this.assign(to, span);
+      case "match":
+        return this.match(expr, to);
       case "break":
       case "continue": {
         const loop = this.loops.at(-1);
@@ -400,6 +403,35 @@ class Lowering {
     }
     const gap = { start: then.span.end, end: otherwise.span.start, line: then.span.line };
     this.choice(then, otherwise, [gap], [condition.span]);
+  }
+
+  // One block for each arm, which the value looked at leads to. A name in a pattern is a
+  // copy of that value, since it is a number or true or false.
+  private match({ scrutinee, arms }: MatchExpr, to: Local): void {
+    const value = this.operand(scrutinee);
+    this.use(value, scrutinee.span);
+    this.add({ kind: "branch", span: scrutinee.span });
+    const from = this.at;
+    const starts: number[] = [];
+    const ends = arms.map(({ patterns, body, span }) => {
+      this.at = this.newBlock();
+      starts.push(this.at);
+      const [first] = patterns;
+      if (first?.kind !== "bind") this.lower(body, to);
+      else {
+        this.scoped(span, (scope) => {
+          const local = this.variable(first.variable, "let");
+          this.add({ kind: "copy", from: value, to: local, span: first.span });
+          scope.push(local);
+          this.lower(body, to);
+        });
+      }
+      return this.at;
+    });
+    this.link(from, starts);
+    const after = this.newBlock();
+    for (const end of ends) this.link(end, [after]);
+    this.at = after;
   }
 
   // Marks a & that is all there is to one way out of an if.
