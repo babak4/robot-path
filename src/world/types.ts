@@ -32,6 +32,9 @@ export type Frame = {
   crate: CratePlace;
   action: "scanning" | null;
   problem: string | null;
+  // One short line about what the command did, such as "Ferro hears 2.", for a command
+  // with no drawing of its own. It shows under the map.
+  said: string | null;
 };
 
 // tasks: every task's command must have worked at least once. missing says what is

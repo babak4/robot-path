@@ -85,6 +85,11 @@ export function StepScreen(props: Props) {
             )}
             {step.goalText}
           </p>
+          {showing.said && (
+            <p class="said" data-testid="said">
+              {showing.said}
+            </p>
+          )}
         </section>
         <section class="code" aria-label="Code">
           <div class="code-content">

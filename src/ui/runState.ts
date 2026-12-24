@@ -42,6 +42,7 @@ export type Showing = {
   diagnostics: Diagnostic[];
   unsupported: Omit<Extract<RunResult, { kind: "unsupported" }>, "kind"> | null;
   outcome: Outcome | null; // only once playback has ended
+  said: string | null; // what the frame on screen says Ferro did, if anything
 };
 
 export const idle: PlaybackState = { attempt: null, shown: 0, target: 0, from: 0 };
@@ -105,6 +106,7 @@ export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): 
     diagnostics: [],
     unsupported: null,
     outcome: null,
+    said: null,
   };
   if (!attempt) return nothing;
   if (attempt.kind === "rejected") {
@@ -123,5 +125,6 @@ export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): 
     scanning: frame?.action === "scanning",
     line,
     outcome: shown === attempt.frames.length ? attempt.outcome : null,
+    said: frame?.said ?? null,
   };
 }

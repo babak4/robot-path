@@ -93,7 +93,19 @@ export function startWorld(map: MapSpec): World {
       blockedBy: Blocker | null = null,
       action: "scanning" | null = null,
       problem: string | null = null,
-    ) => frames.push({ robot, line: span.line, tick, command, blockedBy, crate, action, problem });
+      said: string | null = null,
+    ) =>
+      frames.push({
+        robot,
+        line: span.line,
+        tick,
+        command,
+        blockedBy,
+        crate,
+        action,
+        problem,
+        said,
+      });
 
     if (command === null || IN_PLACE.has(command)) {
       addFrame();
@@ -114,16 +126,18 @@ export function startWorld(map: MapSpec): World {
         addFrame();
       }
     } else if (SENSORS[command]) {
-      addFrame();
       const next = ahead(robot);
-      return SENSORS[command](map.tiles[next.y]?.[next.x]);
+      const seen = SENSORS[command](map.tiles[next.y]?.[next.x]);
+      addFrame(null, null, null, `Ferro looks ahead: ${seen ? "yes" : "no"}.`);
+      return seen;
     } else if (map.inputs?.[command]) {
       // What the command gives, in order, with the last one repeating.
-      addFrame();
       const inputs = map.inputs[command];
       const used = given[command] ?? 0;
       given[command] = used + 1;
-      return inputs[Math.min(used, inputs.length - 1)] ?? null;
+      const value = inputs[Math.min(used, inputs.length - 1)] ?? null;
+      addFrame(null, null, null, `Ferro gets ${String(value)} from ${command}.`);
+      return value;
     } else {
       const handled = handle(command, map, robot, crate);
       if (handled) {

@@ -51,6 +51,7 @@ describe("Run", () => {
       diagnostics: [],
       unsupported: null,
       outcome: null,
+      said: null,
     });
     expect(tick(idle)).toBe(idle);
   });

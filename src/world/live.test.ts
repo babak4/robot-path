@@ -67,3 +67,15 @@ describe("the world answers while the program runs", () => {
     expect(world.frames).toEqual(simulate(puzzle.map, result.events));
   });
 });
+
+describe("what Ferro did, in words", () => {
+  it("says what a sensor saw and what an input gave", () => {
+    const map = { ...tracks, inputs: { next_beep: [7] } };
+    const { world } = play("tracks_ahead();\nnext_beep();\nwalk(1);", map);
+    expect(world.frames.map((frame) => frame.said)).toEqual([
+      "Ferro looks ahead: yes.",
+      "Ferro gets 7 from next_beep.",
+      null,
+    ]);
+  });
+});

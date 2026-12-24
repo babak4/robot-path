@@ -634,3 +634,9 @@ button:focus-visible {
   font-weight: 700;
   border-left: 6px solid var(--link);
 }
+
+/* What Ferro did, for a command with no drawing of its own. */
+.said {
+  font-weight: 700;
+  color: var(--link);
+}

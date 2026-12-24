@@ -15,6 +15,7 @@ const nothing: Showing = {
   diagnostics: [],
   unsupported: null,
   outcome: null,
+  said: null,
 };
 
 const html = (showing: Partial<Showing>, next: Step | null = null) =>
