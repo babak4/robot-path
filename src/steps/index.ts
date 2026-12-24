@@ -11,6 +11,11 @@ import { step24 } from "./step-2-4";
 import { step25 } from "./step-2-5";
 import { step26 } from "./step-2-6";
 import { step31 } from "./step-3-1";
+import { step32 } from "./step-3-2";
+import { step33 } from "./step-3-3";
+import { step34 } from "./step-3-4";
+import { step35 } from "./step-3-5";
+import { step36 } from "./step-3-6";
 import { step43 } from "./step-4-3";
 import type { Step } from "./types";
 
@@ -31,6 +36,11 @@ export const steps: Step[] = [
   step25,
   step26,
   step31,
+  step32,
+  step33,
+  step34,
+  step35,
+  step36,
   step43,
 ];
 
