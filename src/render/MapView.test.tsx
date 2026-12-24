@@ -204,6 +204,31 @@ describe("MapView", () => {
     expect(count(sand, 'data-part="track-marks"')).toBe(0);
   });
 
+  it("draws holes and mounds on dig marks, on sand", () => {
+    const dug = mapFromText(["hhd"], { x: 2, y: 0, facing: "east" }, null);
+    const svg = draw(dug);
+    expect(count(svg, 'data-tile="dug"')).toBe(2);
+    expect(count(svg, 'data-part="dig-marks"')).toBe(2);
+    const sand = draw(mapFromText(["ddd"], { x: 2, y: 0, facing: "east" }, null));
+    expect(count(sand, 'data-part="dig-marks"')).toBe(0);
+    // Two holes, each with a mound, on each dug tile.
+    expect(count(svg, "<ellipse") - count(sand, "<ellipse")).toBe(2 * 4);
+  });
+
+  it("draws a cache and a radio mast on the ground beside them, and names them", () => {
+    const tower = mapFromText(["dkd", "ddg", "gmg"], { x: 0, y: 0, facing: "east" }, null);
+    const svg = draw(tower);
+    expect(count(svg, 'data-object="cache"')).toBe(1);
+    expect(count(svg, 'data-object="mast"')).toBe(1);
+    // The cache stands on sand, as most tiles beside it are sand, and the mast on grass.
+    expect(count(svg, 'data-tile="sand"')).toBe(5);
+    expect(count(svg, 'data-tile="grass"')).toBe(4);
+    expect(describeMap(tower, tower.robot)).toBe(
+      "Map: Ferro is at column 1, row 1, facing east. The cache is at column 2, row 1. " +
+        "The radio mast is at column 2, row 3.",
+    );
+  });
+
   it("turns the rails to follow tracks that run north to south", () => {
     const rails = (rows: string[]) => {
       const svg = draw(mapFromText(rows, { x: 0, y: 0, facing: "east" }, null));

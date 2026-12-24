@@ -62,7 +62,7 @@ export const step35: Step = {
     "for the rest. The match starts with match next_beep() {",
   puzzle: {
     map: tower(
-      ["gggggggg", "grgpgggg", "gggpggrg", "gggpgggg", "gcgpgggg", "gppppgcg", "gggggggg"],
+      ["gggggggg", "grgpgggg", "gggpggrg", "gggpgmgg", "gcgpgggg", "gppppgcg", "gggggggg"],
       { x: 1, y: 5, facing: "east" },
       { x: 3, y: 1 },
       [1, 2, 1, 1],
@@ -75,7 +75,7 @@ export const step35: Step = {
   },
   remix: {
     map: tower(
-      ["gggggggg", "ggggrggg", "gcgggggg", "ggpppppg", "ggpggggg", "ggpgrgcg", "gggggggg"],
+      ["gggggggg", "ggggmggg", "gcgggggg", "ggpppppg", "ggpggggg", "ggpgrgcg", "gggggggg"],
       { x: 2, y: 5, facing: "north" },
       { x: 6, y: 3 },
       [1, 3, 1, 9, 1],

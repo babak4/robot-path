@@ -3,8 +3,10 @@ import type { Value } from "../lang";
 export type Facing = "north" | "east" | "south" | "west";
 export type Position = { x: number; y: number };
 export type Robot = Position & { facing: Facing };
-// Ferro can cross grass, path, sand and tracks.
-export type Tile = "grass" | "path" | "sand" | "tracks" | "rock" | "crystal" | "ship";
+// Ferro can cross grass, path, sand, tracks and dig marks (sand already dug). A cache (Bo's
+// buried supplies) and a radio mast stand in the way, as a rock does.
+export type Tile =
+  "grass" | "path" | "sand" | "tracks" | "dug" | "rock" | "crystal" | "ship" | "cache" | "mast";
 // tiles[y][x]. beacon is null on a map whose goal is not a place. crate and drone are
 // where they start, on maps that have them.
 export type MapSpec = {
@@ -23,7 +25,7 @@ export type MapSpec = {
   says?: Record<string, string>;
 };
 
-export type Blocker = "rock" | "crystal" | "ship" | "crate" | "drone" | "edge";
+export type Blocker = "rock" | "crystal" | "ship" | "cache" | "mast" | "crate" | "drone" | "edge";
 // Where the crate is: on the ground, carried by Ferro, held by the drone, or null on a
 // map with no crate.
 export type CratePlace = "ground" | "robot" | "drone" | null;
@@ -65,6 +67,9 @@ const TILES: Record<string, Tile> = {
   r: "rock",
   c: "crystal",
   s: "ship",
+  h: "dug",
+  k: "cache",
+  m: "mast",
 };
 
 // Builds a map from one string for each row, north first, one letter for each tile.

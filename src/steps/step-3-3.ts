@@ -62,7 +62,7 @@ export const step33: Step = {
     "it. The first line is let (x, y) = locate();",
   puzzle: {
     map: tower(
-      ["gggggggg", "ggggrggg", "gcgggggg", "ggggpppg", "ggrggggg", "ggggggcg", "gggggggg"],
+      ["gggggggg", "ggggrggg", "gcgggggg", "ggggpmgg", "ggrggggg", "ggggggcg", "gggggggg"],
       { x: 4, y: 3, facing: "east" },
       [4, 3],
     ),
@@ -74,7 +74,7 @@ export const step33: Step = {
   },
   remix: {
     map: tower(
-      ["gggggggg", "grgggggg", "ggggggcg", "gpppgggg", "gggggrgg", "gcgggggg", "gggggggg"],
+      ["gggggggg", "grgggggg", "ggggggcg", "ggmpgggg", "gggggrgg", "gcgggggg", "gggggggg"],
       { x: 3, y: 3, facing: "west" },
       [-1, 5],
     ),

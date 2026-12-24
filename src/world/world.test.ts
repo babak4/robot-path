@@ -43,6 +43,11 @@ describe("mapFromText", () => {
     });
   });
 
+  it("reads dig marks, a cache and a radio mast", () => {
+    const robot = { x: 0, y: 0, facing: "east" as const };
+    expect(mapFromText(["dhkm"], robot, null).tiles).toEqual([["sand", "dug", "cache", "mast"]]);
+  });
+
   it("throws on uneven rows", () => {
     expect(() => row("ggg")).not.toThrow();
     expect(() =>
@@ -56,6 +61,25 @@ describe("mapFromText", () => {
 });
 
 describe("simulate", () => {
+  it("crosses dig marks, and is stopped by a cache or a radio mast", () => {
+    expect(simulate(row("ghhg"), events("walk(3);")).map((frame) => frame.blockedBy)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    for (const [letter, blocker] of [
+      ["k", "cache"],
+      ["m", "mast"],
+    ] as const) {
+      const frames = simulate(row(`gg${letter}`), events("walk(2);"));
+      expect(places(frames)).toEqual([
+        [1, 0],
+        [1, 0],
+      ]);
+      expect(frames.at(-1)?.blockedBy).toBe(blocker);
+    }
+  });
+
   it("makes one frame for each tile entered, on grass and path", () => {
     expect(simulate(row("ggpg"), events("walk(3);"))).toEqual(
       [1, 2, 3].map((x) => ({

@@ -64,7 +64,7 @@ export const step36: Step = {
     'of that piece and push_str them. The second line is let mut recording = String::from("");',
   puzzle: {
     map: tower(
-      ["gggggggg", "ggggggrg", "gcgggggg", "ggpppggg", "ggggggcg", "grgggggg", "gggggggg"],
+      ["gggggggg", "ggggggrg", "gcgggggg", "ggpppmgg", "ggggggcg", "grgggggg", "gggggggg"],
       { x: 4, y: 3, facing: "east" },
       [3, 1, 2],
     ),
@@ -76,7 +76,7 @@ export const step36: Step = {
   },
   remix: {
     map: tower(
-      ["gggggggg", "grgggggg", "ggggggcg", "gggpppgg", "gcgggggg", "ggggrggg", "gggggggg"],
+      ["gggggggg", "grgggggg", "ggggggcg", "ggmpppgg", "gcgggggg", "ggggrggg", "gggggggg"],
       { x: 3, y: 3, facing: "west" },
       [2, 3, 1],
     ),

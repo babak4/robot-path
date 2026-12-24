@@ -69,7 +69,7 @@ export const step31: Step = {
     'The first line is let mut sign = String::from("FERRO");',
   puzzle: {
     map: tower(
-      ["gggggggg", "ggrggggg", "gggggcgg", "ggprrggg", "ggpggggg", "gcpggrgg", "gggggggg"],
+      ["gggggggg", "ggrggggg", "gggggcgg", "ggmrrggg", "ggpggggg", "gcpggrgg", "gggggggg"],
       { x: 2, y: 4, facing: "north" },
     ),
     commands,
@@ -80,7 +80,7 @@ export const step31: Step = {
   },
   remix: {
     map: tower(
-      ["gggggggg", "gggggrgg", "gcgggggg", "gggrrpgg", "gggggpgg", "ggrggpcg", "gggggggg"],
+      ["gggggggg", "gggggrgg", "gcgggggg", "gggrrmgg", "gggggpgg", "ggrggpcg", "gggggggg"],
       { x: 5, y: 4, facing: "north" },
     ),
     note: 'This time send the crew\'s call sign, "WREN-CREW", built from "WREN" and "-CREW".',

@@ -67,7 +67,7 @@ export const step34: Step = {
     "to each. The first line is let frequencies = [88, 91, 97, 104];",
   puzzle: {
     map: tower(
-      ["gggggggg", "ggrggggg", "ggggggcg", "gppppggg", "gggggggg", "gcgggrgg", "gggggggg"],
+      ["gggggggg", "ggrggggg", "ggggggcg", "gppppmgg", "gggggggg", "gcgggrgg", "gggggggg"],
       { x: 4, y: 3, facing: "east" },
     ),
     commands,
@@ -78,7 +78,7 @@ export const step34: Step = {
   },
   remix: {
     map: tower(
-      ["gggggggg", "gggggrgg", "gcgggggg", "gggppppg", "gggggggg", "ggrggcgg", "gggggggg"],
+      ["gggggggg", "gggggrgg", "gcgggggg", "ggmppppg", "gggggggg", "ggrggcgg", "gggggggg"],
       { x: 3, y: 3, facing: "west" },
     ),
     note: "This time there are five frequencies: 72, 80, 88, 95 and 101.",

@@ -75,7 +75,7 @@ export const step32: Step = {
     "the number. The second line is let signal = signal.trim();",
   puzzle: {
     map: tower(
-      ["gggggggg", "grgggggg", "ggggggcg", "gggprggg", "gggpgggg", "ggcggrgg", "gggggggg"],
+      ["gggggggg", "grgggggg", "ggggggcg", "gggmrggg", "gggpgggg", "ggcggrgg", "gggggggg"],
       { x: 3, y: 4, facing: "north" },
       "  97 ",
     ),
@@ -87,7 +87,7 @@ export const step32: Step = {
   },
   remix: {
     map: tower(
-      ["gggggggg", "ggggggrg", "gcgggggg", "ggrpgggg", "gggpgggg", "grgggcgg", "gggggggg"],
+      ["gggggggg", "ggggggrg", "gcgggggg", "ggrmgggg", "gggpgggg", "grgggcgg", "gggggggg"],
       { x: 3, y: 4, facing: "north" },
       " 64  ",
     ),
