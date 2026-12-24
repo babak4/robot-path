@@ -109,12 +109,28 @@ const contains = (outer: Span, inner: Span) => outer.start <= inner.start && inn
 const comesAfter = (a: Span, b: Span) =>
   a.start > b.start || (a.start === b.start && a.end > b.end);
 
+// The points that give a variable a value, in the order of the blocks.
+type Given = { point: Point; block: number }[];
+type Writes = Map<Local, Given>;
+
+function writesByVariable(flow: Flow): Writes {
+  const found: Writes = new Map();
+  for (const block of flow.blocks) {
+    for (const point of flow.points(block)) {
+      const local = writes(point);
+      if (!local) continue;
+      const list = found.get(local);
+      if (list) list.push({ point, block });
+      else found.set(local, [{ point, block }]);
+    }
+  }
+  return found;
+}
+
 // rustc's three ways to say that a variable may have no value. Which one depends on the
-// instructions that give it one, and on where the ifs and loops around those are.
-function emptyWords(flow: Flow, local: Local, use: At, span: Span, choices: Choice[]): string {
-  const given = flow.blocks.flatMap((block) =>
-    flow.points(block).flatMap((point) => (writes(point) === local ? [{ point, block }] : [])),
-  );
+// instructions that give it one, given here, and on where the ifs and loops around those
+// are.
+function emptyWords(flow: Flow, given: Given, use: At, span: Span, choices: Choice[]): string {
   const before = flow.leadingTo(use.block);
   const reaching = given.filter(({ block }) => flow.joined(block, use.block) || before.has(block));
   const places = new Set(given.map(({ point }) => range(point.span)));
@@ -150,6 +166,7 @@ class Ownership {
   // what the variable refers to.
   private readonly movesReported = new Map<string, { error: Diagnostic; deref: boolean }>();
   private readonly moves: Moves;
+  private writes: Writes | null = null; // worked out when a value is first found empty
 
   constructor(
     private readonly flow: Flow,
@@ -203,7 +220,9 @@ class Ownership {
     if (sites.length === 0) {
       if (this.emptyReported.has(local)) return;
       this.emptyReported.add(local);
-      const how = emptyWords(this.flow, local, at, span, this.flow.graph.choices);
+      this.writes ??= writesByVariable(this.flow);
+      const given = this.writes.get(local) ?? [];
+      const how = emptyWords(this.flow, given, at, span, this.flow.graph.choices);
       this.add(at, local, {
         code: "E0381",
         message: `used binding \`${name}\` ${how}`,
