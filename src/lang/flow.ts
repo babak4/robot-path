@@ -35,15 +35,22 @@ export class Flow {
   private readonly entered: number[] = [];
   private readonly left: number[] = [];
   private readonly starts = new Map<number, number>();
-  private readonly ranks = new Map<number, number>();
+  private readonly ranks: number[] = []; // the place of each block in blocks
+  private readonly closest: number[];
+  private readonly under: number[][]; // the blocks that each block is the closest to
+  private heads: number[] | null = null; // the start of the outermost loop around each
 
   constructor(readonly graph: Graph) {
     this.blocks = order(graph);
+    this.blocks.forEach((block, rank) => (this.ranks[block] = rank));
     this.before = graph.blocks.map(() => []);
     for (const block of [...this.blocks].sort((a, b) => a - b)) {
       for (const next of this.next(block)) this.before[next]?.push(block);
     }
-    this.number(this.dominators());
+    this.closest = this.dominators();
+    this.under = graph.blocks.map(() => []);
+    for (const block of this.blocks.slice(1)) this.under[this.closest[block] ?? 0]?.push(block);
+    this.number();
   }
 
   // The order in which rustc numbers what it finds in the blocks: all that the true way
@@ -63,8 +70,11 @@ export class Flow {
 
   // Where rustc comes to a place as it walks through the body.
   position({ block, index }: At): number {
-    if (this.ranks.size === 0) this.blocks.forEach((of, rank) => this.ranks.set(of, rank));
-    return (this.ranks.get(block) ?? 0) * 0x100000 + index;
+    return this.rank(block) * 0x100000 + index;
+  }
+
+  private rank(block: number): number {
+    return this.ranks[block] ?? 0;
   }
 
   next(block: number): number[] {
@@ -81,15 +91,13 @@ export class Flow {
 
   // Each block's closest block that every path to it goes through.
   private dominators(): number[] {
-    const rank: number[] = [];
-    this.blocks.forEach((block, index) => (rank[block] = index));
     const closest: number[] = [0];
     const meet = (first: number, second: number) => {
       let a = first;
       let b = second;
       while (a !== b) {
-        while ((rank[a] ?? 0) > (rank[b] ?? 0)) a = closest[a] ?? 0;
-        while ((rank[b] ?? 0) > (rank[a] ?? 0)) b = closest[b] ?? 0;
+        while (this.rank(a) > this.rank(b)) a = closest[a] ?? 0;
+        while (this.rank(b) > this.rank(a)) b = closest[b] ?? 0;
       }
       return a;
     };
@@ -107,14 +115,12 @@ export class Flow {
     return closest;
   }
 
-  private number(closest: number[]): void {
-    const under: number[][] = this.graph.blocks.map(() => []);
-    for (const block of this.blocks.slice(1)) under[closest[block] ?? 0]?.push(block);
+  private number(): void {
     let time = 0;
     const stack = [{ block: 0, next: 0 }];
     this.entered[0] = time;
     for (let top = stack.at(-1); top; top = stack.at(-1)) {
-      const child = under[top.block]?.[top.next++];
+      const child = this.under[top.block]?.[top.next++];
       if (child === undefined) {
         this.left[top.block] = ++time;
         stack.pop();
@@ -178,16 +184,72 @@ export class Flow {
   // Whether some path leads from the end of one block to the start of another. onward
   // leaves out the steps back to the start of a loop.
   leads(from: number, to: number, onward = false): boolean {
+    if (this.leadsOnward(from, to)) return true;
+    if (onward) return false;
+    // Any other way goes back to the start of a loop that `from` is in, and the start of
+    // the outermost of those leads on to wherever the start of an inner one does.
+    const head = this.head(from);
+    return head !== undefined && (head === to || this.leadsOnward(head, to));
+  }
+
+  // leads, without the steps back. Each step on goes to a block later in blocks. This must
+  // not look at all that lies between the two, since it is asked once for each use of a
+  // value that has moved.
+  private leadsOnward(from: number, to: number): boolean {
+    if (this.rank(from) >= this.rank(to)) return false;
+    if (this.blockDominates(from, to)) return true;
+    // Go out from `from` to the last block that every way to it goes through and every way
+    // to `to` does too. Every way from `from` to `to` then goes through `goal`, the block
+    // just under that one on the side of `to`.
+    let fork = from;
+    do fork = this.closest[fork] ?? 0;
+    while (!this.blockDominates(fork, to));
+    const goal = this.childAbove(fork, to);
     const seen = new Set<number>();
     const stack = [from];
     for (let block = stack.pop(); block !== undefined; block = stack.pop()) {
       for (const next of this.next(block)) {
-        if (onward && this.blockDominates(next, block)) continue;
-        if (next === to) return true;
-        if (!seen.has(next)) stack.push(next);
+        if (next === goal) return true;
+        // Not a step back, and not past the goal.
+        const rank = this.rank(next);
+        if (rank <= this.rank(block) || rank > this.rank(goal) || seen.has(next)) continue;
         seen.add(next);
+        stack.push(next);
       }
     }
     return false;
+  }
+
+  // Which of the blocks just under `above` dominates `block`. They are in the order that
+  // the walk of the dominator tree enters them.
+  private childAbove(above: number, block: number): number {
+    const children = this.under[above] ?? [];
+    let low = 0;
+    let high = children.length - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if ((this.entered[children[middle] ?? 0] ?? 0) <= (this.entered[block] ?? 0)) low = middle;
+      else high = middle - 1;
+    }
+    return children[low] ?? 0;
+  }
+
+  // Where the outermost loop around a block starts, if one is around it.
+  private head(block: number): number | undefined {
+    if (this.heads) return this.heads[block];
+    const heads: number[] = [];
+    // A loop around another starts earlier, so it is met first here.
+    for (const start of this.blocks) {
+      const back = this.previous(start).filter((from) => this.blockDominates(start, from));
+      if (back.length === 0) continue;
+      const head = (heads[start] ??= start);
+      for (let at = back.pop(); at !== undefined; at = back.pop()) {
+        if (heads[at] !== undefined) continue;
+        heads[at] = head;
+        back.push(...this.previous(at));
+      }
+    }
+    this.heads = heads;
+    return heads[block];
   }
 }
