@@ -435,6 +435,7 @@ button:focus-visible {
   padding: 4px 10px;
   cursor: grab;
   touch-action: none;
+  user-select: none;
 }
 
 .palette-block code,
@@ -507,7 +508,12 @@ button:focus-visible {
   color: var(--muted);
   cursor: grab;
   touch-action: none;
+  user-select: none; /* a drag moves the block, not a selection of its text */
   font-weight: 700;
+}
+
+.block-row {
+  cursor: pointer;
 }
 
 .block-running .block-handle {
