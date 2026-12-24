@@ -59,6 +59,8 @@ describe("simulate", () => {
         crate: null,
         action: null,
         problem: null,
+        said: null,
+        args: [3],
       })),
     );
   });
@@ -91,6 +93,8 @@ describe("simulate", () => {
           crate: null,
           action: null,
           problem: null,
+          said: null,
+          args: [1],
         },
       ]);
     },
@@ -128,6 +132,8 @@ describe("simulate", () => {
         crate: null,
         action: null,
         problem: null,
+        said: null,
+        args: [0],
       },
     ]);
   });
@@ -145,6 +151,8 @@ describe("simulate", () => {
         crate: null,
         action: null,
         problem: null,
+        said: null,
+        args: [1],
       },
       {
         robot: { x: 0, y: 0, facing: "south" },
@@ -155,6 +163,8 @@ describe("simulate", () => {
         crate: null,
         action: null,
         problem: null,
+        said: null,
+        args: [],
       },
       {
         robot: { x: 0, y: 1, facing: "south" },
@@ -165,6 +175,8 @@ describe("simulate", () => {
         crate: null,
         action: null,
         problem: null,
+        said: null,
+        args: [1],
       },
     ]);
   });
@@ -192,6 +204,8 @@ describe("simulate", () => {
         crate: null,
         action: null,
         problem: null,
+        said: null,
+        args: [],
       },
     ]);
   });
@@ -206,6 +220,18 @@ describe("simulate", () => {
     const span = { start: 0, end: 7, line: 1 };
     const walk = { tick: 1, command: "walk", args: [], result: null, span };
     expect(() => simulate(row("gg"), [walk])).toThrow("walk");
+  });
+});
+
+describe("tiles Ferro can cross", () => {
+  it("crosses sand and tracks, and stops at a rock", () => {
+    const map = mapFromText(["dtdr"], { x: 0, y: 0, facing: "east" }, { x: 2, y: 0 });
+    const frames = simulate(map, events("walk(3);"));
+    expect(frames.map((f) => [f.robot.x, f.blockedBy])).toEqual([
+      [1, null],
+      [2, null],
+      [2, "rock"],
+    ]);
   });
 });
 
@@ -226,8 +252,11 @@ describe("judge", () => {
     expect(outcome(row("ggg"), "walk(2);")).toEqual({ reached: true });
   });
 
-  it("is judged on where the robot ends, even after the tick limit", () => {
-    expect(outcome(row("ggg"), "walk(2);", "tickLimit")).toEqual({ reached: true });
+  // Task 5.1: a run that hits the tick limit has not reached its goal, even on the beacon.
+  it("is not reached after the tick limit, even on the beacon", () => {
+    expect(outcome(row("ggg"), "walk(2);", "tickLimit")).toEqual(
+      missed("Ferro stopped after 1,000 instructions. The program must come to an end to count."),
+    );
   });
 
   it("is missed when the robot reaches the beacon and then leaves it", () => {
@@ -321,12 +350,38 @@ describe("crates and the drone", () => {
     ],
   };
 
-  function play(source: string, on = map) {
+  function play(source: string, on = map, with_: Goal = goal) {
     const result = run(source, crateCommands);
     if (result.kind !== "trace") throw new Error(`Not a program: ${source}`);
     const frames = simulate(on, result.events);
-    return { frames, outcome: judge(on, goal, frames, result.stopped) };
+    return { frames, outcome: judge(on, with_, frames, result.stopped) };
   }
+
+  it("asks for tasks in order when the goal says so", () => {
+    const inOrder: Goal = { ...goal, kind: "tasks", inOrder: true } as Goal;
+    const scanLast = "let c = pick_up();\nwalk(3);\ngive_to_drone(c);";
+    expect(play(scanLast, map, inOrder).outcome).toEqual({
+      reached: false,
+      message: "Ferro followed every line. Ferro still needs to scan the crate.",
+    });
+    const scanFirst = "let c = pick_up();\nscan(&c);\nwalk(3);\ngive_to_drone(c);";
+    expect(play(scanFirst, map, inOrder).outcome).toEqual({ reached: true });
+  });
+
+  it("needs every goal of an all, and names the first one left", () => {
+    const beaconMap = { ...map, beacon: { x: 4, y: 0 } };
+    const both: Goal = { kind: "all", goals: [goal, { kind: "reachBeacon" }] };
+    const solved = "let c = pick_up();\nscan(&c);\nwalk(3);\ngive_to_drone(c);";
+    expect(play(solved, beaconMap, both).outcome).toEqual({ reached: true });
+    expect(play("let c = pick_up();\nscan(&c);\nwalk(1);", beaconMap, both).outcome).toEqual({
+      reached: false,
+      message: "Ferro followed every line. Ferro still needs to give the crate to the drone.",
+    });
+    expect(play(solved, { ...map, beacon: { x: 3, y: 0 } }, both).outcome).toEqual({
+      reached: false,
+      message: "Ferro followed every line. The beacon is 1 tile away.",
+    });
+  });
 
   it("picks up, scans and hands over the crate", () => {
     const { frames, outcome } = play("let c = pick_up();\nscan(&c);\nwalk(3);\ngive_to_drone(c);");

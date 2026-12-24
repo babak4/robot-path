@@ -1,5 +1,5 @@
-import { TICK_LIMIT, type RunResult } from "../lang";
-import type { Blocker, Frame, Goal, MapSpec, Outcome } from "./types";
+import { TICK_LIMIT, type RunResult, type TraceArg } from "../lang";
+import type { Blocker, Frame, Goal, MapSpec, Outcome, Task } from "./types";
 
 type Stopped = Extract<RunResult, { kind: "trace" }>["stopped"];
 
@@ -29,12 +29,47 @@ function whatHappened(frames: Frame[], stopped: Stopped): string {
   return "Ferro followed every line.";
 }
 
+// A run stopped by the tick limit never reaches its goal, even with Ferro on the beacon,
+// because the program did not come to an end.
+const UNFINISHED = " The program must come to an end to count.";
+
+// Two values are the same if they are equal, or are the same item.
+function same(wanted: TraceArg, given: TraceArg | undefined): boolean {
+  if (typeof wanted === "object") return typeof given === "object" && given.id === wanted.id;
+  return wanted === given;
+}
+
 export function judge(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stopped): Outcome {
+  const outcome = judgeFinished(map, goal, frames, stopped);
+  if (stopped !== "tickLimit" || !outcome.reached) return outcome;
+  return { reached: false, message: `${whatHappened(frames, stopped)}${UNFINISHED}` };
+}
+
+function judgeFinished(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stopped): Outcome {
+  if (goal.kind === "all") {
+    // The first goal not met says what is left.
+    for (const part of goal.goals) {
+      const outcome = judgeFinished(map, part, frames, stopped);
+      if (!outcome.reached) return outcome;
+    }
+    return { reached: true };
+  }
   if (goal.kind === "tasks") {
-    const left = goal.tasks.filter(
-      (task) => !frames.some((frame) => frame.command === task.command && !frame.problem),
-    );
-    const [first] = left;
+    const worked = (task: Task, from: number) =>
+      frames.findIndex(
+        (frame, index) =>
+          index >= from &&
+          frame.command === task.command &&
+          !frame.problem &&
+          (task.args ?? []).every((arg, i) => arg === null || same(arg, frame.args[i])),
+      );
+    let from = 0;
+    const first = goal.tasks.find((task) => {
+      const at = worked(task, goal.inOrder ? from : 0);
+      if (at < 0) return true;
+      from = at + 1;
+      return false;
+    });
     // Every command must work, not only the tasks' own: a crate from a failed pick_up
     // is not one Ferro holds.
     const troubled = frames.some((frame) => frame.problem);

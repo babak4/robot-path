@@ -35,6 +35,7 @@ export const step21: Step = {
     "for distance in 1..4 is Python's for distance in range(1, 4). There is no colon: " +
     "the body goes between { and }.",
   mode: "gaps",
+  needs: ["for"],
   hint:
     "Each time round, Ferro walks one tile further east, then one tile north. The walks are " +
     "1, 2 and 3 tiles. Start with for distance in 1..4 {",

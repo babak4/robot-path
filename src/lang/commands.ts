@@ -43,7 +43,10 @@ export function commandTypes(commands: CommandSignature[]): string[] {
 // A command as rustc needs it: it must compile, and give no warning.
 function standIn(command: CommandSignature): string {
   const { result } = command;
-  const body = result.kind === "named" ? ` ${result.name} ` : "";
+  // The same defaults a command gives in our interpreter with no host.
+  const defaults: Partial<Record<RustType["kind"], string>> = { u32: "0", i32: "0", bool: "false" };
+  const value = result.kind === "named" ? result.name : defaults[result.kind];
+  const body = value === undefined ? "" : ` ${value} `;
   return `#[allow(dead_code, unused_variables)]\n${rustSignature(command)} {${body}}\n`;
 }
 
@@ -58,4 +61,39 @@ export function wrapForRustc(
     .join("");
   const before = `${types}${commands.map(standIn).join("")}fn main() {\n`;
   return { program: `${before}${source}\n}\n`, lineOffset: before.split("\n").length - 1 };
+}
+
+function typeFrom(text: string): RustType {
+  const written = text.trim();
+  if (written.startsWith("&mut ")) {
+    return { kind: "ref", mutable: true, to: typeFrom(written.slice(5)) };
+  }
+  if (written.startsWith("&"))
+    return { kind: "ref", mutable: false, to: typeFrom(written.slice(1)) };
+  if (written === "u32" || written === "i32" || written === "bool") return { kind: written };
+  if (written === "()") return { kind: "unit" };
+  if (/^[A-Z]\w*$/.test(written)) return { kind: "named", name: written };
+  throw new Error(`A command type that the game does not know: ${written}`);
+}
+
+// A command from its Rust signature, such as "fn tune(frequency: u32)". givenTo finishes
+// "you gave crate_a to ...", and goes on each parameter that takes an item by value.
+export function command(rust: string, givenTo?: string): CommandSignature {
+  const found = /^fn\s+(\w+)\s*\((.*)\)\s*(?:->\s*(.+))?$/.exec(rust.trim());
+  if (!found) throw new Error(`Not a command signature: ${rust}`);
+  const [, name = "", list = "", result] = found;
+  const params = list
+    .split(",")
+    .map((param) => param.trim())
+    .filter((param) => param !== "")
+    .map((param) => {
+      const [paramName = "", type = ""] = param.split(":");
+      const parsed = typeFrom(type);
+      return {
+        name: paramName.trim(),
+        type: parsed,
+        ...(givenTo && parsed.kind === "named" ? { givenTo } : {}),
+      };
+    });
+  return { name, params, result: result ? typeFrom(result) : { kind: "unit" } };
 }

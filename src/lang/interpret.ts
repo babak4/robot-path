@@ -20,6 +20,7 @@ import {
 import { digits } from "./lexer";
 import {
   TICK_LIMIT,
+  type Host,
   type Item,
   type RustType,
   type Span,
@@ -49,21 +50,31 @@ class Interpreter {
   private variables = new Map<Variable, Value>();
   private items = 0;
 
+  constructor(private readonly host: Host | undefined) {}
+
+  // Records what happened, and gives back what the command gives: the host's answer, or
+  // else the default for its type.
   private record(
     command: string | null,
     args: TraceArg[],
     span: Span,
-    result: Item | null = null,
-  ): void {
+    type: RustType = { kind: "unit" },
+  ): TraceArg | null {
     const { tick } = this;
     // The type checker lets no call happen outside an instruction, so this is our bug.
     if (!tick) throw new Error("Something happened outside any tick.");
     tick.recorded = true;
-    this.events.push({ tick: tick.number, command, args, result, span });
+    const event = { tick: tick.number, command, args, span };
+    const answer = this.host?.(event) ?? null;
+    const result = type.kind === "unit" ? null : (answer ?? this.made(type));
+    this.events.push({ ...event, result });
+    return result;
   }
 
-  // What a command gives back: a new thing of its own, or nothing.
-  private made(type: RustType): Item | null {
+  // The default a command gives back: a new thing of its own, 0 or false.
+  private made(type: RustType): TraceArg | null {
+    if (type.kind === "u32" || type.kind === "i32") return 0;
+    if (type.kind === "bool") return false;
     if (type.kind !== "named") return null;
     this.items += 1;
     return { type: type.name, id: this.items };
@@ -217,9 +228,7 @@ class Interpreter {
     for (const arg of args) values.push(yield this.value(arg));
     if (target?.kind === "command") {
       // No command takes (), so every value is one a trace can hold.
-      const result = this.made(target.command.result);
-      this.record(name, values as TraceArg[], span, result);
-      return result;
+      return this.record(name, values as TraceArg[], span, target.command.result);
     }
     // The checks refuse a call of anything else.
     if (target?.kind !== "function") throw new Error(`There is no function called ${name}.`);
@@ -302,11 +311,14 @@ function drive(first: Work): void {
   if (thrown) throw thrown.signal;
 }
 
-export function interpret(program: Program): {
+export function interpret(
+  program: Program,
+  host?: Host,
+): {
   events: TraceEvent[];
   stopped: "finished" | "tickLimit";
 } {
-  const interpreter = new Interpreter();
+  const interpreter = new Interpreter(host);
   try {
     drive(interpreter.program(program));
   } catch (signal) {

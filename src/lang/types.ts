@@ -27,9 +27,15 @@ export type TraceEvent = {
   tick: number;
   command: string | null; // null: a line that ran without a command
   args: TraceArg[];
-  result: Item | null;
+  result: TraceArg | null; // what the command gave back; null for ()
   span: Span; // the call, or the statement or condition
 };
+
+// Called for every event as it happens. Its answer is what the command gives back, and
+// null leaves the default for the command's type: 0, false or a new item.
+// Task 5.1: TraceArg becomes Value when the language of levels 1 to 3 arrives.
+export type Host = (event: Omit<TraceEvent, "result">) => TraceArg | null;
+export type RunOptions = { host?: Host };
 
 export type RunResult =
   | { kind: "error"; diagnostics: Diagnostic[] }
