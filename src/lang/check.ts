@@ -238,9 +238,30 @@ class Resolver {
           this.bind(expr.variable);
           this.expr(expr.body);
         });
+      case "match":
+        this.expr(expr.scrutinee);
+        for (const { patterns, body } of expr.arms) {
+          this.scope.within(() => {
+            for (const found of patterns)
+              if (found.kind === "bind") this.bindPattern(found.variable);
+            this.expr(body);
+          });
+        }
+        return;
       default:
         return forEachChild(expr, (child) => this.expr(child));
     }
+  }
+
+  // A name in a pattern. A function's name there means something else to rustc.
+  private bindPattern(variable: Variable): void {
+    if (this.find(variable.name)) {
+      throw new Unsupported(
+        variable.span,
+        `the name of the function ${variable.name} in a pattern`,
+      );
+    }
+    this.bind(variable);
   }
 
   // rustc may take "a..f()" for a slip in writing "a.f()", and then it reports the
