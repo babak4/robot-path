@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { step11 } from "../steps/step-1-1";
 import { step43 } from "../steps/step-4-3";
+import { command } from "../lang";
+import type { Puzzle } from "../steps";
 import { attempt, idle, playbackReducer, showing, type PlaybackState } from "./runState";
 
 const puzzle = step11.puzzle;
@@ -230,5 +232,55 @@ describe("a step's own ideas", () => {
       reached: false,
       message: "Ferro followed every line. The beacon is 6 tiles away.",
     });
+  });
+});
+
+describe("a command with inputs", () => {
+  // next_beep gives 1, then 2, and 2 again after that.
+  const beeps: Puzzle = {
+    ...puzzle,
+    commands: [...puzzle.commands, command("fn next_beep() -> u32")],
+    map: { ...puzzle.map, inputs: { next_beep: [1, 2] } },
+  };
+  const source = "walk(next_beep());\nturn_left();\nwalk(next_beep());";
+  const runBeeps = (state: PlaybackState) =>
+    playbackReducer(state, { type: "run", attempt: attempt(source, beeps) });
+  const nextBeepLine = (state: PlaybackState) =>
+    playbackReducer(state, { type: "nextLine", attempt: attempt(source, beeps) });
+  const reset = (state: PlaybackState) => playbackReducer(state, { type: "reset" });
+  // Everything Ferro is said to do, frame by frame, in what playback holds.
+  const saidAll = (state: PlaybackState) =>
+    state.attempt?.kind === "program"
+      ? state.attempt.frames.flatMap((frame) => (frame.said ? [frame.said] : []))
+      : [];
+  const first = ["Ferro gets 1 from next_beep.", "Ferro gets 2 from next_beep."];
+
+  it("gives its first value again when Run is pressed during playback", () => {
+    let state = runBeeps(idle);
+    expect(saidAll(state)).toEqual(first);
+    state = tick(tick(state));
+    expect(showing(state, beeps.map).said).toBeNull(); // the walk after the first beep
+    state = runBeeps(state);
+    expect(state.shown).toBe(0);
+    expect(saidAll(state)).toEqual(first);
+    expect(showing(tick(state), beeps.map).said).toBe("Ferro gets 1 from next_beep.");
+  });
+
+  it("gives its first value again after an edit during playback, which resets it", () => {
+    let state = tick(runBeeps(idle));
+    expect(showing(state, beeps.map).said).toBe("Ferro gets 1 from next_beep.");
+    state = reset(state); // what the screen does on every edit
+    expect(state).toBe(idle);
+    state = runBeeps(state);
+    expect(saidAll(state)).toEqual(first);
+    expect(showing(tick(state), beeps.map).said).toBe("Ferro gets 1 from next_beep.");
+  });
+
+  it("gives its first value again when Run follows Next line", () => {
+    let state = playOut(nextBeepLine(idle));
+    expect(state.shown).toBeGreaterThan(0);
+    state = runBeeps(state);
+    expect(saidAll(state)).toEqual(first);
+    expect(showing(tick(state), beeps.map).said).toBe("Ferro gets 1 from next_beep.");
   });
 });
