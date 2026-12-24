@@ -14,11 +14,12 @@ type Props = {
   solution: string;
   success: string; // what the player did, for the success card
   summary?: string | null; // the level's result, once it is settled
+  onRemix?: (() => void) | null; // offered while a replay would win a cell back
   next: Step | null;
   onNext: (id: string) => void;
 };
 
-function content({ showing, solution, success, summary, next, onNext }: Props) {
+function content({ showing, solution, success, summary, onRemix, next, onNext }: Props) {
   const { diagnostics, unsupported, outcome } = showing;
   if (diagnostics.length > 0) {
     return (
@@ -63,6 +64,11 @@ function content({ showing, solution, success, summary, next, onNext }: Props) {
       </h2>
       <p>{success}</p>
       {summary && <p class="summary">{summary}</p>}
+      {onRemix && (
+        <button type="button" class="button" onClick={onRemix}>
+          Win a cell back
+        </button>
+      )}
       <h3>One way to write it</h3>
       <pre>{solution}</pre>
       {next ? (

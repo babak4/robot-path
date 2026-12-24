@@ -18,12 +18,15 @@ type Props = {
   onHint: () => void;
   onSolved: () => void;
   summary: string | null; // the level's result, once it is settled
+  remix: boolean; // playing the changed puzzle, to win a cell back
+  onRemix: (() => void) | null; // offered while that would win a cell back
 };
 
 // Give this a key of the step's id, so that a new step starts fresh.
 export function StepScreen(props: Props) {
   const { step, next, onNext, status, hintBought, hintOffered, onHint, onSolved, summary } = props;
-  const { puzzle } = step;
+  const { remix, onRemix } = props;
+  const puzzle = (remix && step.remix) || step.puzzle;
   const { showing, attempt, sliding, run, nextLine, reset } = usePlayback(puzzle);
   const source = useRef(puzzle.starter);
   const runSource = () => run(source.current);
@@ -73,7 +76,15 @@ export function StepScreen(props: Props) {
                 <strong>Coming from Python</strong> {step.pythonNote}
               </p>
             </div>
-            {hintBought && (
+            {remix && (
+              <div class="card hint" role="note" aria-label="Changed puzzle">
+                <p>
+                  <strong>A changed puzzle.</strong> Solve it with no hint to win back the cell this
+                  step lost.
+                </p>
+              </div>
+            )}
+            {hintBought && !remix && (
               <div class="card hint" role="note" aria-label="Hint">
                 <p>
                   <strong>Hint</strong> {step.hint}
@@ -99,6 +110,7 @@ export function StepScreen(props: Props) {
               solution={puzzle.solution}
               success={step.successText}
               summary={summary}
+              onRemix={onRemix}
               next={next}
               onNext={onNext}
             />
@@ -110,7 +122,7 @@ export function StepScreen(props: Props) {
             <button type="button" class="button" onClick={() => nextLine(source.current)}>
               Next line
             </button>
-            <HintButton offered={hintOffered} onBuy={onHint} />
+            <HintButton offered={hintOffered && !remix} onBuy={onHint} />
           </div>
         </section>
       </main>

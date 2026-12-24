@@ -229,7 +229,7 @@ This is the main technical risk. Build it before writing more content.
 
 **Done when:** all scoring tests pass, and a browser test covers pass, perfect, bonus spent, blocked and recovered.
 
-**Status, 24 December 2026:** under way. The cell count is in the header, and the level summary is written into the success card of a level's sixth step. Pass, perfect, bonus spent, blocked and recovered are covered by unit tests in `src/progress`. The browser test for them, and replay with the changed puzzle, need a level with six steps and remixes, which arrive in M5.
+**Status, 24 December 2026:** under way. The cell count is in the header, and the level summary is written into the success card of a level's sixth step. Pass, perfect, bonus spent, blocked and recovered are covered by unit tests in `src/progress`. Replay with the changed puzzle is wired up (a "Win a cell back" button while a level is blocked), but no step has a remix yet. The browser test for these, and for replay, needs a level with six steps and remixes, which arrive in M5.
 
 ### M4. Input for levels 1 and 2 (M)
 

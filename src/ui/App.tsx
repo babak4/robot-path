@@ -1,11 +1,13 @@
 import { useState } from "preact/hooks";
 import {
   canBuyHint,
+  isBlocked,
   isOpen,
   isScored,
   levelCells,
   levelOf,
   recordOf,
+  replayWinsCell,
   solve,
   useHint,
   type Progress,
@@ -27,12 +29,20 @@ function whereToStart(progress: Progress): string | undefined {
 export function App() {
   const { progress, setProgress, kept } = useProgress();
   const [stepId, setStepId] = useState(() => whereToStart(progress));
+  // The step whose changed puzzle is being played, to win a cell back.
+  const [remixOf, setRemixOf] = useState<string | null>(null);
+  const goTo = (id: string | undefined) => {
+    setRemixOf(null);
+    setStepId(id);
+  };
   const step = steps.find((candidate) => candidate.id === stepId);
   if (!step) return null;
   const level = levelOf(step.id);
   const record = recordOf(progress, step.id);
   const settled = progress.levels[level];
   const open = ids.filter((id) => isOpen(progress, id, ids));
+  const remix = remixOf === step.id;
+  const canWinBack = step.remix !== null && replayWinsCell(record, isBlocked(progress, level));
 
   const status = (
     <>
@@ -58,7 +68,7 @@ export function App() {
         kept={kept}
         onRestore={(restored) => {
           setProgress(restored);
-          setStepId(whereToStart(restored));
+          goTo(whereToStart(restored));
         }}
       />
     </>
@@ -66,16 +76,18 @@ export function App() {
 
   return (
     <StepScreen
-      key={step.id}
+      key={`${step.id}${remix ? " remix" : ""}`}
       step={step}
       next={nextStep(step.id)}
-      onNext={setStepId}
+      onNext={goTo}
       status={status}
       hintBought={record.hintUsed}
       hintOffered={canBuyHint(progress, step.id)}
       onHint={() => setProgress((now) => useHint(now, step.id))}
-      onSolved={() => setProgress((now) => solve(now, step.id, ids))}
+      onSolved={() => setProgress((now) => solve(now, step.id, ids, { remix }))}
       summary={settled ? levelSummary(level, settled) : null}
+      remix={remix}
+      onRemix={canWinBack && !remix ? () => setRemixOf(step.id) : null}
     />
   );
 }

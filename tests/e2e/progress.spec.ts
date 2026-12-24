@@ -121,6 +121,7 @@ test("buys the hint with the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(hintButton(page)).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Use the hint" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("note", { name: "Hint" })).toBeVisible();
 });

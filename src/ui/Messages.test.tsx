@@ -80,6 +80,24 @@ describe("Messages", () => {
     expect(text).not.toContain("beacon");
   });
 
+  it("offers to win a cell back only when told to, with the level's summary", () => {
+    const shown = (onRemix: (() => void) | null) =>
+      render(
+        <Messages
+          showing={{ ...nothing, outcome: { reached: true } }}
+          solution={step.puzzle.solution}
+          success={step.successText}
+          summary="Level 1 earned 8 cells out of 12."
+          onRemix={onRemix}
+          next={null}
+          onNext={() => {}}
+        />,
+      );
+    expect(shown(() => {})).toContain("Win a cell back</button>");
+    expect(shown(null)).not.toContain("Win a cell back");
+    expect(shown(null)).toContain('<p class="summary">Level 1 earned 8 cells out of 12.</p>');
+  });
+
   it("lists every error", () => {
     const text = html({ diagnostics: errorsFor("turnleft();\nwalk();") });
     expect(text).toContain("error[E0425]");
