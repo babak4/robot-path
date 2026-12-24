@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -43,7 +43,7 @@ const mistakesFor = (shape: Shape) => {
 const puzzleShape: Shape = { first: "turn_left", second: "turn_right", sizes: [1, 2, 3] };
 const remixShape: Shape = { first: "turn_right", second: "turn_left", sizes: [3, 1, 2] };
 
-export const step24: Step = {
+export const step24: CodeStep = {
   id: "2.4",
   subject: "Functions and parameters",
   docsUrl: "https://doc.rust-lang.org/book/ch03-03-how-functions-work.html#parameters",

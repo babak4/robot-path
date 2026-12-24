@@ -65,6 +65,7 @@ src/
   render/     angled tiles, sprites, trace playback
   ui/         header, editor, blocks, gaps, terminal, messages
   progress/   scoring, saving, save codes
+  terminal/   the practice terminal of levels 0 and 7
   steps/      one file per step, plus story text
 tools/
   verify-rust/  checks every sample against rustc
@@ -284,11 +285,11 @@ The owner is asked to play levels 1 to 3, in `docs/OWNER_CHECKS.md`. The work do
 
 ### M7. Levels 0 and 7 (M)
 
-- [ ] Practice terminal with history and clear replies to unknown commands
-- [ ] Level 0: tools, code to running program, the difference from Python, daily `cargo` commands
-- [ ] Steps 7.1 to 7.4: `Cargo.toml`, debug and release builds, builds per operating system, ways to share
-- [ ] Checklists for doing both on a real computer, covering macOS, Windows and Linux
-- [ ] Confirm every command and claim against the current Cargo and rustup documentation
+- [x] Practice terminal with history and clear replies to unknown commands
+- [x] Level 0: tools, code to running program, the difference from Python, daily `cargo` commands
+- [x] Steps 7.1 to 7.4: `Cargo.toml`, debug and release builds, builds per operating system, ways to share
+- [x] Checklists for doing both on a real computer, covering macOS, Windows and Linux
+- [x] Confirm every command and claim against the current Cargo and rustup documentation
 
 **Done when:** each step can be completed, and the Linux checklist has been followed on the machine that builds the game. The owner follows the macOS and Windows ones from `docs/OWNER_CHECKS.md`.
 

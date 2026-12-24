@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn take_crate(bay: u32) -> Crate"),
@@ -36,7 +36,7 @@ bay_b = spare;
 store(bay_a);
 store(bay_b);`;
 
-export const step42: Step = {
+export const step42: CodeStep = {
   id: "4.2",
   subject: "Moves between variables",
   docsUrl:

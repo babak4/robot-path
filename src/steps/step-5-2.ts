@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn take_lamp() -> Lamp"),
@@ -64,7 +64,7 @@ const mistakesFor = (source: string, notMut: number, call: number) => [
   { source: source.replace("lamp: &mut Lamp", "lamp: &Lamp"), code: "E0308", line: 2 },
 ];
 
-export const step52: Step = {
+export const step52: CodeStep = {
   id: "5.2",
   subject: "Borrowing with &mut",
   docsUrl:

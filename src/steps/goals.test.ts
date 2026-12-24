@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { attempt } from "../ui/runState";
-import { steps } from "./index";
+import { codeSteps } from "./index";
 
 // What the player is told, with the step's own ideas as part of the goal.
 function play(id: string, source: string) {
-  const step = steps.find((candidate) => candidate.id === id.replace(" remix", ""));
+  const step = codeSteps.find((candidate) => candidate.id === id.replace(" remix", ""));
   const puzzle = id.endsWith("remix") ? step?.remix : step?.puzzle;
   if (!step || !puzzle) throw new Error(`No puzzle ${id}`);
   const tried = attempt(source, puzzle, step.needs);
@@ -188,7 +188,7 @@ describe("another way to do what a goal says is accepted", () => {
 describe("what a step says", () => {
   // The list is of people in the puzzle, and of cargo in the remix.
   it("does not call the crew of 6.3 things", () => {
-    const step = steps.find((candidate) => candidate.id === "6.3");
+    const step = codeSteps.find((candidate) => candidate.id === "6.3");
     expect(step?.goalText).toContain("the whole list");
     expect(`${step?.goalText} ${step?.successText}`).not.toMatch(/everything/i);
   });

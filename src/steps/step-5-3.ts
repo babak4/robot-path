@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn take_map() -> Map"),
@@ -39,7 +39,7 @@ read(first);
 read(second);
 read(third);`;
 
-export const step53: Step = {
+export const step53: CodeStep = {
   id: "5.3",
   subject: "Many readers or one writer",
   docsUrl:

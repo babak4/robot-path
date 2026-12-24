@@ -1,6 +1,6 @@
 import { moves } from "../blocks";
 import { mapFromText } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   { name: "walk", params: [{ name: "tiles", type: { kind: "u32" } }], result: { kind: "unit" } },
@@ -8,7 +8,7 @@ const commands: Puzzle["commands"] = [
   { name: "turn_right", params: [], result: { kind: "unit" } },
 ];
 
-export const step11: Step = {
+export const step11: CodeStep = {
   id: "1.1",
   subject: "Calling functions",
   docsUrl: "https://doc.rust-lang.org/book/ch03-03-how-functions-work.html",

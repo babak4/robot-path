@@ -1,6 +1,6 @@
 import type { CommandSignature, RustType } from "../lang";
 import { mapFromText } from "../world";
-import type { Step } from "./types";
+import type { CodeStep } from "./types";
 
 const unit: RustType = { kind: "unit" };
 const crate: RustType = { kind: "named", name: "Crate" };
@@ -34,7 +34,7 @@ walk(1);
 give_to_drone(crate_a);
 give_to_drone(crate_b);`;
 
-export const step43: Step = {
+export const step43: CodeStep = {
   id: "4.3",
   subject: "Moves into functions",
   docsUrl: "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#ownership-and-functions",

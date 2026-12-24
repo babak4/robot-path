@@ -29,3 +29,23 @@ The game makes no network requests, so this cannot be checked by the build.
 3. From 4.1 on, look at the table of who holds what, and at the lines from Ferro to whoever has borrowed something. Say whether they made ownership clearer, or got in the way.
 4. In 6.6 the editor is empty. Write the launch your own way, not as the hint does. If a program that you think is right does not work, keep it and put it in an issue.
 5. Try the Playground exercises of levels 4 to 6 as in check 2.
+
+## 4. Play levels 0 and 7
+
+1. Open the game in a private window. It starts at level 0. Play it, and say whether anything needed more explaining.
+2. After level 6, play 7.1 to 7.4 and read the ending. Say whether the robots’ words suit the story.
+3. Try to confuse the practice terminal: wrong commands, real commands too early, and whatever you would type yourself. Note any reply that did not help.
+
+## 5. Say whether 7.2 is convincing
+
+The dish turns down the debug build for being slow, but the program is too small to feel slow. Say whether that is good enough. `docs/decisions/M7.md`, D3, has the other choice.
+
+## 6. Follow the macOS checklists
+
+1. Open the macOS list after step 0, on a Mac if you can on one that has never had Rust. Do each line in order, exactly as written.
+2. Do the same with the macOS list after 7.4, as far as `cargo publish --dry-run`. Do not publish.
+3. Write down any line that did not work, or that left out something you had to do.
+
+## 7. Follow the Windows checklists
+
+Do the same on a Windows computer. Nobody has tried these yet: they were written from the documentation.

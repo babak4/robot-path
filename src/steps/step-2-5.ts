@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -61,7 +61,7 @@ const dunes = (rows: string[], from: MapSpec["robot"], beacon: { x: number; y: n
 const puzzleSums: Sums = { body: "distance * 2 + 1", tiles: 6 };
 const remixSums: Sums = { body: "distance * 3 + 2", tiles: 5 };
 
-export const step25: Step = {
+export const step25: CodeStep = {
   id: "2.5",
   subject: "Return values",
   docsUrl:

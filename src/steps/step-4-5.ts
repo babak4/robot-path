@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type MapSpec, type Position } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn take_map() -> Map"),
@@ -61,7 +61,7 @@ const keepAndInstall = {
   ],
 };
 
-export const step45: Step = {
+export const step45: CodeStep = {
   id: "4.5",
   subject: "Clone and Copy",
   docsUrl:

@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn take_crate(bay: u32) -> Crate"),
@@ -44,7 +44,7 @@ const goal = (names: string[]): Goal => ({
 const puzzleNames = ["food", "tools"];
 const remixNames = ["food", "tools", "rope"];
 
-export const step41: Step = {
+export const step41: CodeStep = {
   id: "4.1",
   subject: "One owner per value",
   docsUrl: "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#ownership-rules",

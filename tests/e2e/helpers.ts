@@ -2,21 +2,58 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { emptyProgress, solve } from "../../src/progress";
-import { steps } from "../../src/steps";
+import { steps, type TerminalStep } from "../../src/steps";
 
 export const game = pathToFileURL(resolve("dist/index.html")).href;
 
 // Opens the game with these steps solved, with no hints, as src/progress would save them,
 // so that a test does not have to play its way there. A level whose steps are all in the
 // game and all solved is passed, as it would be in play.
+// Step 0 counts as solved too, so [] starts at 1.1.
 export async function startWith(page: Page, solved: string[]) {
   await page.goto(game);
   const allIds = steps.map((step) => step.id);
-  const progress = solved.reduce((saved, id) => solve(saved, id, allIds), emptyProgress());
+  const progress = [...new Set(["0", ...solved])].reduce(
+    (saved, id) => solve(saved, id, allIds),
+    emptyProgress(),
+  );
   const save = JSON.stringify(progress);
   await page.evaluate((text) => localStorage.setItem("robot-path-progress", text), save);
   await page.reload();
 }
+
+// What a player could write in the gaps of Cargo.toml in 7.1.
+export const CARGO_TOML = ["signal-home", "0.1.0", "A launch program for robots", "MIT"];
+
+// Plays a terminal step with the keyboard alone, from the prompt, which has the focus.
+export async function playTerminal(page: Page, step: TerminalStep) {
+  const prompt = page.getByRole("textbox", { name: /^Command/ });
+  await expect(prompt).toBeFocused();
+  const { tasks } = step.puzzle;
+  for (const [index, task] of tasks.entries()) {
+    await expect(page.getByRole("heading", { name: /^Task / })).toHaveText(
+      `Task ${index + 1} of ${tasks.length}`,
+    );
+    if (task.edit) {
+      for (const [gap, value] of CARGO_TOML.entries()) {
+        if (gap > 0) await page.keyboard.press("Tab");
+        await page.keyboard.type(value);
+      }
+      await page.keyboard.press("Enter");
+      await expect(prompt).toBeFocused();
+    } else {
+      await page.keyboard.type(task.accept[0] ?? "");
+      await page.keyboard.press("Enter");
+    }
+  }
+  await expect(page.getByRole("heading", { name: "Step complete" })).toBeVisible();
+}
+
+export const terminalStep = (id: string): TerminalStep => {
+  const step = steps.find((candidate) => candidate.id === id);
+  if (step?.mode !== "terminal") throw new Error(`${id} is not a terminal step`);
+  return step;
+};
 
 // Every step of level 1, for startWith.
 export const LEVEL_1 = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"];

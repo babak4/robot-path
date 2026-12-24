@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn take_part() -> Part"),
@@ -55,7 +55,7 @@ let motor = service(motor);
 fit(hinge);
 fit(motor);`;
 
-export const step44: Step = {
+export const step44: CodeStep = {
   id: "4.4",
   subject: "Returning ownership",
   docsUrl: "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#return-values-and-scope",

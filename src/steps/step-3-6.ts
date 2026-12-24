@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn read_order() -> [u32; 3]"),
@@ -42,7 +42,7 @@ const goal = (recording: string): Goal => ({
 const puzzlePieces: Pieces = ["was brought down ", "on purpose", "The ship "];
 const remixPieces: Pieces = ["on foot", "The crew ", "went east "];
 
-export const step36: Step = {
+export const step36: CodeStep = {
   id: "3.6",
   subject: "Putting level 3 together",
   docsUrl:

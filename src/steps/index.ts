@@ -1,3 +1,4 @@
+import { step0 } from "./step-0";
 import { step11 } from "./step-1-1";
 import { step12 } from "./step-1-2";
 import { step13 } from "./step-1-3";
@@ -34,11 +35,16 @@ import { step63 } from "./step-6-3";
 import { step64 } from "./step-6-4";
 import { step65 } from "./step-6-5";
 import { step66 } from "./step-6-6";
-import type { Step } from "./types";
+import { step71 } from "./step-7-1";
+import { step72 } from "./step-7-2";
+import { step73 } from "./step-7-3";
+import { step74 } from "./step-7-4";
+import type { CodeStep, Step } from "./types";
 
-export type { Puzzle, Step } from "./types";
+export type { CodeStep, Puzzle, Step, TerminalStep } from "./types";
 
 export const steps: Step[] = [
+  step0,
   step11,
   step12,
   step13,
@@ -75,7 +81,14 @@ export const steps: Step[] = [
   step64,
   step65,
   step66,
+  step71,
+  step72,
+  step73,
+  step74,
 ];
+
+// The steps with a Rust program: all but those of levels 0 and 7.
+export const codeSteps = steps.filter((step): step is CodeStep => step.mode !== "terminal");
 
 export function nextStep(id: string): Step | null {
   const index = steps.findIndex((step) => step.id === id);

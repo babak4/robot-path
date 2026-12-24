@@ -1,5 +1,5 @@
 // What each level is about, for the level screen. Levels 1 to 6 are scored, and each
-// ends with a Playground exercise. Level 7 is not scored, so it has no level screen.
+// ends with a Playground exercise. Level 7 is not scored, so it has no level screen: the ending comes after it.
 import { exercises, type Exercise } from "./exercises";
 
 export type { Exercise } from "./exercises";

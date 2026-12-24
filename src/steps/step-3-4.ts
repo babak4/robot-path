@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [command("fn tune(frequency: u32)")];
 
@@ -46,7 +46,7 @@ const goal = (frequencies: number[]): Goal => ({
 const puzzleList = [88, 91, 97, 104];
 const remixList = [72, 80, 88, 95, 101];
 
-export const step34: Step = {
+export const step34: CodeStep = {
   id: "3.4",
   subject: "Arrays and indexing",
   docsUrl: "https://doc.rust-lang.org/book/ch03-02-data-types.html#the-array-type",

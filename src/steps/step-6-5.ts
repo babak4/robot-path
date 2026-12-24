@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn read_log(name: &str) -> String"),
@@ -70,7 +70,7 @@ broadcast(best);`,
   },
 ];
 
-export const step65: Step = {
+export const step65: CodeStep = {
   id: "6.5",
   subject: "Lifetimes",
   docsUrl: "https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html#lifetime-annotation-syntax",

@@ -13,7 +13,8 @@ import { join } from "node:path";
 import { compile, diagnostics, errorsOf, findRustc, inParallel, load } from "./rustc.mjs";
 
 const lang = await load("src/lang/index.ts");
-const { steps } = await load("src/steps/index.ts");
+// The steps of levels 0 and 7 have commands for a terminal, and no Rust to compile.
+const { codeSteps } = await load("src/steps/index.ts");
 const { commands, cloneable } = await load("lang-corpus/commands.ts");
 const { exercises } = await load("src/steps/exercises.ts");
 
@@ -92,7 +93,7 @@ function compareLists(name, lists) {
 }
 
 function puzzles() {
-  return steps.flatMap(({ id, puzzle, remix }) => [
+  return codeSteps.flatMap(({ id, puzzle, remix }) => [
     { name: `step ${id}`, puzzle },
     ...(remix ? [{ name: `step ${id} remix`, puzzle: remix }] : []),
   ]);

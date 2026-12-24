@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec, type Position } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -56,7 +56,7 @@ const goal = ({ total }: Dials): Goal => ({
 const puzzleDials: Dials = { body: "dial * 3", range: "1..=3", total: 18 };
 const remixDials: Dials = { body: "dial * 2", range: "1..=4", total: 20 };
 
-export const step26: Step = {
+export const step26: CodeStep = {
   id: "2.6",
   subject: "Putting level 2 together",
   docsUrl: "https://doc.rust-lang.org/book/ch03-00-common-programming-concepts.html",

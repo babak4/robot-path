@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn receive() -> String"),
@@ -53,7 +53,7 @@ const goal = (frequency: number): Goal => ({
   ],
 });
 
-export const step32: Step = {
+export const step32: CodeStep = {
   id: "3.2",
   subject: "Shadowing and conversion",
   docsUrl: "https://doc.rust-lang.org/book/ch03-01-variables-and-mutability.html#shadowing",

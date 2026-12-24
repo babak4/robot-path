@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn take_rope() -> [u32; 6]"),
@@ -40,7 +40,7 @@ tie(short);
 tie(middle);
 tie(long);`;
 
-export const step55: Step = {
+export const step55: CodeStep = {
   id: "5.5",
   subject: "Slices",
   docsUrl: "https://doc.rust-lang.org/book/ch04-03-slices.html#other-slices",

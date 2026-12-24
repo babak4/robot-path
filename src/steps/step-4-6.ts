@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn take_crate(bay: u32) -> Crate"),
@@ -84,7 +84,7 @@ drop(lower);
 drop(base);
 close_bay();`;
 
-export const step46: Step = {
+export const step46: CodeStep = {
   id: "4.6",
   subject: "Scope and drop",
   docsUrl: "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#variable-scope",

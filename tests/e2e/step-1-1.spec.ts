@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { blockHandle, enterBlocks, game, tabTo } from "./helpers";
+import { blockHandle, enterBlocks, game, tabTo, startWith } from "./helpers";
 
 const solution = "walk(2);\nturn_left();\nwalk(6);";
 
@@ -33,7 +33,7 @@ async function expectNoScroll(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto(game);
+  await startWith(page, []);
 });
 
 test("shows step 1.1 with its goal, briefing and documentation link", async ({ page }) => {

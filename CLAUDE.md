@@ -14,7 +14,7 @@ A browser game that teaches Rust to a Python programmer. The player writes Rust 
 
 ## How to work
 
-- M0 to M6 are built. M4 to M8 follow `docs/superpowers/plans/2026-12-24-m4-to-m8.md`, with the content of each step in `2026-12-24-m4-to-m8-step-sheets.md` beside it.
+- M0 to M7 are built. M4 to M8 follow `docs/superpowers/plans/2026-12-24-m4-to-m8.md`, with the content of each step in `2026-12-24-m4-to-m8-step-sheets.md` beside it.
 - Work on one milestone at a time, in order. Tick its boxes in the plan as you finish them.
 - Do not start the next milestone until the current "Done when" list is met.
 - M4 to M8 are built unattended. Do not stop to ask. Decide, write it in `docs/decisions/`, and carry on. The plan says how.
@@ -54,6 +54,7 @@ Keep these names.
 
 - `src/lang` `run()` turns source into errors, `unsupported` or a full trace. `src/world` turns the trace into one frame per tile or turn, and judges the goal. Nothing is timed until `src/ui/usePlayback.ts`, a thin timer around the pure reducer in `runState.ts`.
 - The player's code is the body of an implied `main`. `wrapForRustc` adds stand-in commands around it, so rustc line numbers need its `lineOffset`.
+- `src/terminal` is the practice terminal of levels 0 and 7, and imports from no other folder. Its replies are pasted from the real tools, and `verify:rust` does not check them.
 - A step is data in `src/steps`. Adding it to `steps` puts it in the game, the unit tests and `verify:rust`.
 - `verify:rust` compares three things: the expected result, real `rustc` and our interpreter. `npm test` leaves out `rustc`.
 - When the pinned Rust version changes, remake `RUST_NAMES` in `src/lang/check.ts`. Otherwise a new built-in name could get an invented error.

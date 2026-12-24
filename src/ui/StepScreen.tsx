@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { MapView } from "../render/MapView";
 import { commandTypes } from "../lang";
 import { levelOf } from "../progress";
-import type { Step } from "../steps";
+import type { CodeStep, Step } from "../steps";
 import { CodeInput } from "./CodeInput";
 import { emptyPart } from "./emptyGap";
 import { Messages } from "./Messages";
@@ -13,7 +13,7 @@ import { Tick } from "./Tick";
 import { usePlayback } from "./usePlayback";
 
 type Props = {
-  step: Step;
+  step: CodeStep;
   next: Step | null;
   onNext: (id: string) => void;
   status: ComponentChildren; // the header's right-hand end
@@ -28,7 +28,7 @@ type Props = {
 };
 
 // Ownership is taught from level 4 on, by the items that the commands give.
-const showsHoldings = (id: string, { commands }: Step["puzzle"]) =>
+const showsHoldings = (id: string, { commands }: CodeStep["puzzle"]) =>
   levelOf(id) >= 4 && commandTypes(commands).length > 0;
 
 // Give this a key of the step's id, so that a new step starts fresh.

@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn show_fuel(level: u32)"),
@@ -75,7 +75,7 @@ const remixFlight: Flight = { start: 70, change: "burn", sign: "-", amount: 20 }
 
 const starter = "struct Ship {\n  fuel: u32,\n}\n";
 
-export const step62: Step = {
+export const step62: CodeStep = {
   id: "6.2",
   subject: "Methods",
   docsUrl: "https://doc.rust-lang.org/book/ch05-03-method-syntax.html#method-syntax",

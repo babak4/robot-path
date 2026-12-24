@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec, type Task } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn set_fuel(level: u32)"),
@@ -40,7 +40,7 @@ set_fuel(ship.fuel);
 set_doors(ship.doors_closed);
 set_engines(ship.engines);`;
 
-export const step61: Step = {
+export const step61: CodeStep = {
   id: "6.1",
   subject: "Structs",
   docsUrl: "https://doc.rust-lang.org/book/ch05-01-defining-structs.html",

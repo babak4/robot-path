@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -84,7 +84,7 @@ tie(safe);`,
   },
 ];
 
-export const step56: Step = {
+export const step56: CodeStep = {
   id: "5.6",
   subject: "Dangling references",
   docsUrl:

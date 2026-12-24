@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn crew_list() -> Vec<String>"),
@@ -60,7 +60,7 @@ const mistakesFor = (last: string) => {
   ];
 };
 
-export const step63: Step = {
+export const step63: CodeStep = {
   id: "6.3",
   subject: "Vec",
   docsUrl:

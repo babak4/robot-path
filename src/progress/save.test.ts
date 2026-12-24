@@ -11,7 +11,7 @@ import {
   UNREADABLE_KEY,
 } from "./save";
 
-const ids = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"];
+const ids = ["0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"];
 const played = ids.reduce((now, id) => solve(now, id, ids), useHint(emptyProgress(), "1.2"));
 
 function memoryStore() {
@@ -56,6 +56,28 @@ describe("save codes", () => {
     expect(fromData({ ...played, steps: { "1.1": { solved: "yes" } } }).ok).toBe(false);
     expect(fromData({ ...played, levels: { 1: { passed: true } } }).ok).toBe(false);
     expect(fromData(null).ok).toBe(false);
+  });
+});
+
+describe("a save from before level 0 was in the game", () => {
+  const older = Object.fromEntries(Object.entries(played.steps).filter(([id]) => id !== "0"));
+
+  it("counts step 0 as solved if 1.1 is", () => {
+    const result = fromData({ ...played, steps: older });
+    expect(result).toEqual({ ok: true, progress: played });
+  });
+
+  it("leaves step 0 to be played if 1.1 is not solved", () => {
+    const hinted = useHint(emptyProgress(), "1.1");
+    expect(fromData(hinted)).toEqual({ ok: true, progress: hinted });
+    expect(fromData(emptyProgress())).toEqual({ ok: true, progress: emptyProgress() });
+  });
+
+  it("takes only the ids that steps have", () => {
+    const record = { solved: true, hintUsed: false, wonBack: false };
+    expect(fromData({ ...played, steps: { "0": record } }).ok).toBe(true);
+    for (const id of ["1", "00", "0.", "10.1"])
+      expect(fromData({ ...played, steps: { [id]: record } }).ok, id).toBe(false);
   });
 });
 

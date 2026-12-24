@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { steps } from "../steps";
+import { codeSteps } from "../steps";
 import { emptyPart } from "./emptyGap";
 import { emptyInner, ifPuzzle } from "./emptySlotFixture";
 
 const puzzleOf = (id: string) => {
-  const step = steps.find((s) => s.id === id);
+  const step = codeSteps.find((s) => s.id === id);
   if (!step) throw new Error(`No step ${id}`);
   return step.puzzle;
 };

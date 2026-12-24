@@ -1,10 +1,10 @@
-import type { Puzzle, Step } from "../steps";
+import type { CodeStep, Puzzle } from "../steps";
 import { BlockEditor } from "./BlockEditor";
 import { Editor, type EditorMarks } from "./Editor";
 import { GapEditor } from "./GapEditor";
 
 type Props = {
-  step: Step;
+  step: CodeStep;
   puzzle: Puzzle;
   attempt: object | null; // changes each time the program is tried
   marks: EditorMarks;

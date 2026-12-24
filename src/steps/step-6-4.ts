@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec, type Task } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn find_part(name: &str) -> Option<Part>"),
@@ -56,7 +56,7 @@ const mistakesFor = (source: string, name: string) => [
   { source: source.replace(`fit(${name})`, "fit()"), code: "E0061", line: 2 },
 ];
 
-export const step64: Step = {
+export const step64: CodeStep = {
   id: "6.4",
   subject: "Option and match",
   docsUrl: "https://doc.rust-lang.org/book/ch06-02-match.html#the-optiont-match-pattern",

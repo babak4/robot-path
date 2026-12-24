@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { fromSource, toSource, valuesFrom } from "../blocks";
 import { ideasIn, run } from "../lang";
 import { judge, startWorld } from "../world";
-import { nextStep, steps } from "./index";
+import { codeSteps, nextStep, steps } from "./index";
 
 // npm run verify:rust checks the same samples against the real rustc.
-const puzzles = steps.flatMap((step) =>
+const puzzles = codeSteps.flatMap((step) =>
   [step.puzzle, step.remix].flatMap((puzzle, index) =>
     puzzle ? [{ name: index === 0 ? step.id : `${step.id} remix`, puzzle }] : [],
   ),
@@ -13,11 +13,14 @@ const puzzles = steps.flatMap((step) =>
 
 describe.each(steps)("step $id", (step) => {
   it("links to the Rust documentation", () => {
-    expect(step.docsUrl).toMatch(/^https:\/\/doc\.rust-lang\.org\//);
+    expect(step.docsUrl).toMatch(
+      // The Book, or the rustup book, which has a site of its own.
+      /^https:\/\/(doc\.rust-lang\.org|rust-lang\.github\.io\/rustup)\//,
+    );
   });
 });
 
-describe.each(steps)("step $id", (step) => {
+describe.each(codeSteps)("step $id", (step) => {
   it("has a briefing of at most 80 words", () => {
     expect(step.briefing.split(/\s+/).length).toBeLessThanOrEqual(80);
   });
@@ -74,12 +77,13 @@ describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
 });
 
 describe("steps", () => {
-  it("has step 1.1 first", () => {
-    expect(steps[0]?.id).toBe("1.1");
+  it("has step 0 first, so a new player starts there", () => {
+    expect(steps[0]?.id).toBe("0");
   });
 
   it("has the steps in order", () => {
     expect(steps.map((step) => step.id)).toEqual([
+      "0",
       "1.1",
       "1.2",
       "1.3",
@@ -116,6 +120,10 @@ describe("steps", () => {
       "6.4",
       "6.5",
       "6.6",
+      "7.1",
+      "7.2",
+      "7.3",
+      "7.4",
     ]);
   });
 

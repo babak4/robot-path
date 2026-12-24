@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn take_tool() -> Tool"),
@@ -45,7 +45,7 @@ let wrench = take_tool();
 show(wrench);
 pack(wrench);`;
 
-export const step51: Step = {
+export const step51: CodeStep = {
   id: "5.1",
   subject: "Borrowing with &",
   docsUrl: "https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html",

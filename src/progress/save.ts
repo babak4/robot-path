@@ -1,7 +1,7 @@
 // Keeps progress in the browser, and turns it into a save code and back. Browser storage
 // can be cleared or turned off, so every failure falls back safely.
 import { emptyProgress, SAVE_VERSION, type Progress } from "./progress";
-import type { Settlement, StepRecord } from "./scoring";
+import { freshStep, type Settlement, type StepRecord } from "./scoring";
 
 export const STORAGE_KEY = "robot-path-progress";
 export const UNREADABLE_KEY = "robot-path-progress-unreadable";
@@ -49,11 +49,18 @@ export function fromData(data: unknown): Restored {
     data.version === SAVE_VERSION &&
     isCount(bonus) &&
     isRecord(steps) &&
-    Object.entries(steps).every(([id, step]) => /^\d\.\d$/.test(id) && isStep(step)) &&
+    Object.entries(steps).every(([id, step]) => /^(0|\d\.\d)$/.test(id) && isStep(step)) &&
     isRecord(levels) &&
     Object.entries(levels).every(([level, done]) => /^\d$/.test(level) && isSettlement(done));
   if (!valid) return { ok: false, message: DAMAGED };
-  return { ok: true, progress: data as Progress };
+  return { ok: true, progress: withStep0(data as Progress) };
+}
+
+// A save from before level 0 was in the game has no step 0. A player who has solved 1.1 is
+// past it, so it counts as solved, or every later step would be closed.
+function withStep0(progress: Progress): Progress {
+  if (progress.steps["0"]?.solved || !progress.steps["1.1"]?.solved) return progress;
+  return { ...progress, steps: { "0": { ...freshStep, solved: true }, ...progress.steps } };
 }
 
 // FNV-1a, so that a code with a changed or missing letter is caught.

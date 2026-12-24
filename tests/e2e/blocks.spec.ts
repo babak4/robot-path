@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { blockHandle, enterBlocks, game } from "./helpers";
+import { blockHandle, enterBlocks, startWith } from "./helpers";
 
 const messages = (page: Page) => page.getByRole("status");
 const runButton = (page: Page) => page.getByRole("button", { name: "Run" });
@@ -9,7 +9,7 @@ const handles = (page: Page) => blockHandle(page, ".block");
 const said = (page: Page) => page.locator(".blocks [aria-live]");
 
 test.beforeEach(async ({ page }) => {
-  await page.goto(game);
+  await startWith(page, []);
 });
 
 test("solves 1.1 with the mouse, dragging a block from the palette", async ({ page }) => {

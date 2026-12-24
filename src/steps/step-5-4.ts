@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn take_lamp() -> Lamp"),
@@ -42,7 +42,7 @@ let other = &mut lamp;
 charge(charger);
 charge(other);`;
 
-export const step54: Step = {
+export const step54: CodeStep = {
   id: "5.4",
   subject: "When a borrow ends",
   docsUrl:
