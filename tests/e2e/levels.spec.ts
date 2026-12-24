@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { emptyProgress, solve, useHint, type Progress } from "../../src/progress";
-import { enterBlocks, game } from "./helpers";
+import { before, enterBlocks, fillGaps, game, GAPS_2_6, startWith } from "./helpers";
 
-// Each test starts from a save made with src/progress, as if levels of six steps had been
-// played, so that it does not play them. Only some of those steps are in the game yet.
+// Each test starts from a save made with src/progress, as if the six steps of levels 1
+// and 2 had been played, so that it does not play them. Both levels are in the game.
 const level = (n: number) => [1, 2, 3, 4, 5, 6].map((step) => `${n}.${step}`);
 const ids = [...level(1), ...level(2)];
 
@@ -58,13 +58,13 @@ test("a perfect level: 12 cells, a bonus cell, the log, the exercise and level 2
 test("after the level's last step, the success card leads to the level screen", async ({
   page,
 }) => {
-  // 1.1 is the last step of level 1 in the game so far, so its replay is enough here.
-  await startFrom(page, play(emptyProgress(), level(1)));
-  await goTo(page).selectOption("1.1");
-  await enterBlocks(page, "walk(2);\nturn_left();\nwalk(6);");
+  // Level 2's last step is played here, as its gaps are quick to fill.
+  await startWith(page, before("2.6"));
+  await fillGaps(page, GAPS_2_6);
   await page.getByRole("button", { name: "Run" }).click();
-  await page.getByRole("button", { name: "See how level 1 went" }).click();
-  await expect(heading(page)).toHaveText("Level 1: Crash site");
+  await expect(page.getByRole("button", { name: "Next step" })).toHaveCount(0);
+  await page.getByRole("button", { name: "See how level 2 went" }).click();
+  await expect(heading(page)).toHaveText("Level 2: The dunes");
 });
 
 test("passes with 3 hints, and earns no bonus cell", async ({ page }) => {
@@ -83,20 +83,41 @@ test("blocked with 4 hints and no bonus, it lists the steps that can win a cell 
   await openLevel(page, 1);
   await expect(page.getByRole("heading", { name: "8 of 12 cells" })).toBeVisible();
   await expect(page.getByText("The next level needs 9.")).toBeVisible();
+  await expect(cells(page)).toHaveText("8 of 12 cells");
   await expect(startLevel2(page)).toHaveCount(0);
 
-  // Of level 1, only 1.1 is in the game so far.
+  // Each hinted step can win its cell back, and no other.
+  const replays = page.getByRole("button", { name: /^Replay step / });
+  await expect(replays).toHaveText([
+    "Replay step 1.1: Calling functions",
+    /^Replay step 1\.2: /,
+    /^Replay step 1\.3: /,
+    /^Replay step 1\.4: /,
+  ]);
+});
+
+test("recovered: replaying a changed puzzle with no hint wins a cell back and passes", async ({
+  page,
+}) => {
+  await startFrom(page, play(emptyProgress(), level(1), ["1.1", "1.2", "1.3", "1.4"]));
+  await openLevel(page, 1);
   await page.getByRole("button", { name: "Replay step 1.1: Calling functions" }).click();
   await expect(page.getByRole("note", { name: "Changed puzzle" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Hint (1 cell)" })).toHaveCount(0);
 
-  // The changed puzzle wins the step's cell back, and leads back to the level screen.
+  // The changed puzzle wins the step's cell back: 9 cells, enough to pass.
   await enterBlocks(page, "walk(3);\nturn_right();\nwalk(4);");
   await page.getByRole("button", { name: "Run" }).click();
-  await expect(cells(page)).toHaveText("2 of 12 cells");
+  await expect(cells(page)).toHaveText("9 of 12 cells");
   await page.getByRole("button", { name: "See how level 1 went" }).click();
   await expect(heading(page)).toHaveText("Level 1: Crash site");
-  await expect(page.getByRole("button", { name: /^Replay step 1\.1/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "9 of 12 cells" })).toBeVisible();
+  await expect(
+    page.getByText("Level 1 earned 9 cells out of 12. The next level is open."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Replay step / })).toHaveCount(0);
+  await startLevel2(page).click();
+  await expect(heading(page)).toHaveText("for loops and ranges");
 });
 
 test("a bonus cell from level 1 is spent to pass level 2", async ({ page }) => {

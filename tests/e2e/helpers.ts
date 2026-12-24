@@ -18,9 +18,21 @@ export async function startWith(page: Page, solved: string[]) {
   await page.reload();
 }
 
-// Every step of level 1, and every step before 2.6, for startWith.
+// Every step of level 1, for startWith.
 export const LEVEL_1 = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"];
-export const BEFORE_2_6 = [...LEVEL_1, "2.1", "2.2", "2.3", "2.4", "2.5"];
+
+// Every step in the game before this one, for startWith. It follows `steps`, so it holds
+// while the steps of other levels are added.
+export const before = (stepId: string) =>
+  steps
+    .slice(
+      0,
+      steps.findIndex((step) => step.id === stepId),
+    )
+    .map((step) => step.id);
+
+// The step after this one in the game, if any.
+export const stepAfter = (stepId: string) => steps[steps.findIndex((s) => s.id === stepId) + 1];
 
 // The gaps of step 2.6, filled in.
 export const GAPS_2_6 = ["dial * 3", "mut total", "1..=3", "open_cache(total)"];

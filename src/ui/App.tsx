@@ -13,7 +13,7 @@ import {
   type Progress,
 } from "../progress";
 import { nextStep, steps } from "../steps";
-import { endsLevel, firstStepOf, levelPlace, placeLevel, winBackSteps } from "./levelEnd";
+import { endsLevel, levelPlace, nextLevelStart, placeLevel, winBackSteps } from "./levelEnd";
 import { LevelScreen } from "./LevelScreen";
 import { levelSummary } from "./levelSummary";
 import { SaveCode } from "./SaveCode";
@@ -93,7 +93,7 @@ export function App() {
         level={level}
         settled={settledShown}
         status={status}
-        nextStart={firstStepOf(level + 1, ids)}
+        nextStart={nextLevelStart(level, ids)}
         winBack={winBackSteps(progress, steps, level)}
         onStart={(id) => goTo(id)}
         onReplay={(id) => goTo(id, { remix: true })}

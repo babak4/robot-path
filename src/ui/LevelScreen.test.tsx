@@ -36,6 +36,10 @@ describe("LevelScreen", () => {
     expect(text).toContain("Read the Rust docs (free)");
   });
 
+  it("names the level it starts, which may not be the next one", () => {
+    expect(html(perfect, "4.3")).toContain("Start level 4</button>");
+  });
+
   it("says when the next level is not built yet", () => {
     expect(html(perfect, null)).toContain("Level 2 is not built yet.");
   });

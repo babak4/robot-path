@@ -16,8 +16,10 @@ export function endsLevel(stepId: string, allIds: string[]): boolean {
   return allIds.filter((id) => levelOf(id) === level).at(-1) === stepId;
 }
 
-export function firstStepOf(level: number, allIds: string[]): string | null {
-  return allIds.find((id) => levelOf(id) === level) ?? null;
+// The first step in the game of a level after this one. While steps are written in
+// parallel, a level may be missing, and the game goes on to the next one it has.
+export function nextLevelStart(level: number, allIds: string[]): string | null {
+  return allIds.find((id) => levelOf(id) > level) ?? null;
 }
 
 // The steps of a blocked level whose changed puzzle, solved with no hint, wins a cell back.

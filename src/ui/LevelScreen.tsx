@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { CELLS_PER_STEP, STEPS_PER_LEVEL, type Settlement } from "../progress";
+import { CELLS_PER_STEP, levelOf, STEPS_PER_LEVEL, type Settlement } from "../progress";
 import type { Step } from "../steps";
 import { levelInfo, PLAYGROUND_URL } from "../steps/levels";
 import { levelSummary } from "./levelSummary";
@@ -9,7 +9,7 @@ type Props = {
   level: number;
   settled: Settlement;
   status: ComponentChildren; // the header's right-hand end
-  nextStart: string | null; // the first step of the next level, if it is in the game
+  nextStart: string | null; // the first step of the next level in the game, if any
   winBack: Step[]; // while the level is blocked: the steps that can win a cell back
   onStart: (id: string) => void;
   onReplay: (id: string) => void; // plays that step's changed puzzle
@@ -85,7 +85,7 @@ export function LevelScreen(props: Props) {
         {settled.passed ? (
           nextStart ? (
             <button type="button" class="button button-run" onClick={() => onStart(nextStart)}>
-              Start level {level + 1}
+              Start level {levelOf(nextStart)}
             </button>
           ) : (
             <p class="card">Level {level + 1} is not built yet.</p>

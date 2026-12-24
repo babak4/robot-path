@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyProgress, solve, useHint, type Progress } from "../progress";
 import { steps } from "../steps";
-import { endsLevel, firstStepOf, levelPlace, placeLevel, winBackSteps } from "./levelEnd";
+import { endsLevel, levelPlace, nextLevelStart, placeLevel, winBackSteps } from "./levelEnd";
 import { levelSummary } from "./levelSummary";
 
 // Levels of six, as Task 5.4 will build them. These tests do not need the steps in the game.
@@ -32,12 +32,14 @@ describe("the level screen's places", () => {
     expect(endsLevel("1.6", ids)).toBe(true);
     expect(endsLevel("1.5", ids)).toBe(false);
     expect(endsLevel("1.1", ["1.1", "2.1"])).toBe(true);
-    expect(firstStepOf(2, ids)).toBe("2.1");
-    expect(firstStepOf(3, ids)).toBeNull();
+    expect(nextLevelStart(1, ids)).toBe("2.1");
+    expect(nextLevelStart(2, ids)).toBeNull();
+    // A level not in the game yet is passed over.
+    expect(nextLevelStart(2, [...ids, "4.3"])).toBe("4.3");
   });
 });
 
-// The browser versions of these wait for the six steps of level 1 (Task 5.4).
+// The browser versions of these are in tests/e2e/levels.spec.ts.
 describe("a level as the level screen tells it", () => {
   it("perfect: 12 cells and a bonus cell", () => {
     const progress = play(emptyProgress(), level(1), []);
