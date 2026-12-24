@@ -464,6 +464,11 @@ class Checker {
   }
 
   private index({ value, index, span }: IndexExpr): Ty {
+    if (index.kind === "unary" && index.operator === "-") {
+      const last = `${value.name}[${value.name}.len() - 1]`;
+      const advice = `Rust counts from 0 and has no negative index. The last item is ${last}.`;
+      throw new Unsupported(index.span, "a negative index", advice);
+    }
     const ty = resolve(this.typeOf(value, null));
     const at = resolve(this.typeOf(index, null));
     if (ty.kind === "error") return ERROR;
@@ -586,7 +591,9 @@ class Checker {
       if (a && b) return BOOL;
     }
     void text;
-    throw new Unsupported(span, `${operator} with these kinds of value`);
+    const advice =
+      operator === "*" ? "Rust cannot repeat text with *. Use push_str in a for loop." : undefined;
+    throw new Unsupported(span, `${operator} with these kinds of value`, advice);
   }
 
   private compare(left: Ty, right: Expr, span: Span): void {
@@ -1051,7 +1058,10 @@ class Checker {
     }
     // A tuple or an array holds only numbers and bools here, so that it is Copy.
     for (const [expr, ty] of this.expressions) {
-      if (!holdsOnlyCopies(ty)) throw new Unsupported(expr.span, "a tuple or an array of these");
+      if (!holdsOnlyCopies(ty)) {
+        const advice = "Here a tuple or an array holds only numbers and true or false.";
+        throw new Unsupported(expr.span, "a tuple or an array of these", advice);
+      }
     }
     for (const [variable, ty] of this.variables) variable.type = written(ty);
     for (const [expr, ty] of this.expressions) expr.type = written(ty);

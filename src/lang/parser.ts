@@ -66,6 +66,20 @@ function endsInOpenIf(expr: Expr): boolean {
   return expr.kind === "return" && expr.value !== null && endsInOpenIf(expr.value);
 }
 
+const DECIMAL_ADVICE = "The game uses whole numbers only. It has no f64.";
+const ITERATOR_METHODS = [
+  "iter",
+  "into_iter",
+  "map",
+  "filter",
+  "chars",
+  "collect",
+  "sum",
+  "count",
+  "enumerate",
+  "rev",
+];
+
 class Parser {
   private at = 0;
   private depth = 0;
@@ -207,7 +221,7 @@ class Parser {
     const sameLine =
       next !== undefined && !this.source.slice(previous.span.end, next.span.start).includes("\n");
     if (next?.kind === "number" && this.peek(1)?.text === ".") {
-      this.refuse(next, "a decimal number");
+      this.refuse(next, "a decimal number", DECIMAL_ADVICE);
     }
     // Here rustc may guess that the ";" belongs before the "*", and say something else.
     if (isLet && expr && this.splitAtStar(expr))
@@ -576,13 +590,15 @@ class Parser {
       const isMethod =
         this.is(".") && after?.kind === "word" && ["(", "::"].includes(this.peek(2)?.text ?? "");
       // A dot after a name, with a method we do not know, has its own advice below.
-      if (!isMethod || (expr.kind === "name" && !method(after.text))) break;
+      // A command after a dot has its own advice below.
+      const command = this.commands.some(({ name }) => name === after?.text);
+      if (!isMethod || (expr.kind === "name" && command)) break;
       expr = this.method(expr);
     }
     const next = this.peek();
     if (!next) return expr;
     if (expr.kind === "name") this.afterName(expr, next, noStruct);
-    else if (next.text === ".") this.refuse(next, "a decimal number");
+    else if (next.text === ".") this.refuse(next, "a decimal number", DECIMAL_ADVICE);
     if (["(", "[", "?"].includes(next.text)) this.refuse(next);
     return expr;
   }
@@ -723,6 +739,11 @@ class Parser {
   private method(receiver: Expr): Expr {
     this.expect(".");
     const name = this.next();
+    if (ITERATOR_METHODS.includes(name.text)) {
+      const advice =
+        "Methods such as iter, map and chars are not in the game. Use a for loop over a range, such as for i in 0..list.len().";
+      this.refuse(name, `the method ${name.text}`, advice);
+    }
     if (!method(name.text)) {
       this.refuse(
         name,

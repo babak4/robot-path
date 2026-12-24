@@ -108,3 +108,19 @@ describe("conversion", () => {
     expect(run(source, commands).kind).toBe("unsupported");
   });
 });
+
+describe("advice where a Python programmer would try something else", () => {
+  it.each([
+    ['let s = "a" * 3;', /push_str in a for loop/],
+    ["let f = [1, 2];\ntune(f[-1]);", /The last item is f\[f\.len\(\) - 1\]/],
+    ["let x = 1.5;", /no f64/],
+    ["let c = 'a';", /no char/],
+    ["let f = [1, 2];\nlet n = f.iter();", /for loop over a range/],
+    ['let s = String::from("a");\nlet n = s.chars();', /for loop over a range/],
+    ["let t = ((1, 2), 3);", /only numbers and true or false/],
+  ])("%s", (source, advice) => {
+    const result = run(source, commands);
+    expect(result.kind).toBe("unsupported");
+    if (result.kind === "unsupported") expect(result.advice).toMatch(advice);
+  });
+});

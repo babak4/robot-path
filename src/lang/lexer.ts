@@ -127,7 +127,12 @@ export function lex(source: string): Token[] {
           refuse(end, "a number that is not a plain whole number");
         if (BigInt(digits(number)) > LARGEST_LITERAL) refuse(end, "a number that is far too long");
       } else if (word === undefined && !PUNCTUATION.includes(char)) {
-        if (char === "'") refuse(end, "a single quote mark");
+        if (char === "'")
+          refuse(
+            end,
+            "a single quote mark",
+            'Text goes in double quotes, like "this". The game has no char.',
+          );
         if (char === "#") refuse(end, "the character #", "In Rust, a comment starts with //.");
         refuse(end, "a character that is not used here");
       }
