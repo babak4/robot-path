@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { run, type CommandSignature, type TraceEvent } from "../lang";
-import { judge, mapFromText, simulate, type Facing, type Frame } from "./index";
+import { judge, mapFromText, simulate, type Facing, type Frame, type Goal } from "./index";
 
 const unit = { kind: "unit" } as const;
 const commands: CommandSignature[] = [
@@ -56,6 +56,9 @@ describe("simulate", () => {
         tick: 1,
         command: "walk",
         blockedBy: null,
+        crate: null,
+        action: null,
+        problem: null,
       })),
     );
   });
@@ -79,7 +82,16 @@ describe("simulate", () => {
     (facing) => {
       const map = mapFromText(["g"], { x: 0, y: 0, facing }, { x: 0, y: 0 });
       expect(simulate(map, events("walk(1);"))).toEqual([
-        { robot: { x: 0, y: 0, facing }, line: 1, tick: 1, command: "walk", blockedBy: "edge" },
+        {
+          robot: { x: 0, y: 0, facing },
+          line: 1,
+          tick: 1,
+          command: "walk",
+          blockedBy: "edge",
+          crate: null,
+          action: null,
+          problem: null,
+        },
       ]);
     },
   );
@@ -107,7 +119,16 @@ describe("simulate", () => {
 
   it("makes one frame without movement for walk(0)", () => {
     expect(simulate(row("gg"), events("walk(0);"))).toEqual([
-      { robot: { x: 0, y: 0, facing: "east" }, line: 1, tick: 1, command: "walk", blockedBy: null },
+      {
+        robot: { x: 0, y: 0, facing: "east" },
+        line: 1,
+        tick: 1,
+        command: "walk",
+        blockedBy: null,
+        crate: null,
+        action: null,
+        problem: null,
+      },
     ]);
   });
 
@@ -121,6 +142,9 @@ describe("simulate", () => {
         tick: 1,
         command: "walk",
         blockedBy: "rock",
+        crate: null,
+        action: null,
+        problem: null,
       },
       {
         robot: { x: 0, y: 0, facing: "south" },
@@ -128,6 +152,9 @@ describe("simulate", () => {
         tick: 2,
         command: "turn_right",
         blockedBy: null,
+        crate: null,
+        action: null,
+        problem: null,
       },
       {
         robot: { x: 0, y: 1, facing: "south" },
@@ -135,6 +162,9 @@ describe("simulate", () => {
         tick: 3,
         command: "walk",
         blockedBy: null,
+        crate: null,
+        action: null,
+        problem: null,
       },
     ]);
   });
@@ -153,7 +183,16 @@ describe("simulate", () => {
     const span = { start: 0, end: 7, line: 2 };
     const idle = { tick: 4, command: null, args: [], result: null, span };
     expect(simulate(row("gg"), [idle])).toEqual([
-      { robot: { x: 0, y: 0, facing: "east" }, line: 2, tick: 4, command: null, blockedBy: null },
+      {
+        robot: { x: 0, y: 0, facing: "east" },
+        line: 2,
+        tick: 4,
+        command: null,
+        blockedBy: null,
+        crate: null,
+        action: null,
+        problem: null,
+      },
     ]);
   });
 
@@ -253,5 +292,137 @@ describe("judge", () => {
         "Ferro met the edge of the map on line 3 and could not go further. The beacon is 2 tiles away.",
       ),
     );
+  });
+});
+
+describe("crates and the drone", () => {
+  const unitResult = { kind: "unit" } as const;
+  const crate = { kind: "named", name: "Crate" } as const;
+  const crateCommands: CommandSignature[] = [
+    ...commands,
+    { name: "pick_up", params: [], result: crate },
+    {
+      name: "scan",
+      params: [{ name: "item", type: { kind: "ref", mutable: false, to: crate } }],
+      result: unitResult,
+    },
+    { name: "give_to_drone", params: [{ name: "item", type: crate }], result: unitResult },
+  ];
+  // Ferro at the west end, the crate west of it, the drone three tiles east.
+  const map = mapFromText(["gggggg"], { x: 1, y: 0, facing: "east" }, null, {
+    crate: { x: 0, y: 0 },
+    drone: { x: 5, y: 0 },
+  });
+  const goal: Goal = {
+    kind: "tasks",
+    tasks: [
+      { command: "scan", missing: "scan the crate" },
+      { command: "give_to_drone", missing: "give the crate to the drone" },
+    ],
+  };
+
+  function play(source: string, on = map) {
+    const result = run(source, crateCommands);
+    if (result.kind !== "trace") throw new Error(`Not a program: ${source}`);
+    const frames = simulate(on, result.events);
+    return { frames, outcome: judge(on, goal, frames, result.stopped) };
+  }
+
+  it("picks up, scans and hands over the crate", () => {
+    const { frames, outcome } = play("let c = pick_up();\nscan(&c);\nwalk(3);\ngive_to_drone(c);");
+    expect(frames.map((f) => [f.command, f.crate, f.action, f.problem])).toEqual([
+      ["pick_up", "robot", null, null],
+      ["scan", "robot", "scanning", null],
+      ["walk", "robot", null, null],
+      ["walk", "robot", null, null],
+      ["walk", "robot", null, null],
+      ["give_to_drone", "drone", null, null],
+    ]);
+    expect(outcome).toEqual({ reached: true });
+  });
+
+  it("says what is left to do", () => {
+    expect(play("let c = pick_up();\nscan(&c);").outcome).toEqual({
+      reached: false,
+      message: "Ferro followed every line. Ferro still needs to give the crate to the drone.",
+    });
+  });
+
+  it("says why a command did not work", () => {
+    const { frames, outcome } = play("let c = pick_up();\nscan(&c);\ngive_to_drone(c);");
+    expect(frames.at(-1)?.problem).toBe("there was no drone beside Ferro");
+    expect(frames.at(-1)?.crate).toBe("robot");
+    expect(outcome).toEqual({
+      reached: false,
+      message:
+        "On line 3, there was no drone beside Ferro. Ferro still needs to give the crate to the drone.",
+    });
+  });
+
+  it("finds no crate when it is not beside Ferro", () => {
+    const away = { ...map, robot: { x: 3, y: 0, facing: "east" as const } };
+    expect(play("let c = pick_up();", away).frames[0]?.problem).toBe(
+      "there was no crate beside Ferro",
+    );
+  });
+
+  it("is blocked by the crate on the ground and by the drone", () => {
+    const facingCrate = { ...map, robot: { x: 1, y: 0, facing: "west" as const } };
+    expect(play("walk(1);", facingCrate).frames[0]?.blockedBy).toBe("crate");
+    expect(play("walk(5);").frames.at(-1)?.blockedBy).toBe("drone");
+  });
+
+  it("can walk where the crate was once it is carried", () => {
+    const facingCrate = { ...map, robot: { x: 1, y: 0, facing: "west" as const } };
+    const { frames } = play("let c = pick_up();\nwalk(1);\nscan(&c);", facingCrate);
+    expect(frames[1]?.robot.x).toBe(0);
+    expect(frames[1]?.blockedBy).toBeNull();
+  });
+});
+
+describe("a goal of tasks, when another command fails", () => {
+  const crate = { kind: "named", name: "Crate" } as const;
+  const crateCommands: CommandSignature[] = [
+    ...commands,
+    { name: "pick_up", params: [], result: crate },
+    {
+      name: "scan",
+      params: [{ name: "item", type: { kind: "ref", mutable: false, to: crate } }],
+      result: { kind: "unit" },
+    },
+    { name: "give_to_drone", params: [{ name: "item", type: crate }], result: { kind: "unit" } },
+  ];
+  const map = mapFromText(["gggggg"], { x: 1, y: 0, facing: "east" }, null, {
+    crate: { x: 0, y: 0 },
+    drone: { x: 5, y: 0 },
+  });
+  const goal: Goal = {
+    kind: "tasks",
+    tasks: [
+      { command: "scan", missing: "scan the crate" },
+      { command: "give_to_drone", missing: "give the crate to the drone" },
+    ],
+  };
+
+  // Found in review: each of these did every task once, but with a crate it never had.
+  it.each([
+    "let a = pick_up();\nlet b = pick_up();\nscan(&b);\nwalk(3);\ngive_to_drone(b);",
+    "let a = pick_up();\nlet b = pick_up();\nscan(&a);\nwalk(3);\ngive_to_drone(b);\ngive_to_drone(a);",
+    "let a = pick_up();\nwalk(3);\nlet b = pick_up();\nscan(&a);\ngive_to_drone(a);",
+  ])("is not reached by %j", (source) => {
+    const result = run(source, crateCommands);
+    if (result.kind !== "trace") throw new Error(`Not a program: ${source}`);
+    const outcome = judge(map, goal, simulate(map, result.events), result.stopped);
+    expect(outcome.reached).toBe(false);
+  });
+
+  it("names the line that went wrong", () => {
+    const source = "let a = pick_up();\nlet b = pick_up();\nscan(&b);\nwalk(3);\ngive_to_drone(b);";
+    const result = run(source, crateCommands);
+    if (result.kind !== "trace") throw new Error("Not a program");
+    expect(judge(map, goal, simulate(map, result.events), result.stopped)).toEqual({
+      reached: false,
+      message: "On line 2, Ferro was already carrying the crate.",
+    });
   });
 });

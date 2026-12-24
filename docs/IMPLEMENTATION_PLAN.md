@@ -205,29 +205,31 @@ Build step 1.1 from end to end, in plain form, to prove the pipeline.
 
 This is the main technical risk. Build it before writing more content.
 
-**Status, 23 December 2026:** paused with four of its five parts built. The two steps are next. Start from "Where we stopped" in [the M2 plan](superpowers/plans/2026-12-23-m2-ownership-checker.md).
+**Status, 24 December 2026:** built. Step 4.3 is in the game, a test version of 5.4 is in `src/steps/drafts.ts`, and every corpus program agrees with `rustc`.
 
 - [x] `let`, `mut`, functions, `if`, loops and basic types
 - [x] Control-flow graph and the move pass
 - [x] Borrow endings and clash checks
 - [x] `tools/verify-rust`, running in GitHub Actions
 - [x] First `lang-corpus/` programs for E0382, E0499, E0502 and E0505
-- [ ] Step 4.3 playable, showing the exact error in the PRD
-- [ ] A test version of step 5.4
+- [x] Step 4.3 playable, showing the exact error in the PRD
+- [x] A test version of step 5.4
 
 **Done when:** every corpus program agrees with `rustc` on code and line. If agreement cannot be reached for a feature, stop and ask before narrowing the subset, because that changes what level 5 can teach.
 
 ### M3. Scoring, hints and saving (M)
 
-- [ ] Scoring module with the tests in section 5
-- [ ] Paid hint with its price and a confirmation
+- [x] Scoring module with the tests in section 5
+- [x] Paid hint with its price and a confirmation
 - [ ] Cell count in the header, and a level summary screen
 - [ ] Replay with the changed puzzle
-- [ ] Move between open steps, and replay any finished step for practice
-- [ ] Saving in the browser, with a version number and a safe fallback when storage is unavailable
-- [ ] Copy and restore a save code, rejecting damaged codes with a clear message
+- [x] Move between open steps, and replay any finished step for practice
+- [x] Saving in the browser, with a version number and a safe fallback when storage is unavailable
+- [x] Copy and restore a save code, rejecting damaged codes with a clear message
 
 **Done when:** all scoring tests pass, and a browser test covers pass, perfect, bonus spent, blocked and recovered.
+
+**Status, 24 December 2026:** under way. The cell count is in the header, and the level summary is written into the success card of a level's sixth step. Pass, perfect, bonus spent, blocked and recovered are covered by unit tests in `src/progress`. Replay with the changed puzzle is wired up (a "Win a cell back" button while a level is blocked), but no step has a remix yet. The browser test for these, and for replay, needs a level with six steps and remixes, which arrive in M5.
 
 ### M4. Input for levels 1 and 2 (M)
 

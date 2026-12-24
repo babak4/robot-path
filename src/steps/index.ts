@@ -1,9 +1,11 @@
 import { step11 } from "./step-1-1";
+import { step43 } from "./step-4-3";
 import type { Step } from "./types";
 
 export type { Puzzle, Step } from "./types";
+export { drafts } from "./drafts";
 
-export const steps: Step[] = [step11];
+export const steps: Step[] = [step11, step43];
 
 export function nextStep(id: string): Step | null {
   const index = steps.findIndex((step) => step.id === id);

@@ -3,6 +3,7 @@ export { simulate } from "./simulate";
 export { mapFromText } from "./types";
 export type {
   Blocker,
+  CratePlace,
   Facing,
   Frame,
   Goal,

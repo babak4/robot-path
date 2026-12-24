@@ -1,27 +1,41 @@
 import type { JSX } from "preact";
-import type { MapSpec, Position, Robot, Tile } from "../world";
+import type { CratePlace, MapSpec, Position, Robot, Tile } from "../world";
 import { drawOrder, groundCentre, tileTop } from "./iso";
 import {
   Backdrop,
   Beacon,
+  CarriedCrate,
   Crystal,
+  Drone,
+  GroundCrate,
   ReachedBadge,
   ReachedGlow,
   Rock,
   RobotSprite,
+  ScanRing,
   Ship,
   TileBlock,
   Underside,
 } from "./sprites";
 
 // The picture's text for someone who cannot see it. Columns and rows count from 1.
-export function describeMap(map: MapSpec, robot: Robot, reached = false): string {
+export function describeMap(
+  map: MapSpec,
+  robot: Robot,
+  reached = false,
+  crate: CratePlace = map.crate ? "ground" : null,
+): string {
   const place = ({ x, y }: Position) => `column ${x + 1}, row ${y + 1}`;
-  return (
-    `Map: Ferro is at ${place(robot)}, facing ${robot.facing}. ` +
-    `The beacon is at ${place(map.beacon)}.` +
-    (reached ? " Ferro has reached the beacon." : "")
-  );
+  const parts = [`Map: Ferro is at ${place(robot)}, facing ${robot.facing}.`];
+  if (crate === "robot") parts.push("Ferro is carrying the crate.");
+  if (crate === "ground" && map.crate) parts.push(`The crate is at ${place(map.crate)}.`);
+  if (map.drone) {
+    const holding = crate === "drone" ? ", holding the crate" : "";
+    parts.push(`The drone is at ${place(map.drone)}${holding}.`);
+  }
+  if (map.beacon) parts.push(`The beacon is at ${place(map.beacon)}.`);
+  if (reached) parts.push(map.beacon ? "Ferro has reached the beacon." : "Ferro has done it.");
+  return parts.join(" ");
 }
 
 // Off the map counts as grass.
@@ -40,7 +54,7 @@ function placed(key: string, object: string, spot: { x: number; y: number }, sha
   );
 }
 
-function standingOn(map: MapSpec): Standing[] {
+function standingOn(map: MapSpec, crate: CratePlace): Standing[] {
   const isShip = (x: number, y: number) => map.tiles[y]?.[x] === "ship";
   const onTile = (at: Position, tile: Tile): Standing[] => {
     const key = `${tile}-${at.x}-${at.y}`;
@@ -59,20 +73,34 @@ function standingOn(map: MapSpec): Standing[] {
     return [];
   };
   const scenery = map.tiles.flatMap((row, y) => row.flatMap((tile, x) => onTile({ x, y }, tile)));
-  const spot = groundCentre(map.beacon, tileAt(map, map.beacon));
-  return [...scenery, { at: map.beacon, node: placed("beacon", "beacon", spot, <Beacon />) }];
+  const things: Standing[] = [];
+  const add = (key: string, at: Position, shape: JSX.Element) =>
+    things.push({ at, node: placed(key, key, groundCentre(at, tileAt(map, at)), shape) });
+  if (map.beacon) add("beacon", map.beacon, <Beacon />);
+  if (map.crate && crate === "ground") add("crate", map.crate, <GroundCrate />);
+  if (map.drone) add("drone", map.drone, <Drone holding={crate === "drone"} />);
+  return [...scenery, ...things];
 }
 
 type Props = {
   map: MapSpec;
   robot: Robot;
   sliding?: boolean; // false when the robot is put back, so that it does not glide there
-  reached?: boolean; // the run is over and the robot is on the beacon
+  reached?: boolean; // the run is over and the goal is met
+  crate?: CratePlace; // where the crate is now, if the map has one
+  scanning?: boolean;
 };
 
-export function MapView({ map, robot, sliding = false, reached = false }: Props): JSX.Element {
+export function MapView({
+  map,
+  robot,
+  sliding = false,
+  reached = false,
+  crate = map.crate ? "ground" : null,
+  scanning = false,
+}: Props): JSX.Element {
   const tiles = map.tiles.flatMap((row, y) => row.map((tile, x) => ({ x, y, tile })));
-  const standing = standingOn(map);
+  const standing = standingOn(map, crate);
   // The robot goes last, so it is drawn over anything on its own tile.
   const order = drawOrder([...standing.map((thing) => thing.at), robot]);
   const robotPlace = order.indexOf(standing.length);
@@ -84,7 +112,7 @@ export function MapView({ map, robot, sliding = false, reached = false }: Props)
       class="map-view"
       viewBox="0 0 640 560"
       role="img"
-      aria-label={describeMap(map, robot, reached)}
+      aria-label={describeMap(map, robot, reached, crate)}
     >
       <Backdrop />
       <Underside width={map.tiles[0]?.length ?? 0} height={map.tiles.length} />
@@ -104,7 +132,9 @@ export function MapView({ map, robot, sliding = false, reached = false }: Props)
         style={{ transform: `translate(${spot.x}px, ${spot.y}px)` }}
       >
         <g data-testid="robot" data-x={robot.x} data-y={robot.y} data-facing={robot.facing}>
+          {scanning && <ScanRing />}
           <RobotSprite facing={robot.facing} />
+          {crate === "robot" && <CarriedCrate />}
         </g>
       </g>
       <g>{nodes(order.slice(robotPlace + 1))}</g>

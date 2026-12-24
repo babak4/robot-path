@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { step11 } from "../steps/step-1-1";
+import { step43 } from "../steps/step-4-3";
 import { attempt, idle, playbackReducer, showing, type PlaybackState } from "./runState";
 
 const puzzle = step11.puzzle;
@@ -44,6 +45,8 @@ describe("Run", () => {
   it("starts with the robot at its start and nothing to say", () => {
     expect(showing(idle, puzzle.map)).toEqual({
       robot: puzzle.map.robot,
+      crate: null,
+      scanning: false,
       line: null,
       diagnostics: [],
       unsupported: null,
@@ -173,5 +176,26 @@ describe("reset", () => {
     const state = playbackReducer(tick(run(idle)), { type: "reset" });
     expect(state).toEqual(idle);
     expect(playbackReducer(idle, { type: "reset" })).toBe(idle);
+  });
+});
+
+describe("a step with a crate", () => {
+  const crates = step43.puzzle;
+
+  it("shows the crate on the ground, carried, then held by the drone", () => {
+    const played = attempt(crates.solution, crates);
+    if (played.kind !== "program") throw new Error("expected a program");
+    let state = playbackReducer(idle, { type: "run", attempt: played });
+    expect(showing(state, crates.map).crate).toBe("ground");
+    const seen: string[] = [];
+    for (let next = tick(state); next !== state; next = tick(state)) {
+      state = next;
+      const now = showing(state, crates.map);
+      seen.push(`${now.crate}${now.scanning ? " scanning" : ""}`);
+    }
+    expect(seen[0]).toBe("robot");
+    expect(seen[1]).toBe("robot scanning");
+    expect(seen.at(-1)).toBe("drone");
+    expect(showing(state, crates.map).outcome).toEqual({ reached: true });
   });
 });

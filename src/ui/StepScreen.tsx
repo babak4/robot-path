@@ -1,21 +1,41 @@
-import { useRef } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import { MapView } from "../render/MapView";
 import type { Step } from "../steps";
 import { Editor } from "./Editor";
 import { Messages } from "./Messages";
-import { stepLabel } from "./stepLabel";
+import { HintButton } from "./Hint";
 import { Tick } from "./Tick";
 import { usePlayback } from "./usePlayback";
 
-type Props = { step: Step; next: Step | null; onNext: (id: string) => void };
+type Props = {
+  step: Step;
+  next: Step | null;
+  onNext: (id: string) => void;
+  status: ComponentChildren; // the header's right-hand end
+  hintBought: boolean;
+  hintOffered: boolean;
+  onHint: () => void;
+  onSolved: () => void;
+  summary: string | null; // the level's result, once it is settled
+  remix: boolean; // playing the changed puzzle, to win a cell back
+  onRemix: (() => void) | null; // offered while that would win a cell back
+};
 
 // Give this a key of the step's id, so that a new step starts fresh.
-export function StepScreen({ step, next, onNext }: Props) {
-  const { puzzle } = step;
+export function StepScreen(props: Props) {
+  const { step, next, onNext, status, hintBought, hintOffered, onHint, onSolved, summary } = props;
+  const { remix, onRemix } = props;
+  const puzzle = (remix && step.remix) || step.puzzle;
   const { showing, attempt, sliding, run, nextLine, reset } = usePlayback(puzzle);
   const source = useRef(puzzle.starter);
   const runSource = () => run(source.current);
   const reached = showing.outcome?.reached === true;
+  const solved = useRef(onSolved);
+  solved.current = onSolved;
+  useEffect(() => {
+    if (reached) solved.current();
+  }, [reached]);
 
   return (
     <div class="screen">
@@ -26,11 +46,18 @@ export function StepScreen({ step, next, onNext }: Props) {
             Read the Rust docs (free)
           </a>
         </div>
-        <div class="status">{stepLabel(step.id)}</div>
+        <div class="status">{status}</div>
       </header>
       <main class="body">
         <section class="map" aria-label="Map">
-          <MapView map={puzzle.map} robot={showing.robot} sliding={sliding} reached={reached} />
+          <MapView
+            map={puzzle.map}
+            robot={showing.robot}
+            sliding={sliding}
+            reached={reached}
+            crate={showing.crate}
+            scanning={showing.scanning}
+          />
           <p class={reached ? "done" : undefined}>
             {reached && (
               <>
@@ -49,6 +76,21 @@ export function StepScreen({ step, next, onNext }: Props) {
                 <strong>Coming from Python</strong> {step.pythonNote}
               </p>
             </div>
+            {remix && (
+              <div class="card hint" role="note" aria-label="Changed puzzle">
+                <p>
+                  <strong>A changed puzzle.</strong> Solve it with no hint to win back the cell this
+                  step lost.
+                </p>
+              </div>
+            )}
+            {hintBought && !remix && (
+              <div class="card hint" role="note" aria-label="Hint">
+                <p>
+                  <strong>Hint</strong> {step.hint}
+                </p>
+              </div>
+            )}
             <Editor
               starter={puzzle.starter}
               attempt={attempt}
@@ -63,7 +105,15 @@ export function StepScreen({ step, next, onNext }: Props) {
               }}
               onRun={runSource}
             />
-            <Messages showing={showing} solution={puzzle.solution} next={next} onNext={onNext} />
+            <Messages
+              showing={showing}
+              solution={puzzle.solution}
+              success={step.successText}
+              summary={summary}
+              onRemix={onRemix}
+              next={next}
+              onNext={onNext}
+            />
           </div>
           <div class="controls">
             <button type="button" class="button button-run" onClick={runSource}>
@@ -72,6 +122,7 @@ export function StepScreen({ step, next, onNext }: Props) {
             <button type="button" class="button" onClick={() => nextLine(source.current)}>
               Next line
             </button>
+            <HintButton offered={hintOffered && !remix} onBuy={onHint} />
           </div>
         </section>
       </main>
