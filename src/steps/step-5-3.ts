@@ -49,7 +49,7 @@ export const step53: Step = {
     "allows many & borrows at once, or one &mut borrow, but never both together. So let the " +
     "two readers finish, let Chidi draw, then read the map once more. You can use take_map(), " +
     "read(map), draw_route(map) and pack(map).",
-  goalText: "Let two readers read the map, draw the route, then read the map once more.",
+  goalText: "Let the readers read the map and have the route drawn, in the order asked for.",
   successText: "Nobody read the map while it was changing. The way out is on it now.",
   pythonNote:
     "In Python, one part of a program can change a list while another reads it, and the " +

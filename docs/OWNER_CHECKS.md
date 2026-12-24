@@ -24,7 +24,7 @@ The game makes no network requests, so this cannot be checked by the build.
 
 ## 3. Play levels 4 to 6, and say which steps are too hard or too easy
 
-1. Build and open the game as in check 1. To start at level 4, solve levels 1 to 3 first, or use the save code from check 1.
+1. Build and open the game as in check 1. Carry on in the browser window where you solved levels 1 to 3.
 2. Play every step from 4.1 to 6.6 in order, and write down the same notes as for levels 1 to 3.
 3. From 4.1 on, look at the table of who holds what, and at the lines from Ferro to whoever has borrowed something. Say whether they made ownership clearer, or got in the way.
 4. In 6.6 the editor is empty. Write the launch your own way, not as the hint does. If a program that you think is right does not work, keep it and put it in an issue.

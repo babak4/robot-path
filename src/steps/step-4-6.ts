@@ -84,7 +84,7 @@ export const step46: Step = {
     "last one made goes first. drop(base) drops a value sooner. Scan all three, and clear " +
     "them from the top down. You can use take_crate(bay), scan(item) and close_bay().",
   goalText:
-    "Scan every crate, drop top, middle and base in that order, using an inner block, then close the bay.",
+    "Scan every crate, drop them from the top down, using an inner block, then close the bay.",
   successText: "The bay is empty and closed. The cargo bay of the Wren works again.",
   pythonNote:
     "Python frees an object some time after its last name goes. Rust drops it at a known " +

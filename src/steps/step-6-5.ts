@@ -79,7 +79,7 @@ export const step65: Step = {
     "gives back one of two references must say how long the result is good for. " +
     "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str says: as long as both logs " +
     "last. 'a is a name for that time. You can use read_log(name) and broadcast(message).",
-  goalText: "Broadcast the longer of the two logs, using a function with a lifetime.",
+  goalText: "Broadcast the right one of the two logs, using a function with a lifetime.",
   successText: "Chidi has the route home, and Rust made sure the log outlived its use.",
   pythonNote:
     "Python has nothing like this, because it keeps objects for as long as they are needed. " +

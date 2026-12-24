@@ -55,8 +55,9 @@ export const step51: Step = {
     "tool: it can look, and the owner keeps it. Write show with a &Tool parameter, call it " +
     "twice with &wrench, then pack the wrench. You can use take_tool(), inspect(item) and " +
     "pack(item).",
-  goalText: "Show the tool twice, using a function that borrows with &, then pack it.",
-  successText: "Ada and Bo have both seen the wrench, and it is back in Ferro's pack.",
+  goalText:
+    "Let the helpers inspect each tool, using a function that borrows with &, then pack it.",
+  successText: "The helpers have had a good look, and everything is back in Ferro's pack.",
   pythonNote:
     "A Python function always gets the object itself, and may change it. In Rust, & in the " +
     "function's first line and in the call says that it is only lent, to look at.",
@@ -91,7 +92,7 @@ export const step51: Step = {
   },
   remix: {
     map: cave(
-      ["rcrrrrcr", "rggggggr", "ggcggggc", "rggpppgg", "gggpppgr", "cggggcgr", "rrrrgrrr"],
+      ["rcrrrrcr", "rggggggr", "ggcggggc", "rggpppgg", "gggpppgr", "cggggggr", "rrrrgrrr"],
       { x: 4, y: 4, facing: "south" },
       [1, 2],
     ),

@@ -84,7 +84,7 @@ export const step62: Step = {
     "looks at the ship, &mut self changes it, and self takes it for good. The Wren has 40 " +
     "litres. Write methods to read the level, to refuel by 50 and to launch. " +
     "You can use show_fuel(level) and start_engines(fuel).",
-  goalText: "Show 90 litres of fuel, then start the engines with 90, using methods in an impl.",
+  goalText: "Show the fuel, then start the engines with it, using methods in an impl.",
   successText: "The controls answer. The engines turn over for the first time since the crash.",
   pythonNote:
     "self works as in Python, but Rust asks how you want it: &self to look, &mut self to " +

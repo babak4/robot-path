@@ -29,7 +29,7 @@ let crate_b = pick_up();
 scan(&crate_a);
 scan(&crate_b);
 walk(1);
-turn_right();
+turn_left();
 walk(1);
 give_to_drone(crate_a);
 give_to_drone(crate_b);`;
@@ -94,15 +94,15 @@ export const step43: Step = {
   },
   remix: {
     map: mapFromText(
-      ["gggggggg", "grgcgggg", "ggppggrg", "ggpppggg", "gggpgggg", "gcgggggg", "ggggggrg"],
-      { x: 2, y: 3, facing: "east" },
+      ["gggggggg", "grggggcg", "gggggggg", "gggpggrg", "gpppgggg", "gggggggg", "gcggggrg"],
+      { x: 2, y: 4, facing: "east" },
       null,
       {
         crates: [
-          { x: 1, y: 3 },
-          { x: 2, y: 2 },
+          { x: 1, y: 4 },
+          { x: 2, y: 3 },
         ],
-        drone: { x: 3, y: 5 },
+        drone: { x: 3, y: 2 },
       },
     ),
     note:

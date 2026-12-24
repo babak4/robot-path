@@ -71,8 +71,8 @@ export const step63: Step = {
     "names with for name in &list, which borrows the list, so you still have it for len(). " +
     "You can use crew_list(), board(name) and close_hatch(aboard).",
   goalText:
-    "Board Ada, Bo, Chidi and Ferro in that order from the Vec, then close the hatch with 4.",
-  successText: "All four are on board, and the hatch is closed. Ferro has a seat too.",
+    "Board everything on the list in order, using a Vec, then close the hatch with the number on board.",
+  successText: "Everything on the list is on board, and the hatch is closed.",
   pythonNote:
     "A Vec is Rust's version of a Python list, but every value has one type. push is append, " +
     "and list.len() is len(list). A for loop over list takes the Vec. Over &list, it only borrows it.",

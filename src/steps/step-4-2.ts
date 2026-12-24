@@ -46,8 +46,8 @@ export const step42: Step = {
     "let bay_b = bay_a; moves the crate: bay_b owns it now, and bay_a can no longer be used. " +
     "The crate itself stays the same. Scan it while bay_a owns it, move it to bay_b, then " +
     "store it from there. You can use take_crate(bay), scan(item) and store(item).",
-  goalText: "Scan the crate, move it to a second variable, then store it from there.",
-  successText: "The crate moved from bay_a to bay_b, and there was only ever one owner.",
+  goalText: "Scan each crate, move it to another variable, then store it from there.",
+  successText: "The owners changed, but each crate only ever had one owner at a time.",
   pythonNote:
     "In Python, bay_b = bay_a gives one object two names, and both work. In Rust it moves " +
     "the value, so only the new name works.",

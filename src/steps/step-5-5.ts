@@ -49,8 +49,8 @@ export const step55: Step = {
     "with the first 2 knots, and Ada with the other 4. A slice borrows part of an array: " +
     "&rope[..2] is the first two, &rope[2..] is the rest, and &rope[1..3] is from index 1 up " +
     "to 3, without 3. Nobody cuts the rope. You can use take_rope() and tie(part).",
-  goalText: "Tie with the first 2 knots, then with the other 4, using slices.",
-  successText: "Bo and Ada are tied on to one rope, and it is still in one piece.",
+  goalText: "Tie on with each part of the rope, in order, using slices.",
+  successText: "Everyone is tied on to one rope, and it is still in one piece.",
   pythonNote:
     "Python's rope[:2] makes a new list. Rust's &rope[..2] copies nothing: it is a borrow of " +
     "part of the array, so the borrowing rules hold for it too.",

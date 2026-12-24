@@ -60,12 +60,9 @@ export const step44: Step = {
   subject: "Returning ownership",
   docsUrl: "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#return-values-and-scope",
   briefing:
-    "A drone will repair a part of the cargo bay door, and this one gives it back. A function " +
-    "that takes a part owns it. To hand it back, it must return it, and the caller must keep " +
-    "the result: let part = service(part);. Write service to scan the part and give back the " +
-    "repaired one. Then fit it. You can use take_part(), scan(item), repair(item) and fit(item).",
-  goalText: "Scan, repair and fit the part, using a function that gives the part back.",
-  successText: "The part came back repaired, and it is in the cargo bay door.",
+    "A drone will repair a part of the cargo bay door, and this one gives it back. A function that takes a part owns it. To hand it back, the function returns it, and you keep the result with let part = service(part);. Write service to scan the part and give back the repaired one. Then fit it. You can use take_part(), scan(item), repair(item) and fit(item).",
+  goalText: "Scan, repair and fit each part, using a function that gives the part back.",
+  successText: "Everything came back repaired, and the cargo bay door is in one piece.",
   pythonNote:
     "A Python function can change an object you still hold. In Rust, giving a part away " +
     "means it is gone, unless the function returns it and you keep the result.",

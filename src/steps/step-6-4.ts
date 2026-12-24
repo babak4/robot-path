@@ -43,7 +43,7 @@ export const step64: Step = {
     "A match must cover both, and Some(coil) => gives you the part inside. Fit each part " +
     "that is there, and use a spare for one that is not. You can use find_part(name), " +
     "fit(part) and use_spare().",
-  goalText: "Look for the coil and the valve, and fit each part or a spare, using match.",
+  goalText: "Look for both parts in order, and fit each part or a spare, using match.",
   successText: "The coil is fitted, and a spare does the valve's job. Nothing was left to luck.",
   pythonNote:
     "Python gives None too, but lets you forget to check for it. In Rust, an Option<Part> " +

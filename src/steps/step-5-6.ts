@@ -96,7 +96,7 @@ export const step56: Step = {
     "back the safe knots. Tie on, then lead the crew to the beacon. You can use the three " +
     "moves, take_rope() and tie(part).",
   goalText:
-    "Tie on with knots 2 to 5, using a function that gives back a reference, then walk to the beacon.",
+    "Tie on with the safe knots, using a function that gives back a reference, then walk to the beacon.",
   successText: "Everyone is out of the caves. The caretaker lit the way, and the lights came on.",
   pythonNote:
     "Python keeps an object for as long as any name points to it. In Rust the owner decides. " +

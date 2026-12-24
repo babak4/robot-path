@@ -72,8 +72,8 @@ export const step45: Step = {
     "themselves: after let shown = charge; both still work. Try that with show_charge if you " +
     "like. You can use take_map(), take_battery(), give_to_drone(item), keep(item), " +
     "install(item) and show_charge(level).",
-  goalText: "Give the drone a clone of the map, keep the other map, and install the battery.",
-  successText: "The drone has its own map, Ferro still has one, and the battery is in place.",
+  goalText: "Give every drone a map and keep one for Ferro, using clone. Then install the battery.",
+  successText: "Every map has its own owner, Ferro still has one, and the battery is in place.",
   pythonNote:
     "clone is like Python's copy.deepcopy: a second object, asked for by name. Simple values " +
     "such as u32 and bool are Copy, so using them never moves them.",

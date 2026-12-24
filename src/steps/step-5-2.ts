@@ -79,11 +79,8 @@ export const step52: Step = {
   docsUrl:
     "https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html#mutable-references",
   briefing:
-    "Chidi's lamp is flat. It needs 3 charges before anyone can read by it. To change " +
-    "something that is lent, a function takes &mut, and the call says &mut too. To change a " +
-    "number through a reference, write a * before its name: *times += 1;. Write recharge to " +
-    "charge the lamp and count it. You can use take_lamp(), charge(lamp) and read_by(lamp).",
-  goalText: "Charge the lamp exactly 3 times, lending it with &mut, then read by it.",
+    "Chidi's lamp is flat. It needs exactly 3 charges before anyone can read by it. To change something that is lent, a function takes &mut, and the call says &mut too. To change a number through a reference, write a * before its name, as in *times += 1. Write recharge to charge the lamp and count it. You can use take_lamp(), charge(lamp) and read_by(lamp).",
+  goalText: "Charge the lamp as often as it needs, lending it with &mut, then read by it.",
   successText: "The lamp is bright, and Ferro still owns it. The count changed too.",
   pythonNote:
     "A Python function cannot change a number its caller holds. With &mut a Rust function " +

@@ -50,7 +50,7 @@ export const step61: Step = {
     "field has a name and a type, with commas between. Ship { fuel: 90, ... } makes one, " +
     "and ship.fuel reads a field. The fuel is 90 and the doors are closed. " +
     "You can use set_fuel(level) and set_doors(closed).",
-  goalText: "Set the fuel to 90 and the doors to closed (true), from the fields of a struct.",
+  goalText: "Show the state of the ship on its panel, from the fields of a struct.",
   successText: "The Wren knows itself again: 90 litres of fuel, and its doors closed.",
   pythonNote:
     "A struct is like a Python dataclass. Every field must be given a value when you make " +

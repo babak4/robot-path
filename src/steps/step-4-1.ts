@@ -54,8 +54,8 @@ export const step41: Step = {
     "the name of its owner, then store it. A label only looks at a crate, so lend it with &. " +
     "The store keeps a crate, so give it without &. You can use take_crate(bay), " +
     "label(item, holder) and store(item).",
-  goalText: "Label both crates with the name of the variable that owns them, then store them.",
-  successText: "Both crates are labelled and stored. Each one had a single owner all the way.",
+  goalText: "Label each crate with the name of the variable that owns it, then store it.",
+  successText: "Every crate is labelled and stored. Each one had a single owner all the way.",
   pythonNote:
     "In Python, two names can share one object. In Rust, a value has one owner at a time. " +
     "Once store(food) has the crate, food can no longer be used.",
