@@ -9,13 +9,15 @@ type IntVar = { kind: "int"; settled: Ty | null };
 type Open = { kind: "open"; settled: Ty | null };
 // named is a command type, such as Crate, and ref is what & and &mut give.
 export type Ty =
-  | { kind: "u32" | "i32" | "bool" | "unit" | "never" | "error" }
+  | { kind: "u8" | "u32" | "usize" | "i32" | "bool" | "unit" | "never" | "error" }
   | { kind: "named"; name: string }
   | { kind: "ref"; mutable: boolean; to: Ty }
   | IntVar
   | Open;
 
+export const U8: Ty = { kind: "u8" };
 export const U32: Ty = { kind: "u32" };
+export const USIZE: Ty = { kind: "usize" };
 export const I32: Ty = { kind: "i32" };
 export const BOOL: Ty = { kind: "bool" };
 export const UNIT: Ty = { kind: "unit" };
@@ -41,7 +43,15 @@ export function resolve(ty: Ty): Ty {
   return end;
 }
 
-export const isNumber = (ty: Ty) => ["u32", "i32", "int"].includes(resolve(ty).kind);
+export const NUMBER_KINDS = ["u8", "u32", "usize", "i32"] as const;
+export type NumberKind = (typeof NUMBER_KINDS)[number];
+export const isNumberKind = (kind: string): kind is NumberKind =>
+  (NUMBER_KINDS as readonly string[]).includes(kind);
+export const isUnsigned = (ty: Ty) => ["u8", "u32", "usize"].includes(resolve(ty).kind);
+export const isNumber = (ty: Ty) => {
+  const { kind } = resolve(ty);
+  return kind === "int" || isNumberKind(kind);
+};
 
 // Makes two types the same, if they can be. An error goes with anything.
 export function unify(first: Ty, second: Ty): boolean {
@@ -87,7 +97,7 @@ export function inWords(ty: Ty): string {
   const { kind } = settled;
   if (settled.kind === "named") return `a ${settled.name}`;
   if (settled.kind === "ref") return inRust(settled);
-  if (kind === "u32") return "a u32";
+  if (kind === "u8" || kind === "u32" || kind === "usize") return `a ${kind}`;
   if (kind === "i32") return "an i32";
   if (kind === "bool") return "true or false";
   if (kind === "int") return "a whole number";
@@ -105,5 +115,5 @@ export function written(ty: Ty): RustType | null {
     return to && { kind: "ref", mutable: end.mutable, to };
   }
   const { kind } = end;
-  return kind === "u32" || kind === "i32" || kind === "bool" || kind === "unit" ? { kind } : null;
+  return isNumberKind(kind) || kind === "bool" || kind === "unit" ? { kind } : null;
 }

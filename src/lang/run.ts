@@ -86,14 +86,20 @@ function judge(source: string, commands: CommandSignature[], options: RunOptions
   // Syntax first, then names, then types, then ownership, then lints: rustc's order.
   const names = checkNames(program, commands);
   const { errors, tooBig, failed } = typecheck(program);
-  checkConstants(program);
+  const overflows = checkConstants(program);
   const skipped = [...names.map(({ span }) => span), ...program.dropped];
   const ownership = checkOwnership(program, failed, skipped);
   let diagnostics = [...syntax, ...names, ...errors, ...ownership.errors];
   // rustc goes on to its lints, which see only what can be reached. It can do this for a
   // body with nothing wrong even after a mistake in the syntax or in another body.
   checkReach(ownership.clean);
-  if (diagnostics.length === 0) diagnostics = tooBig;
+  // rustc's lints on sums come before those on numbers written too big. We have not
+  // copied when rustc gives them alongside other errors.
+  const [overflow] = overflows;
+  if (overflow && diagnostics.length > 0) {
+    throw new Unsupported(overflow.span, "a sum that gives a number too big for its type");
+  }
+  if (diagnostics.length === 0) diagnostics = [...overflows, ...tooBig];
   if (diagnostics.length > 0) return { kind: "error", diagnostics };
 
   return { kind: "trace", ...interpret(program, options.host) };

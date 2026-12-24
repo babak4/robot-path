@@ -260,7 +260,9 @@ class Parser {
 
   private typeFrom(token: Token): RustType {
     const { text } = token;
-    if (text === "u32" || text === "i32" || text === "bool") return { kind: text };
+    if (text === "u8" || text === "u32" || text === "usize" || text === "i32" || text === "bool") {
+      return { kind: text };
+    }
     if (this.types.includes(text)) return { kind: "named", name: text };
     if (text === "(") {
       this.expect(")");

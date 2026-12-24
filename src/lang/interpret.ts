@@ -252,7 +252,9 @@ class Interpreter {
     const value = yield this.value(operand);
     if (typeof value === "boolean") return !value;
     const number = numberType(type) ?? "i32";
-    return operator === "-" ? negate(Number(value), number, span) : invert(Number(value), number);
+    return operator === "-"
+      ? negate(Number(value), number, span)
+      : invert(Number(value), number, span);
   }
 
   private *binary({ operator, left, right, type, span }: BinaryExpr): Work {
