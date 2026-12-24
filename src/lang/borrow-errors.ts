@@ -64,6 +64,8 @@ function words({ access, loan }: Clash, use: Use | null): string {
   const holder = use.local.name;
   if (holder === null) {
     const { goes } = use.local;
+    const doing = loan.point.mutable ? "changing" : "going through";
+    if (goes.kind === "for") return `the for loop is still ${doing} ${thing}. ${so}`;
     const who = goes.kind === "argument" ? goes.call : "the line";
     return `${name} is already lent to ${who}, which has not run yet. ${so}`;
   }

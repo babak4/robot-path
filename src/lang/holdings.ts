@@ -44,6 +44,9 @@ export class Holdings {
   private readonly borrows: Borrow[] = [];
   // The borrows that each variable of the function that is running holds.
   private held = new Map<Variable, Borrow[]>();
+  private readonly outer: Map<Variable, Borrow[]>[] = []; // those of the functions around it
+  // The name that each variable has in the table, by the function that it is in.
+  private readonly names = new Map<Variable, string>();
   private within: string | null = null; // that function, or null in the main program
 
   constructor(private readonly events: TraceEvent[]) {}
@@ -55,12 +58,14 @@ export class Holdings {
   // Runs in a function of the player's. leave() needs what enter() gives.
   enter(name: string) {
     const outside = { held: this.held, within: this.within };
+    this.outer.push(this.held);
     this.held = new Map();
     this.within = name;
     return outside;
   }
 
   leave({ held, within }: { held: Map<Variable, Borrow[]>; within: string | null }): void {
+    this.outer.pop();
     this.held = held;
     this.within = within;
   }
@@ -71,6 +76,7 @@ export class Holdings {
     const items = itemsIn(value);
     const at = tick === null ? this.after() : this.during(tick);
     const name = this.within === null ? variable.name : `${variable.name} in ${this.within}`;
+    this.names.set(variable, name);
     const kind = borrowKind(variable.type);
     if (kind === null) {
       for (const item of items)
@@ -82,6 +88,37 @@ export class Holdings {
     });
     this.borrows.push(...made);
     this.held.set(variable, made);
+  }
+
+  // A variable, or a part of one, is given a new value, maybe through a &mut that a variable
+  // holds. That one then borrows what is new there too.
+  replace(
+    variable: Variable,
+    before: Value | null,
+    value: Value | null,
+    through: boolean,
+    tick: number | null,
+  ): void {
+    const owner = this.names.get(variable);
+    // The first value of a variable, or a new reference in one.
+    if (owner === undefined || borrowKind(variable.type) !== null) {
+      return this.set(variable, value, tick);
+    }
+    const at = tick === null ? this.after() : this.during(tick);
+    const old = new Set(itemsIn(before).map(keyOf));
+    const made = itemsIn(value).filter((item) => !old.has(keyOf(item)));
+    for (const item of made) this.changes.push({ item, owner, given: false, variable, at });
+    if (!through) return;
+    for (const held of [...this.outer, this.held]) {
+      for (const borrows of held.values()) {
+        const [first] = borrows.filter(({ item, mutable }) => mutable && old.has(keyOf(item)));
+        if (!first) continue;
+        const { name, mutable } = first;
+        const more = made.map((item) => ({ item, name, mutable, from: at, last: at }));
+        this.borrows.push(...more);
+        borrows.push(...more);
+      }
+    }
   }
 
   // A variable is read.
