@@ -24,6 +24,7 @@ import { functions } from "./functions.mjs";
 import { givenBack } from "./given-back.mjs";
 import { moves } from "./moves.mjs";
 import { traps } from "./traps.mjs";
+import { typed } from "./typed.mjs";
 import { values } from "./values.mjs";
 import { Writer } from "./writer.mjs";
 
@@ -40,7 +41,7 @@ export function seeded(seed, index) {
   };
 }
 
-export const FEATURE_SETS = { values, control, functions, traps, moves, borrows, givenBack };
+export const FEATURE_SETS = { values, control, functions, traps, moves, borrows, givenBack, typed };
 export const FEATURES = Object.keys(FEATURE_SETS).filter((name) => !FEATURE_SETS[name].program);
 
 export function generate(random, features) {

@@ -599,6 +599,13 @@ class Checker {
     });
 
     const [first] = wrong;
+    // With too many values and one of the wrong kind, rustc words the count otherwise.
+    if (given > params.length && first) {
+      throw new Unsupported(
+        expr.nameSpan,
+        "a call with too many or too few values, of the wrong kind",
+      );
+    }
     if (given !== params.length) {
       const gave = given === 0 ? "none" : count(given, "value");
       this.report(
