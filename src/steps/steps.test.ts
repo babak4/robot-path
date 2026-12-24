@@ -17,6 +17,15 @@ describe.each([...steps, ...drafts])("step $id", (step) => {
   });
 });
 
+describe.each([...steps, ...drafts])("step $id", (step) => {
+  it("has the data its editor needs, on the puzzle and the remix", () => {
+    for (const puzzle of [step.puzzle, step.remix ?? step.puzzle]) {
+      expect(puzzle.blocks !== undefined).toBe(step.mode === "blocks");
+      expect(puzzle.gaps !== undefined).toBe(step.mode === "gaps");
+    }
+  });
+});
+
 describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
   it("is solved by its solution", () => {
     const result = run(puzzle.solution, puzzle.commands);

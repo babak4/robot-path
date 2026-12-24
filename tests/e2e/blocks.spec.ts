@@ -50,7 +50,7 @@ test("shows the error on the block whose semicolon is switched off", async ({ pa
 test("moves and removes blocks with buttons and keys, and says what changed", async ({ page }) => {
   await enterBlocks(page, "walk(1);\nturn_left();\nturn_right();");
   await page.getByRole("button", { name: "Move block 3 up" }).click();
-  await expect(said(page)).toHaveText("turn_right moved to line 2");
+  await expect(said(page)).toHaveText(/^turn_right moved to block 2\./);
   await expect(handles(page).nth(1)).toHaveAttribute("aria-label", "Block 2: turn_right();");
 
   // Alt+Up and Alt+Down move the chosen block, and the focus goes with it.
@@ -64,7 +64,7 @@ test("moves and removes blocks with buttons and keys, and says what changed", as
   // After a removal, the focus goes to the next block.
   await page.keyboard.press("Delete");
   await expect(handles(page)).toHaveCount(2);
-  await expect(said(page)).toHaveText("Block 2, walk, removed");
+  await expect(said(page)).toHaveText(/^Block 2, walk, removed\./);
   await expect(handles(page).nth(1)).toHaveAttribute("aria-label", "Block 2: turn_left();");
   await expect(handles(page).nth(1)).toBeFocused();
   await page.getByRole("button", { name: "Remove block 1" }).click();

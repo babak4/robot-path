@@ -76,7 +76,13 @@ describe("blocks and source", () => {
   });
   it("finds the first slot that must be filled", () => {
     expect(emptySlot(read("walk();"), level1)).toBeNull(); // walk() can run
-    expect(emptySlot(read("walk(1);\nif  {\n} else {\n}"), level1)).toBe(2);
-    expect(emptySlot(read("if far {\n  let x = ;\n} else {\n}"), level1)).toBe(2);
+    expect(emptySlot(read("walk(1);\nif  {\n} else {\n}"), level1)).toEqual({
+      block: 2,
+      slot: "condition",
+    });
+    expect(emptySlot(read("if far {\n  let x = ;\n} else {\n}"), level1)).toEqual({
+      block: 2,
+      slot: "value",
+    });
   });
 });

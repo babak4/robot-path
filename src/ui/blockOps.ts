@@ -66,6 +66,19 @@ export function add(
   return { nodes: copy, key };
 }
 
+// Takes a block, with all it holds and its key, and puts it after another block, or at
+// the end when that block is not there (it was inside the one that moved).
+export function moveAfter(nodes: BlockNode[], key: number, after: number | null): BlockNode[] {
+  const copy = structuredClone(nodes);
+  const from = locate(copy, key);
+  const [node] = from ? from.list.splice(from.index, 1) : [];
+  if (!node) return nodes;
+  const to = after === null ? null : locate(copy, after);
+  if (to) to.list.splice(to.index + 1, 0, node);
+  else copy.push(node);
+  return copy;
+}
+
 export function remove(nodes: BlockNode[], key: number): BlockNode[] {
   const copy = structuredClone(nodes);
   const place = locate(copy, key);

@@ -17,18 +17,21 @@ export const moves: BlockTemplate[] = [
   { id: "turn_right", parts: [{ kind: "text", text: "turn_right()" }, semicolon] },
 ];
 
-// The first block, counted down the program from 1, with a slot that must be filled
-// before Run. null when there is none.
-export function emptySlot(nodes: BlockNode[], templates: BlockTemplate[]): number | null {
+// The first slot that must be filled before Run, and its block, counted down the
+// program from 1. null when there is none.
+export function emptySlot(
+  nodes: BlockNode[],
+  templates: BlockTemplate[],
+): { block: number; slot: string } | null {
   let count = 0;
-  const visit = (list: BlockNode[]): number | null => {
+  const visit = (list: BlockNode[]): { block: number; slot: string } | null => {
     for (const node of list) {
       count++;
       const template = templates.find((t) => t.id === node.template);
       const here = count;
       for (const part of template?.parts ?? []) {
         if (part.kind === "slot" && !part.optional && (node.slots[part.id] ?? "").trim() === "")
-          return here;
+          return { block: here, slot: part.id };
         if (part.kind === "body") {
           const inner = visit(node.bodies[part.id] ?? []);
           if (inner !== null) return inner;

@@ -7,7 +7,7 @@ import {
   type BlockTemplate,
 } from "../blocks";
 import type { EditorMarks } from "./Editor";
-import { add, blockOfLine, change, flatten, move, remove } from "./blockOps";
+import { add, blockOfLine, change, flatten, move, moveAfter, remove } from "./blockOps";
 
 type Props = {
   templates: BlockTemplate[];
@@ -45,8 +45,15 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
   };
   const [chosen, setChosen] = useState<number | null>(() => flatten(nodes).at(-1)?.key ?? null);
   const [said, setSaid] = useState("");
+  // The same words twice in a row are still read out, because they change each time.
+  const told = useRef(false);
+  const announce = (text: string) => {
+    told.current = !told.current;
+    setSaid(told.current ? text : `${text}\u00a0`);
+  };
   const [focusKey, setFocusKey] = useState<number | null>(null);
   const program = useRef<HTMLOListElement>(null);
+  const palette = useRef<HTMLDivElement>(null);
   const drag = useRef<{ what: Drag; x: number; y: number; moved: boolean } | null>(null);
 
   const find = (id: string) => templates.find((t) => t.id === id);
@@ -65,7 +72,7 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
     program.current
       ?.querySelector(`[data-key="${wrongKey}"]`)
       ?.scrollIntoView({ block: "nearest" });
-  }, [wrongKey, marks]);
+  }, [wrongKey]);
 
   // Focus never gets lost: it follows the block that a key press chose.
   useLayoutEffect(() => {
@@ -79,7 +86,7 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
     setNodes(made.nodes);
     setChosen(made.key);
     const number = flatten(made.nodes).findIndex((node) => node.key === made.key) + 1;
-    setSaid(`${template.id} added as block ${number}`);
+    announce(`${template.id} added as block ${number}.`);
   };
 
   const removeBlock = (key: number) => {
@@ -89,9 +96,11 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
     const next = left[Math.min(index, left.length - 1)]?.key ?? null;
     setNodes(after);
     setChosen(next);
-    setFocusKey(next);
+    // Focus never gets lost: to the next block, or to the palette when none is left.
+    if (next === null) palette.current?.querySelector("button")?.focus();
+    else setFocusKey(next);
     const node = order[index];
-    setSaid(`Block ${index + 1}, ${node?.template ?? ""}, removed`);
+    announce(`Block ${index + 1}, ${node?.template ?? ""}, removed.`);
   };
 
   const moveBlock = (key: number, direction: -1 | 1) => {
@@ -102,7 +111,7 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
     setFocusKey(key);
     const number = flatten(after).findIndex((node) => node.key === key) + 1;
     const node = order.find((n) => n.key === key);
-    setSaid(`${node?.template ?? "Block"} moved to line ${number}`);
+    announce(`${node?.template ?? "Block"} moved to block ${number}.`);
   };
 
   const onBlockKey = (event: KeyboardEvent, key: number) => {
@@ -144,20 +153,14 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
         const template = find(now.what.template);
         if (template) addBlock(template, after);
       } else if (after !== now.what.key) {
-        const moving = order.find((node) => node.key === (now.what as { key: number }).key);
+        const key = now.what.key;
+        const moving = order.find((node) => node.key === key);
         if (!moving) return;
-        const template = find(moving.template);
-        if (!template) return;
-        // A move is a removal and an add of the same block, so it keeps what it holds.
-        const without = remove(nodes, moving.key);
-        const placed = add(without, template, after);
-        const filled = change(placed.nodes, placed.key, (node) => {
-          Object.assign(node, structuredClone(moving), { key: placed.key });
-        });
-        setNodes(filled);
-        setChosen(placed.key);
-        const number = flatten(filled).findIndex((node) => node.key === placed.key) + 1;
-        setSaid(`${moving.template} moved to line ${number}`);
+        const moved = moveAfter(nodes, key, after);
+        setNodes(moved);
+        setChosen(key);
+        const number = flatten(moved).findIndex((node) => node.key === key) + 1;
+        announce(`${moving.template} moved to block ${number}.`);
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -176,6 +179,7 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
         <input
           key={index}
           class="block-slot"
+          data-slot={piece.id}
           aria-label={`${piece.label}, block ${number}`}
           value={value}
           spellcheck={false}
@@ -206,7 +210,7 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
           title={on ? `Switch off the ${piece.label}` : `Switch on the ${piece.label}`}
           onClick={() => {
             setNodes((now) => change(now, node.key, (n) => (n.toggles[piece.id] = !on)));
-            setSaid(`${piece.label} ${on ? "off" : "on"} in block ${number}`);
+            announce(`${piece.label} ${on ? "off" : "on"} in block ${number}.`);
           }}
         >
           {piece.text.trim() || piece.text}
@@ -258,7 +262,7 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
                     data-handle={node.key}
                     tabIndex={chosen === node.key || (chosen === null && number === 1) ? 0 : -1}
                     role="button"
-                    aria-label={`Block ${number}: ${words(template, node)}${error ? ", has an error" : ""}`}
+                    aria-label={`Block ${number}: ${words(template, node)}${error ? ", has an error" : ""}${unknown ? ", Ferro does not know this yet" : ""}`}
                     title="Drag to move. Up and Down choose, Alt with them moves."
                     onFocus={() => setChosen(node.key)}
                     onClick={() => setChosen(node.key)}
@@ -313,7 +317,7 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
 
   return (
     <div class="card blocks">
-      <div class="palette" role="group" aria-label="Blocks to add">
+      <div class="palette" ref={palette} role="group" aria-label="Blocks to add">
         {templates.map((template) => (
           <button
             key={template.id}

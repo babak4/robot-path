@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromSource, moves, toSource, type BlockTemplate } from "../blocks";
-import { add, blockOfLine, change, move, remove } from "./blockOps";
+import { add, blockOfLine, change, move, moveAfter, remove } from "./blockOps";
 
 const templates: BlockTemplate[] = [
   ...moves,
@@ -44,6 +44,12 @@ describe("block changes", () => {
       "walk(1);\nloop {\n  turn_left();\n  turn_right();\n}",
     );
     expect(move(nodes, 1, -1, templates)).toBe(nodes); // already first
+  });
+  it("drags a block, with what it holds and its key, after another", () => {
+    const nodes = read("loop {\n  walk(3);\n}\nwalk(2);");
+    const moved = moveAfter(nodes, 1, 3);
+    expect(text(moved)).toBe("walk(2);\nloop {\n  walk(3);\n}");
+    expect(moved.map((n) => n.key)).toEqual([3, 1]);
   });
   it("knows which block wrote each line", () => {
     const nodes = read("walk(1);\nloop {\n  turn_left();\n}");

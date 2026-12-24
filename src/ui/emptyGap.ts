@@ -5,20 +5,23 @@ import type { Puzzle } from "../steps";
 
 export type Empty = { message: string; selector: string };
 
-export function emptyPart(puzzle: Puzzle, source: string): Empty | null {
+// gapValues: what is in each gap, as the editor holds it. Reading them back from the
+// source could shift them when a gap holds the template's own fixed text.
+export function emptyPart(puzzle: Puzzle, source: string, gapValues?: string[]): Empty | null {
   if (puzzle.gaps !== undefined) {
-    const values = valuesFrom(source, puzzle.gaps) ?? Array<string>(gapCount(puzzle.gaps)).fill("");
+    const values =
+      gapValues ?? valuesFrom(source, puzzle.gaps) ?? Array<string>(gapCount(puzzle.gaps)).fill("");
     const index = firstEmpty(values);
     if (index === null) return null;
     return { message: `Fill gap ${index + 1} first.`, selector: `[data-gap="${index + 1}"]` };
   }
   if (puzzle.blocks) {
     const nodes = fromSource(source, puzzle.blocks);
-    const number = nodes && emptySlot(nodes, puzzle.blocks);
-    if (!number) return null;
+    const empty = nodes && emptySlot(nodes, puzzle.blocks);
+    if (!empty) return null;
     return {
-      message: `Fill the empty space in block ${number} first.`,
-      selector: `[data-block-number="${number}"] input`,
+      message: `Fill the empty space in block ${empty.block} first.`,
+      selector: `[data-block-number="${empty.block}"] > div > .block-row [data-slot="${empty.slot}"]`,
     };
   }
   return null;

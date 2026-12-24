@@ -33,12 +33,13 @@ export function StepScreen(props: Props) {
   // A gap or slot left empty stops Run and Next line, and the focus goes to it.
   const [empty, setEmpty] = useState<string | null>(null);
   const ready = () => {
-    const found = emptyPart(puzzle, source.current);
+    const gaps = [...document.querySelectorAll<HTMLInputElement>("[data-gap]")];
+    const values = gaps.length > 0 ? gaps.map((input) => input.value) : undefined;
+    const found = emptyPart(puzzle, source.current, values);
     setEmpty(found?.message ?? null);
     if (!found) return true;
     reset();
-    const inputs = [...document.querySelectorAll<HTMLInputElement>(found.selector)];
-    (inputs.find((input) => input.value.trim() === "") ?? inputs[0])?.focus();
+    document.querySelector<HTMLElement>(found.selector)?.focus();
     return false;
   };
   const runSource = () => {
