@@ -1,5 +1,13 @@
 // What the screen is showing of a run. No timers and no page, so it can be tested alone.
-import { IDEA_WORDS, ideasIn, run, type Diagnostic, type Idea, type RunResult } from "../lang";
+import {
+  IDEA_WORDS,
+  ideasIn,
+  run,
+  type Diagnostic,
+  type Holding,
+  type Idea,
+  type RunResult,
+} from "../lang";
 import { lineGroups, type LineGroup } from "../render/playback";
 import type { Puzzle } from "../steps";
 import {
@@ -36,7 +44,8 @@ export type PlaybackAction =
 
 export type Showing = {
   robot: Robot;
-  crate: CratePlace;
+  crates: CratePlace[];
+  holdings: Holding[]; // who owns what, and who has borrowed it
   scanning: boolean; // only while the scan's own frame is on screen
   line: number | null; // the line being played
   diagnostics: Diagnostic[];
@@ -103,7 +112,8 @@ export function playbackReducer(state: PlaybackState, action: PlaybackAction): P
 export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): Showing {
   const nothing: Showing = {
     robot: map.robot,
-    crate: map.crate ? "ground" : null,
+    crates: (map.crates ?? []).map(() => "ground"),
+    holdings: [],
     scanning: false,
     line: null,
     diagnostics: [],
@@ -124,7 +134,9 @@ export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): 
   return {
     ...nothing,
     robot: frame?.robot ?? map.robot,
-    crate: frame ? frame.crate : nothing.crate,
+    crates: frame?.crates ?? nothing.crates,
+    // A thing that was not there, such as a crate from a failed pick_up, has the id 0.
+    holdings: frame?.holdings.filter(({ item }) => item.id > 0) ?? [],
     scanning: frame?.action === "scanning",
     line,
     outcome: shown === attempt.frames.length ? attempt.outcome : null,

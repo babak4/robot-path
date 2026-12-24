@@ -1,11 +1,12 @@
 export { RUST_NAMES_VERSION } from "./check";
-export { command, rustSignature, rustType, wrapForRustc } from "./commands";
+export { command, commandTypes, rustSignature, rustType, wrapForRustc } from "./commands";
 export { run } from "./run";
 export { defaultValue, sameValue } from "./values";
 export { TICK_LIMIT } from "./types";
 export type {
   CommandSignature,
   Diagnostic,
+  Holding,
   Host,
   Item,
   RunOptions,

@@ -1,4 +1,4 @@
-import type { Host, TraceArg, TraceEvent } from "../lang";
+import type { Host, Item, TraceArg, TraceEvent } from "../lang";
 import type { Blocker, CratePlace, Facing, Frame, MapSpec, Position, Robot, Tile } from "./types";
 
 // Clockwise, so turning right moves one place on.
@@ -26,8 +26,10 @@ function beside(robot: Position, place: Position | undefined): boolean {
 
 const CROSSABLE = new Set<Tile>(["grass", "path", "sand", "tracks", "dug"]);
 
-function blockerAt(map: MapSpec, crate: CratePlace, at: Position): Blocker | null {
-  if (crate === "ground" && same(map.crate, at)) return "crate";
+function blockerAt(map: MapSpec, crates: CratePlace[], at: Position): Blocker | null {
+  if (crates.some((place, index) => place === "ground" && same(map.crates?.[index], at))) {
+    return "crate";
+  }
   if (same(map.drone, at)) return "drone";
   const tile = map.tiles[at.y]?.[at.x];
   if (tile === undefined) return "edge";
@@ -39,35 +41,41 @@ function turned(robot: Robot, quarterTurns: number): Robot {
   return { ...robot, facing: FACINGS[index] ?? robot.facing };
 }
 
-// Commands whose work the map does not show yet. Each gives one frame, with Ferro still.
-const IN_PLACE = new Set(["take_lamp", "read", "charge", "pack"]);
-
 const NO_CRATE = "there was no crate beside Ferro";
 
-// What the crate commands do. Each gives where the crate is afterwards, or a problem.
+const moved = (crates: CratePlace[], index: number, to: CratePlace) =>
+  crates.map((place, at) => (at === index ? to : place));
+
+// What the crate commands do. Each gives where the crates are afterwards, or a problem.
+// result is the crate that pick_up gives. A crate that was not there has the id 0.
 function handle(
   command: string,
+  item: TraceArg | undefined,
   map: MapSpec,
   robot: Robot,
-  crate: CratePlace,
-): { crate: CratePlace; action?: "scanning"; problem?: string } | null {
+  crates: CratePlace[],
+): { crates: CratePlace[]; action?: "scanning"; problem?: string; result?: Item } | null {
+  const carrying = crates.includes("robot");
+  // The crate that the command was given, by its id.
+  const index = typeof item === "object" && "id" in item ? item.id - 1 : -1;
   if (command === "pick_up") {
-    if (crate === "ground" && beside(robot, map.crate)) return { crate: "robot" };
-    return {
-      crate,
-      problem: crate === "robot" ? "Ferro was already carrying the crate" : NO_CRATE,
-    };
-  }
-  if (command === "scan") {
-    if (crate === "robot" || (crate === "ground" && beside(robot, map.crate))) {
-      return { crate, action: "scanning" };
+    const near = crates.findIndex(
+      (place, at) => place === "ground" && beside(robot, map.crates?.[at]),
+    );
+    if (near >= 0) {
+      return { crates: moved(crates, near, "robot"), result: { type: "Crate", id: near + 1 } };
     }
-    return { crate, problem: NO_CRATE };
+    const problem = carrying ? "Ferro was already carrying the crate" : NO_CRATE;
+    return { crates, problem, result: { type: "Crate", id: 0 } };
   }
-  if (command === "give_to_drone") {
-    if (!beside(robot, map.drone)) return { crate, problem: "there was no drone beside Ferro" };
-    if (crate !== "robot") return { crate, problem: "Ferro was not carrying the crate" };
-    return { crate: "drone" };
+  if (command === "scan" && map.crates) {
+    if (crates[index] === "robot") return { crates, action: "scanning" };
+    return { crates, problem: NO_CRATE };
+  }
+  if (command === "give_to_drone" && map.drone) {
+    if (!beside(robot, map.drone)) return { crates, problem: "there was no drone beside Ferro" };
+    if (crates[index] !== "robot") return { crates, problem: "Ferro was not carrying the crate" };
+    return { crates: moved(crates, index, "drone") };
   }
   return null;
 }
@@ -107,10 +115,10 @@ function sayFor(
 export function startWorld(map: MapSpec): World {
   const frames: Frame[] = [];
   let robot = map.robot;
-  let crate: CratePlace = map.crate ? "ground" : null;
+  let crates: CratePlace[] = (map.crates ?? []).map(() => "ground");
   const given: Record<string, number> = {}; // how many of each command's inputs are used
 
-  const host: Host = ({ command, args, span, tick }) => {
+  const host: Host = ({ command, args, span, tick, holdings }) => {
     const addFrame = (
       blockedBy: Blocker | null = null,
       action: "scanning" | null = null,
@@ -123,7 +131,8 @@ export function startWorld(map: MapSpec): World {
         tick,
         command,
         blockedBy,
-        crate,
+        crates,
+        holdings,
         action,
         problem,
         said,
@@ -135,7 +144,7 @@ export function startWorld(map: MapSpec): World {
       addFrame(null, null, `Ferro was too far away to use ${command}`);
       return null;
     }
-    if (command === null || IN_PLACE.has(command)) {
+    if (command === null) {
       addFrame();
     } else if (command === "walk") {
       const tiles = args[0];
@@ -145,7 +154,7 @@ export function startWorld(map: MapSpec): World {
       if (tiles === 0) addFrame();
       for (let walked = 0; walked < tiles; walked++) {
         const next = ahead(robot);
-        const blocker = blockerAt(map, crate, next);
+        const blocker = blockerAt(map, crates, next);
         if (blocker) {
           addFrame(blocker);
           break;
@@ -175,11 +184,11 @@ export function startWorld(map: MapSpec): World {
       addFrame(null, null, null, said);
       return value;
     } else {
-      const handled = handle(command, map, robot, crate);
+      const handled = handle(command, args[0], map, robot, crates);
       if (handled) {
-        crate = handled.crate;
+        crates = handled.crates;
         addFrame(null, handled.action ?? null, handled.problem ?? null);
-        return null;
+        return handled.result ?? null;
       }
       const quarterTurns = QUARTER_TURNS[command];
       if (quarterTurns !== undefined) {

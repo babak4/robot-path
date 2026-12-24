@@ -44,7 +44,7 @@ export const step43: Step = {
       ["gggggggg", "ggrggcgg", "gggggggg", "gppppggg", "gggggggg", "ggcggrgg", "gggggggg"],
       { x: 1, y: 3, facing: "east" },
       null,
-      { crate: { x: 0, y: 3 }, drone: { x: 5, y: 3 } },
+      { crates: [{ x: 0, y: 3 }], drone: { x: 5, y: 3 } },
     ),
     commands,
     starter: "let crate_a = pick_up();\n",
