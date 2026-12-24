@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fillGaps, startWith, tabTo } from "./helpers";
+import { BEFORE_2_6, fillGaps, GAPS_2_6, startWith, tabTo } from "./helpers";
 
 const solution = "let crate_a = pick_up();\nscan(&crate_a);\nwalk(3);\ngive_to_drone(crate_a);";
 
@@ -17,17 +17,17 @@ async function expectRobot(page: Page, x: number, y: number) {
   await expect(robot).toHaveAttribute("data-y", String(y));
 }
 
-// Solves 2.1 and presses Next step, as a player would to reach 4.3.
+// Solves 2.6 and presses Next step, as a player would to reach 4.3.
 async function openStep43(page: Page) {
-  await startWith(page, ["1.1"]);
-  await fillGaps(page, ["distance", "1..4", "distance"]);
+  await startWith(page, BEFORE_2_6);
+  await fillGaps(page, GAPS_2_6);
   await runButton(page).click();
-  await expect(messages(page)).toContainText("You reached the beacon", { timeout: 10_000 });
+  await expect(messages(page)).toContainText("The cache is open", { timeout: 10_000 });
   await nextStepButton(page).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moves into functions");
 }
 
-test("goes from 2.1 to 4.3, with its starter, link and map", async ({ page }) => {
+test("goes from 2.6 to 4.3, with its starter, link and map", async ({ page }) => {
   await openStep43(page);
   await expect(page.getByText("Level 4, step 3")).toBeVisible();
   await expect(page.getByRole("link", { name: "Read the Rust docs (free)" })).toHaveAttribute(
@@ -101,16 +101,15 @@ test("says what is left when the crate is not handed over", async ({ page }) => 
   );
 });
 
-test("solves 2.1, then reaches and solves 4.3, with the keyboard alone", async ({ page }) => {
-  await startWith(page, ["1.1"]);
-  await tabTo(page, page.getByRole("textbox", { name: "Gap 1, line 1" }));
-  await page.keyboard.type("distance");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("1..4");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("distance");
+test("solves 2.6, then reaches and solves 4.3, with the keyboard alone", async ({ page }) => {
+  await startWith(page, BEFORE_2_6);
+  await tabTo(page, page.getByRole("textbox", { name: "Gap 1, line 2" }));
+  for (const [index, value] of GAPS_2_6.entries()) {
+    if (index > 0) await page.keyboard.press("Tab");
+    await page.keyboard.type(value);
+  }
   await page.keyboard.press("Enter"); // Enter in a gap runs the program
-  await expect(messages(page)).toContainText("You reached the beacon", { timeout: 10_000 });
+  await expect(messages(page)).toContainText("The cache is open", { timeout: 10_000 });
   await tabTo(page, nextStepButton(page));
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moves into functions");

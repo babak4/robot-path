@@ -16,6 +16,13 @@ export async function startWith(page: Page, solved: string[]) {
   await page.reload();
 }
 
+// Every step of level 1, and every step before 2.6, for startWith.
+export const LEVEL_1 = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"];
+export const BEFORE_2_6 = [...LEVEL_1, "2.1", "2.2", "2.3", "2.4", "2.5"];
+
+// The gaps of step 2.6, filled in.
+export const GAPS_2_6 = ["dial * 3", "mut total", "1..=3", "open_cache(total)"];
+
 // Enters a program of the three moves with the blocks, by mouse, one line at a time.
 export async function enterBlocks(page: Page, source: string) {
   const remove = page.getByRole("button", { name: "Remove block 1", exact: true });
