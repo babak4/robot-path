@@ -501,9 +501,8 @@ class Lowering {
   }
 
   private for({ variable, start, end, body, header }: ForExpr): void {
-    // The type checker refuses a for over anything but a range.
-    if (!end) throw new Error("A for came with no range.");
-    const ends = [this.operand(start), this.operand(end)];
+    // With no range, the type checker lets only an array through, which is Copy.
+    const ends = end ? [this.operand(start), this.operand(end)] : [this.operand(start)];
     for (const value of ends) this.use(value, value.span);
     const range = this.temporary(header);
     this.cut();
@@ -524,7 +523,7 @@ class Lowering {
         this.lower(body, this.temporary(body.span));
       });
     });
-    const bounds = { start: start.span.start, end: end.span.end, line: start.span.line };
+    const bounds = { start: start.span.start, end: (end ?? start).span.end, line: start.span.line };
     this.choice(body, null, [bounds]);
   }
 

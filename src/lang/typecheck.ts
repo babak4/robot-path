@@ -805,6 +805,12 @@ class Checker {
     const refuse = (): never => {
       throw new Unsupported(start.span, "a for over something that is not a range of numbers");
     };
+    if (!end && first.kind === "array") {
+      // for v in an array goes through its items, by value.
+      this.variables.set(variable, first.of);
+      this.body(body, false);
+      return UNIT;
+    }
     if (!end && first.kind !== "error") {
       this.notAnIterator(variable, start, first, refuse);
       this.variables.set(variable, { kind: "open", settled: null });

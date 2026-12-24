@@ -244,24 +244,27 @@ class Interpreter {
   }
 
   private *for({ variable, start, end, inclusive, body, header }: ForExpr): Work {
-    // The checks refuse a for over anything but a range.
-    if (!end) throw new Error("A for came with no range.");
+    // With no range, the checks let only an array through.
+    let items: TraceValue[] | null = null;
     let next = 0;
     let last = 0;
     for (let first = true; ; first = false) {
       // Each check is a tick. The first one also works out both ends of the range.
       const around = this.begin(header);
       try {
-        if (first) {
+        if (first && end) {
           next = Number(yield this.value(start));
           last = Number(yield this.value(end));
           if (!inclusive) last -= 1;
+        } else if (first) {
+          items = listOf(yield this.value(start));
+          last = items.length - 1;
         }
       } finally {
         this.end(around);
       }
       if (next > last) return null;
-      this.variables.set(variable, next);
+      this.variables.set(variable, items ? (items[next] ?? null) : next);
       next += 1;
       if (!(yield this.pass(body))) return null;
     }

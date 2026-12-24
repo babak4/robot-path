@@ -338,7 +338,8 @@ class Parser {
     this.expect("(");
     const params: FunctionItem["params"] = [];
     while (!this.take(")")) {
-      const variable = this.variable(this.name(), false);
+      const mutable = this.take("mut") !== undefined;
+      const variable = this.variable(this.name(), mutable);
       this.expect(":");
       params.push({ variable, annotation: this.typeNode() });
       if (!this.take(",") && !this.is(")")) this.refuse(this.next());
@@ -410,7 +411,9 @@ class Parser {
   }
 
   private forFrom(first: Span): ForExpr {
-    const variable = this.variable(this.name(), false);
+    // for _ in ... gives each value no name.
+    const underscore = this.take("_");
+    const variable = this.variable(underscore ?? this.name(), false);
     this.expect("in");
     const start = this.condition(first);
     const range = this.take("..") ?? this.take("..=");

@@ -20,6 +20,13 @@ describe("tuples and arrays", () => {
     expect(given(source)).toEqual([[88], [91], [97], [104]]);
     expect(given("let f = [7; 3];\nwalk(f.len() as u32 + f[2]);")).toEqual([[10]]);
   });
+  it("goes through an array with for, and with an underscore", () => {
+    expect(given("let f = [88, 91];\nfor v in f {\n  tune(v);\n}")).toEqual([[88], [91]]);
+    expect(given("for _ in [5, 6, 7] {\n  turn_left();\n}")).toEqual([[], [], []]);
+  });
+  it("lets a parameter with mut change", () => {
+    expect(given("fn far(mut n: u32) {\n  n += 1;\n  walk(n);\n}\nfar(2);")).toEqual([[3]]);
+  });
   it("gives a command's tuple its default when nothing answers", () => {
     expect(given("let p = locate();\nsend_position(p);")).toEqual([[], [{ list: [0, 0] }]]);
   });
@@ -66,7 +73,6 @@ describe("tuples and arrays", () => {
     "let a = [1, 2];\na[0] = 3;",
     "let t = (String::new(), 1);",
     "let f = [1, 2];\nlet i = 5;\ntune(f[i]);",
-    "let f = [1, 2];\nfor v in f {\n  tune(v);\n}",
     "let t = ((1, 2), 3);",
     "let f = [0; 5000];",
     "let p = locate();\nlet z = p.2;",

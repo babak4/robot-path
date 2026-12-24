@@ -268,5 +268,50 @@
         "line": 2
       }
     ]
+  },
+  {
+    "name": "accepted: for over an array",
+    "source": "let f = [88, 91, 97];\nfor v in f {\n  tune(v);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: for over an array written straight in",
+    "source": "for v in [1, 2, 3] {\n  walk(v);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: for over an array, then the array again",
+    "source": "let f = [1, 2];\nfor v in f {\n  tune(v);\n}\ntune(f[0]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: for with an underscore over an array",
+    "source": "for _ in [1, 2] {\n  turn_left();\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: for over an array of bools",
+    "source": "for open in [true, false] {\n  if open {\n    walk(1);\n  }\n}",
+    "expect": []
+  },
+  {
+    "name": "E0308: an i32 item given to tune",
+    "source": "let f: [i32; 2] = [1, 2];\nfor v in f {\n  tune(v);\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0384: an item changed without mut",
+    "source": "for v in [1, 2] {\n  v += 1;\n  tune(v);\n}",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 2
+      }
+    ]
   }
 ]

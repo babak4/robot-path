@@ -1948,5 +1948,35 @@
         "line": 2
       }
     ]
+  },
+  {
+    "name": "accepted: for with an underscore",
+    "source": "for _ in 0..4 {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: for with an underscore over a range in a variable",
+    "source": "let n = 3;\nfor _ in 1..=n {\n  turn_left();\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: mut on a parameter",
+    "source": "fn far(mut n: u32) -> u32 {\n  n += 1;\n  n\n}\nwalk(far(2));",
+    "expect": []
+  },
+  {
+    "name": "accepted: mut on one of two parameters",
+    "source": "fn f(a: u32, mut b: u32) {\n  b *= a;\n  walk(b);\n}\nf(2, 3);",
+    "expect": []
+  },
+  {
+    "name": "E0384: a parameter changed without mut",
+    "source": "fn far(n: u32) -> u32 {\n  n += 1;\n  n\n}\nwalk(far(2));",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 2
+      }
+    ]
   }
 ]
