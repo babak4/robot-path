@@ -373,9 +373,7 @@ class Parser {
   }
 
   private forFrom(first: Span): ForExpr {
-    // for _ in: "_" is a keyword, so no expression can name this variable.
-    const named = this.peek()?.text === "_" ? this.next() : this.name();
-    const variable = this.variable(named, false);
+    const variable = this.variable(this.name(), false);
     this.expect("in");
     const start = this.condition(first);
     const range = this.take("..") ?? this.take("..=");

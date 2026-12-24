@@ -123,20 +123,5 @@
     "name": "for over a range is fine after an E0277 fix",
     "source": "for distance in 1..4 {\n  walk(distance);\n  turn_left();\n  walk(1);\n  turn_right();\n}",
     "expect": []
-  },
-  {
-    "name": "accepted: for _ over a range",
-    "source": "for _ in 0..3 {\n  walk(1);\n}",
-    "expect": []
-  },
-  {
-    "name": "E0384: a mut variable is still needed for a count in for _",
-    "source": "let count = 0;\nfor _ in 0..2 {\n  count += 1;\n}\nwalk(count);",
-    "expect": [
-      {
-        "code": "E0384",
-        "line": 3
-      }
-    ]
   }
 ]
