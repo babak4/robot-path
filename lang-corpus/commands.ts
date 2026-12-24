@@ -34,6 +34,22 @@ export const commands: CommandSignature[] = [
   command("fn take_rope() -> [u32; 6]"),
   command("fn tie(part: &[u32])"),
   command("fn mark(part: &mut [u32])"),
+  command("fn set_fuel(level: u32)"),
+  command("fn set_doors(closed: bool)"),
+  command("fn show_fuel(level: u32)"),
+  command("fn start_engines(fuel: u32)"),
+  command("fn crew_list() -> Vec<String>"),
+  command("fn board(name: &str)"),
+  command("fn count_crew(aboard: usize)"),
+  command("fn find_part(name: &str) -> Option<Part>"),
+  command("fn fit(part: Part)", "the engine"),
+  command("fn use_spare()"),
+  command("fn read_log(name: &str) -> String"),
+  command("fn broadcast(message: &str)"),
+  command("fn read_fuel() -> u32"),
+  command("fn add_fuel(litres: u32)"),
+  command("fn close_hatch()"),
+  command("fn launch()"),
 ];
 
 // The command types that have .clone().
