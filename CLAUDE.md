@@ -14,10 +14,12 @@ A browser game that teaches Rust to a Python programmer. The player writes Rust 
 
 ## How to work
 
+- M0 to M3 are built. M4 to M8 follow `docs/superpowers/plans/2026-12-24-m4-to-m8.md`, with the content of each step in `2026-12-24-m4-to-m8-step-sheets.md` beside it.
 - Work on one milestone at a time, in order. Tick its boxes in the plan as you finish them.
 - Do not start the next milestone until the current "Done when" list is met.
-- Use a branch per milestone and small commits.
-- Ask the owner before changing the PRD, the scoring rules, the Rust subset or the list of steps.
+- M4 to M8 are built unattended. Do not stop to ask. Decide, write it in `docs/decisions/`, and carry on. The plan says how.
+- M4 to M8 go on one branch and in one pull request, with one commit for each milestone. The plan says how to keep unfinished work safe.
+- Do not change the PRD's wording, the scoring rules or the list of steps. The plan says when the Rust subset may be narrowed.
 
 ## Rules that are easy to break
 

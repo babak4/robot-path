@@ -6,6 +6,22 @@ The hardest part is the ownership checker, so it is proved early, on step 4.3, b
 
 **Words used here:** a *level* is a group (0 to 7), a *step* is one puzzle, and a *tick* is one executed instruction inside the interpreter.
 
+## Where things stand
+
+As of 24 December 2026, on `main`:
+
+| Milestone | State | Details |
+| --- | --- | --- |
+| M0. Project setup | Done | |
+| M1. One playable step | Done | [Plan](superpowers/plans/2026-12-22-m1-playable-step.md) |
+| M2. Ownership checker | Done | [Plan](superpowers/plans/2026-12-23-m2-ownership-checker.md) |
+| M3. Scoring, hints and saving | Done, apart from two boxes that need a full level | They are finished in M5 |
+| M4 to M8 | Not started | [Plan](superpowers/plans/2026-12-24-m4-to-m8.md) and [step sheets](superpowers/plans/2026-12-24-m4-to-m8-step-sheets.md) |
+
+Steps 1.1 and 4.3 are in the game, out of 41. A draft of 5.4 is checked but not in the game. Neither step has a remix yet.
+
+**M4 to M8 are built in one run with nobody to ask.** The plan for them answers every open question, and says what to do when something is unclear. Where it differs from this file on how to work, it wins. Choices made along the way are in [decisions](decisions/README.md).
+
 ## 1. Technical decisions
 
 | Area | Choice | Why |
@@ -59,7 +75,7 @@ tests/
 
 ## 3. Core data shapes
 
-These are starting points. Refine them in milestone 1, then keep them stable.
+These were the starting points. The real ones are now in `src/lang/types.ts`, `src/steps/types.ts` and `src/world/types.ts`, and the plan for M4 to M8 says how they grow.
 
 ```ts
 type Diagnostic = {
@@ -162,7 +178,7 @@ Test these rows, then test every hint count from 0 to 6 against every bonus coun
 
 ### Details the PRD leaves open
 
-These are the plan's defaults. Change them here if you disagree.
+These are the plan's defaults, and they are built in `src/progress`.
 
 - A hint counts as used the moment the player confirms it, and this is saved at once. Reloading does not undo it.
 - A level is settled once, when its sixth step is solved. If it is blocked, it is checked again after each successful replay.
@@ -221,15 +237,16 @@ This is the main technical risk. Build it before writing more content.
 
 - [x] Scoring module with the tests in section 5
 - [x] Paid hint with its price and a confirmation
-- [ ] Cell count in the header, and a level summary screen
-- [ ] Replay with the changed puzzle
+- [x] Cell count in the header
+- [ ] A level summary screen (in M5)
+- [ ] Replay with the changed puzzle (the button is built, and the first remixes come in M4 and M5)
 - [x] Move between open steps, and replay any finished step for practice
 - [x] Saving in the browser, with a version number and a safe fallback when storage is unavailable
 - [x] Copy and restore a save code, rejecting damaged codes with a clear message
 
 **Done when:** all scoring tests pass, and a browser test covers pass, perfect, bonus spent, blocked and recovered.
 
-**Status, 24 December 2026:** under way. The cell count is in the header, and the level summary is written into the success card of a level's sixth step. Pass, perfect, bonus spent, blocked and recovered are covered by unit tests in `src/progress`. Replay with the changed puzzle is wired up (a "Win a cell back" button while a level is blocked), but no step has a remix yet. The browser test for these, and for replay, needs a level with six steps and remixes, which arrive in M5.
+**Status, 24 December 2026:** built, apart from the two boxes above. The level summary is written into the success card of a level's sixth step. Pass, perfect, bonus spent, blocked and recovered are covered by unit tests in `src/progress`. Replay with the changed puzzle is wired up (a "Win a cell back" button while a level is blocked), but no step has a remix yet. The browser test for these, and for replay, needs a level with six steps and remixes, so these boxes are finished in M5, Task 5.3.
 
 ### M4. Input for levels 1 and 2 (M)
 
@@ -238,7 +255,7 @@ This is the main technical risk. Build it before writing more content.
 - [ ] Gap filling inside real code
 - [ ] The same source text path for blocks, gaps and typing
 
-**Done when:** one step in each mode can be completed using only the keyboard.
+**Done when:** one step in each mode can be completed using only the keyboard. These are 1.1 (blocks), 2.1 (gaps) and 4.3 (typed).
 
 ### M5. Levels 1 to 3 (L)
 
@@ -250,7 +267,7 @@ This is the main technical risk. Build it before writing more content.
 
 **Done when:** all 18 steps and their remixes pass the Rust check and the browser tests.
 
-**Ask the owner to play levels 1 to 3 here.** This is the cheapest point to change difficulty.
+The owner is asked to play levels 1 to 3, in `docs/OWNER_CHECKS.md`. The work does not wait for this, because steps are data and can still be changed.
 
 ### M6. Levels 4 to 6 (L)
 
@@ -272,7 +289,7 @@ This is the main technical risk. Build it before writing more content.
 - [ ] Checklists for doing both on a real computer, covering macOS, Windows and Linux
 - [ ] Confirm every command and claim against the current Cargo and rustup documentation
 
-**Done when:** each step can be completed, and its checklist has been followed on at least one real computer.
+**Done when:** each step can be completed, and the Linux checklist has been followed on the machine that builds the game. The owner follows the macOS and Windows ones from `docs/OWNER_CHECKS.md`.
 
 ### M8. Finish and release (M)
 
@@ -283,7 +300,7 @@ This is the main technical risk. Build it before writing more content.
 - [ ] "See the real thing" on every Rust step
 - [ ] Full keyboard run through all 41 steps
 - [ ] Tested in Chrome, Safari and Firefox at 1280 × 720 and larger
-- [ ] Deliver the finished file as one private web page, agreeing with the owner where it is hosted
+- [ ] Keep the finished file as a private GitHub Actions artifact. The owner chooses later where it is hosted
 
 **Done when:** every box in the PRD's "Delivery and checks" section is ticked, with a test or a note as evidence.
 

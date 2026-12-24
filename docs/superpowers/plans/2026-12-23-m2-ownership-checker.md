@@ -10,32 +10,20 @@
 
 **Spec:** `docs/PRD.md`, `docs/IMPLEMENTATION_PLAN.md` (sections 2 to 4 and M2).
 
-## Where we stopped (23 December 2026)
+## Status
 
-Tasks 1 to 4 are built and reviewed, up to `d07b603`. **Task 5 is next and has not been started.** The owner asked to stop here, and then to push this work straight to `main`, without a pull request. The review of the whole of M2 has not been done yet.
+Done. Tasks 1 to 4 were pushed to `main` on 23 and 24 December 2026. Task 5 was merged on 24 December in pull request #6, with three small fixes in #7. This file is kept as a record. What is left of the game is in the [plan for M4 to M8](2026-12-24-m4-to-m8.md).
 
-Checked at `d07b603`: `npm run check`, `npm run test:e2e` (33 tests), `npm run verify:rust` (658 corpus programs) and `npm run fuzz:rust -- --seed 1 --count 1000` all pass.
+Checked on `main` on 24 December: `npm run check` (1,301 unit tests) and `npm run verify:rust` (661 corpus programs) pass. `npm run test:e2e` has one test that sometimes fails, "never loses a save it cannot read". The plan for M4 fixes it.
 
-Since then, `ee1fe0f` made the ownership checks faster on very long programs, because a speed test failed on GitHub's slower machine. No answer changed.
-
-### To carry on
-
-1. Start a new branch from `main`. Run `npm run check` and `npm run verify:rust` to see that they still pass.
-2. Do Task 5 below: step 4.3 in the game, a test version of 5.4, "In plain words: " on the screen, browser tests, M2's boxes and the README's status.
-3. Review Task 5, then review the whole of M2 once, from `0bce244` (the last commit before it). Look at the "Small things put off" list in that review.
-4. Stop for the owner's review. Push and open a pull request only when the owner asks.
-5. Do not start M3 before M2's "Done when" list is met. M3 to M8 are in `docs/IMPLEMENTATION_PLAN.md`.
-
-On the machine where this was built, `.superpowers/sdd/2026-12-23-m2-ownership-checker/` (not in git) holds the ledger `progress.md`, a report for each task and the reviewers' test programs. They help but are not needed.
-
-### For whoever does Task 5
+### How the parts fit
 
 - The path of a program: `parser.ts`, `check.ts` and `typecheck.ts`, `cfg.ts` (the graph), `moves.ts`, `borrows.ts` with `borrow-errors.ts` and `given-back.ts`, `constants.ts`, then `interpret.ts`. `run.ts` puts them in order.
 - A trace event has `command` (null for a tick that is not a command), `args` and `result`. Crates are numbered items.
 - A command's `givenTo` gives the PRD's words, "you gave crate_a to the drone".
 - A call's line is visited before and after its function's lines, so line numbers can go backwards during playback.
-- `plain` texts already read on after "In plain words: ". The label is not on the screen yet.
-- A run that hits the tick limit while Ferro is on the beacon counts as reached. Look at this again now that loops exist.
+- `plain` texts read on after "In plain words: ", which the screen shows before them.
+- A run that hits the tick limit while Ferro is on the beacon counts as reached. M5 changes this.
 
 ### Questions for the owner
 
@@ -64,6 +52,8 @@ On the machine where this was built, `.superpowers/sdd/2026-12-23-m2-ownership-c
 - `typecheck.ts` is long. Split it when it next grows.
 
 ### Kept for later milestones
+
+The plan for M4 to M8 covers the first two and the last.
 
 - M4 changes step 1.1 to blocks, and M5 adds its replay puzzle.
 - M5: the underside of the island only fits maps near 8 by 7 tiles.
