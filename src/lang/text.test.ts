@@ -38,6 +38,28 @@ describe("text", () => {
     });
     if (result.kind === "error") expect(result.diagnostics[0]?.plain).toMatch(/String::from/);
   });
+  it.each([
+    [
+      'let mut sign: String = "FERRO";',
+      "sign is declared as a String, but this is a &str. Make a String from it, like this: String::from(...).",
+    ],
+    [
+      'let sign = String::from("F");\nsend(sign);',
+      "send needs message to be a &str, but this is a String. Lend it with &, like this: &sign.",
+    ],
+    [
+      "let s = receive();\nlet n: u32 = s.parse();",
+      "n is declared as a u32, but this is a Result, which may hold a number or a problem. Add .unwrap() to get the number out.",
+    ],
+    [
+      'let sign = String::from("F");\nsign.push_str("-7");',
+      "sign was made without mut, so it cannot be lent out for changes on line 2. Write let mut sign on line 1.",
+    ],
+  ])("explains %j in plain words", (source, plain) => {
+    const result = run(source, commands);
+    if (result.kind !== "error") throw new Error("expected an error");
+    expect(result.diagnostics[0]?.plain).toBe(plain);
+  });
   it("gives the default empty text when nothing answers", () => {
     expect(sent("let s = receive();\nsend(&s);")).toEqual([[], [""]]);
   });

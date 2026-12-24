@@ -82,6 +82,21 @@ function lastValue(expr: Expr): Span {
   return last.kind === "expr" ? last.expr.span : last.span;
 }
 
+// More words for a mix-up between String and &str, or a Result left unwrapped.
+function textAdvice(expr: Expr, actual: Ty, wanted: Ty): string {
+  const from = resolve(actual);
+  const to = resolve(wanted);
+  const isStr = (ty: Ty) => ty.kind === "ref" && !ty.mutable && resolve(ty.to).kind === "str";
+  if (to.kind === "String" && isStr(from)) {
+    return " Make a String from it, like this: String::from(...).";
+  }
+  if (isStr(to) && from.kind === "String" && expr.kind === "name") {
+    return ` Lend it with &, like this: &${expr.name}.`;
+  }
+  if (from.kind === "result") return " Add .unwrap() to get the number out.";
+  return "";
+}
+
 // Whether every part of a tuple or array is a number or a bool.
 function holdsOnlyCopies(ty: Ty): boolean {
   const found = resolve(ty);
@@ -177,7 +192,8 @@ class Checker {
   check(expr: Expr, wanted: Wanted): Ty {
     const ty = this.typeOf(expr, wanted);
     if (wanted && !passesOn(expr) && !coerce(ty, wanted.ty)) {
-      this.mismatch(expr.span, wanted, ty);
+      const base = `${wanted.lead} ${inWords(wanted.ty)}, but this is ${inWords(ty)}.`;
+      this.mismatch(expr.span, wanted, ty, base + textAdvice(expr, ty, wanted.ty));
     }
     return ty;
   }
@@ -558,7 +574,7 @@ class Checker {
     const called = this.called(target, expr.span);
     const { signature, params, result } = called;
     const given = expr.args.length;
-    const wrong: { span: Span; wanted: NonNullable<Wanted>; ty: Ty }[] = [];
+    const wrong: { arg: Expr; span: Span; wanted: NonNullable<Wanted>; ty: Ty }[] = [];
     expr.args.forEach((arg, index) => {
       const ty = params[index];
       const name = signature.params[index]?.name;
@@ -577,7 +593,7 @@ class Checker {
       const actual = this.typeOf(arg, wanted);
       const literal = this.literals.at(-1);
       if (literal?.expr === arg) literal.givenTo = expr.name;
-      if (!coerce(actual, ty)) wrong.push({ span: arg.span, wanted, ty: actual });
+      if (!coerce(actual, ty)) wrong.push({ arg, span: arg.span, wanted, ty: actual });
     });
 
     const [first] = wrong;
@@ -597,7 +613,9 @@ class Checker {
         expr.nameSpan,
       );
     } else if (first) {
-      this.mismatch(first.span, first.wanted, first.ty);
+      const { wanted, ty } = first;
+      const plain = `${wanted.lead} ${inWords(wanted.ty)}, but this is ${inWords(ty)}.`;
+      this.mismatch(first.span, wanted, ty, plain + textAdvice(first.arg, ty, wanted.ty));
     }
     return result;
   }

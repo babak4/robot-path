@@ -313,5 +313,75 @@
         "line": 2
       }
     ]
+  },
+  {
+    "name": "E0277: an index that is a u8",
+    "source": "let f = [1, 2, 3];\nlet i: u8 = 2;\nwalk(f[i]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: a u32 index from a parameter",
+    "source": "fn pick(f: [u32; 3], i: u32) -> u32 {\n  f[i]\n}\ntune(pick([1, 2, 3], 1));",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0277: a u32 index in a for",
+    "source": "let f = [5, 6];\nfor i in 0..2u32 {\n  tune(f[i]);\n}",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: a written u32 index",
+    "source": "let f = [5, 6];\ntune(f[1u32]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0277: an i32 index from set_offset's type",
+    "source": "let f = [true, false];\nlet i: i32 = 1;\nif f[i] {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: an index from a command's result",
+    "source": "let f = [5, 6];\nlet p = locate();\ntune(f[p.0]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: an index of a bool array by u32",
+    "source": "let open: [bool; 2] = [true, false];\nlet i: u32 = 0;\nif open[i] {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
   }
 ]

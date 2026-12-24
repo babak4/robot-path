@@ -398,5 +398,165 @@
         "line": 3
       }
     ]
+  },
+  {
+    "name": "E0369: a &str variable and written text",
+    "source": "let a = \"WREN\";\nlet b = a + \"-CREW\";\nsend(b);",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: written text and a &str variable",
+    "source": "let b = \"-CREW\";\nlet c = \"WREN\" + b;",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: a &str added to itself",
+    "source": "let s = \"ab\";\nlet t = s + s;",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: inside a function",
+    "source": "fn join(a: &str, b: &str) {\n  let c = a + b;\n}\njoin(\"a\", \"b\");",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: given straight to send",
+    "source": "send(\"FERRO\" + \"-7\");",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0369: after a trim",
+    "source": "let s = receive();\nlet t = s.trim() + \"!\";",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: on line 3",
+    "source": "walk(1);\nturn_left();\nlet sign = \"A\" + \"B\";",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0369: in an if",
+    "source": "let a = \"A\";\nif true {\n  let b = a + \"B\";\n}",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on a parameter",
+    "source": "fn shout(words: String) {\n  words.push_str(\"!\");\n  send(&words);\n}\nshout(String::from(\"hi\"));",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str after String::new",
+    "source": "let s = String::new();\ns.push_str(\"a\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str in a loop",
+    "source": "let s = String::new();\nfor _ in 0..3 {\n  s.push_str(\"a\");\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on a clone",
+    "source": "let a = String::from(\"A\");\nlet b = a.clone();\nb.push_str(\"B\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on a String moved into a variable",
+    "source": "let mut a = String::from(\"A\");\na.push_str(\"x\");\nlet b = a;\nb.push_str(\"B\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str in an if",
+    "source": "let s = String::from(\"A\");\nif s.len() > 0 {\n  s.push_str(\"B\");\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on to_string",
+    "source": "let s = \"A\".to_string();\ns.push_str(\"B\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str of another String",
+    "source": "let a = String::from(\"A\");\nlet b = String::from(\"B\");\na.push_str(&b);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
   }
 ]
