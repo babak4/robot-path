@@ -374,7 +374,8 @@ describe("code the interpreter cannot judge", () => {
     "main();",
     "walk(-1);",
     "walk(1.5);",
-    'walk("a");',
+    'walk("a\\q");',
+    'walk("a);',
     "walk(3); } fn f() {",
     'println!("hi");',
     "Some(3);",
@@ -425,7 +426,7 @@ describe("code the interpreter cannot judge", () => {
       span: span(14, 15, 2),
       what: "a negative number",
     });
-    expect(run('walk("a");', commands)).toMatchObject({ what: "text in quotes" });
+    expect(run('walk("a);', commands)).toMatchObject({ what: "text in quotes with no end" });
     expect(run("struct A;", commands)).toMatchObject({ what: "the keyword struct" });
   });
 

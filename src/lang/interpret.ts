@@ -13,6 +13,7 @@ import {
   type Expr,
   type ForExpr,
   type IfExpr,
+  type MethodExpr,
   type Program,
   type UnaryExpr,
   type Variable,
@@ -27,7 +28,7 @@ import {
   type TraceEvent,
   type Value as TraceValue,
 } from "./types";
-import { defaultValue } from "./values";
+import { defaultValue, trimRust, utf8Length } from "./values";
 
 // null is (). A borrowed value is the value itself: nothing can tell them apart yet.
 type Value = TraceValue | null;
@@ -141,7 +142,12 @@ class Interpreter {
       case "number":
         return Number(digits(expr.text));
       case "bool":
+      case "string":
         return expr.value;
+      case "path":
+        return expr.name === "new" ? "" : String(yield this.value(expr.args[0] ?? expr));
+      case "method":
+        return yield this.method(expr);
       case "unit":
         return null;
       case "name":
@@ -250,6 +256,26 @@ class Interpreter {
     }
   }
 
+  private *method({ receiver, name, args }: MethodExpr): Work {
+    const text = String(yield this.value(receiver));
+    const values: Value[] = [];
+    for (const arg of args) values.push(yield this.value(arg));
+    switch (name) {
+      case "len":
+        return utf8Length(text);
+      case "trim":
+        return trimRust(text);
+      case "push_str": {
+        // The type checker lets push_str change only a variable.
+        if (receiver.kind !== "name" || !receiver.variable) throw new Error("push_str on a value.");
+        this.variables.set(receiver.variable, text + String(values[0]));
+        return null;
+      }
+      default:
+        return text; // to_string and clone
+    }
+  }
+
   private *unary({ operator, operand, type, span }: UnaryExpr): Work {
     // -2147483648 fits an i32, though 2147483648 does not.
     if (operator === "-" && operand.kind === "number") return -Number(digits(operand.text)) + 0;
@@ -266,6 +292,10 @@ class Interpreter {
     if (operator === "&&") return first ? yield this.value(right) : false;
     if (operator === "||") return first ? true : yield this.value(right);
     const second = yield this.value(right);
+    if (typeof first === "string") {
+      if (operator === "+") return first + String(second);
+      return operator === "==" ? first === second : first !== second;
+    }
     if (!isSum(operator)) return compare(operator, first as number, second as number);
     return sum(operator, Number(first), Number(second), numberType(type) ?? "i32", span);
   }

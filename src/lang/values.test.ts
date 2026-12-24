@@ -39,9 +39,9 @@ describe("sameValue", () => {
 
 describe("a command of a type the checker cannot judge yet", () => {
   it("is unsupported where it is called, and harmless elsewhere", () => {
-    const commands = [command("fn read_sign() -> String"), command("fn walk(tiles: u32)")];
+    const commands = [command("fn where_am_i() -> (u32, u32)"), command("fn walk(tiles: u32)")];
     expect(run("walk(1);", commands).kind).toBe("trace");
-    const result = run("walk(1);\nread_sign();", commands);
+    const result = run("walk(1);\nwhere_am_i();", commands);
     expect(result).toMatchObject({ kind: "unsupported", span: { line: 2 } });
   });
 });
