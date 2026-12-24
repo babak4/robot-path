@@ -3,7 +3,9 @@
 // are taken only if no other way shows a move, and the value was there on every way in.
 //
 // One answer is worked out for all the places at once, block by block, so that a value
-// used thousands of times is not walked back from thousands of times.
+// used thousands of times is not walked back from thousands of times. It is worked out for
+// all the variables at once too, so that thousands of values are not walked through the
+// blocks one by one.
 import type { Graph, Local, Point } from "./cfg";
 import { writes, type At, type Flow } from "./flow";
 import { Unsupported } from "./lexer";
@@ -16,8 +18,24 @@ export type Site = { point: Move; at: At; back: boolean };
 // A point that moves the variable or gives it a value. move numbers the moves.
 type Touch = { index: number; move: number | null };
 
-// The moves of one variable that may reach the start of each block, one bit for each.
-type Reach = bigint[];
+// A set of bits for the start of each block.
+type Sets = bigint[];
+
+// A set of thousands of bits is large. Most blocks change nothing, so one that says the
+// same as another is kept as the same set and not as a copy of it.
+const union = (a: bigint, b: bigint) => (a === 0n ? b : b === 0n || a === b ? a : a | b);
+const without = (set: bigint, taken: bigint) => {
+  const gone = set === 0n ? set : set & taken;
+  return gone === 0n ? set : set ^ gone;
+};
+
+// What each block does. A set of moves loses the bits in kill on its way through, and then
+// gains those in gen. touched has a bit for each variable that the block does things to.
+type Effects = { kill: bigint[]; gen: bigint[]; touched: bigint[] };
+
+// The moves of every variable that may reach the start of each block, one bit for each,
+// and the bits that changed in each pass over the blocks.
+type Reach = { sets: Sets; changed: bigint[] };
 
 // Past these, a program takes too long to check. No player writes one.
 const MOST_MOVES_AT_ONCE = 64;
@@ -28,9 +46,18 @@ class Variable {
   readonly moves: { point: Move; at: At }[] = [];
   // Where the variable was found moved, by block, in order.
   readonly uses = new Map<number, number[]>();
-  onward: Reach | null = null; // without the steps back round a loop
-  any: Reach | null = null; // by any way
-  clean: boolean[] | null = null; // whether a way from the start leaves it alone
+  // Where its moves start among the bits for the moves of all variables.
+  offset = 0;
+  // The walks that have been counted against the limit for this variable.
+  readonly counted = new Set<"onward" | "clean" | "any">();
+
+  // number is its bit among the variables.
+  constructor(readonly number: number) {}
+
+  // The bits for its moves, among those of all variables.
+  mask(): bigint {
+    return ((1n << BigInt(this.moves.length)) - 1n) << BigInt(this.offset);
+  }
 }
 
 // The number of the last thing in an ordered list that comes before index, or -1.
@@ -48,6 +75,11 @@ function lastBefore<T>(list: T[], index: number, of: (item: T) => number): numbe
 
 export class Moves {
   private readonly variables = new Map<Local, Variable>();
+  // Worked out when first asked for, since a program with no mistake never asks.
+  private done: Effects | null = null;
+  private onward: Reach | null = null; // without the steps back round a loop
+  private any: Reach | null = null; // by any way
+  private clean: Sets | null = null; // the variables that a way from the start leaves alone
   private looked = 0;
 
   constructor(private readonly flow: Flow) {
@@ -67,7 +99,7 @@ export class Moves {
 
   private of(local: Local): Variable {
     let variable = this.variables.get(local);
-    if (!variable) this.variables.set(local, (variable = new Variable()));
+    if (!variable) this.variables.set(local, (variable = new Variable(this.variables.size)));
     return variable;
   }
 
@@ -77,6 +109,30 @@ export class Moves {
     else variable.touches.set(block, [touch]);
   }
 
+  // The last thing done to a variable in a block is what is left of it at the end.
+  private effects(): Effects {
+    if (this.done) return this.done;
+    const kill: bigint[] = [];
+    const gen: bigint[] = [];
+    const touched: bigint[] = [];
+    let offset = 0;
+    for (const variable of this.variables.values()) {
+      variable.offset = offset;
+      offset += variable.moves.length;
+      const mask = variable.mask();
+      const bit = 1n << BigInt(variable.number);
+      for (const [block, touches] of variable.touches) {
+        touched[block] = union(touched[block] ?? 0n, bit);
+        kill[block] = union(kill[block] ?? 0n, mask);
+        const move = touches.at(-1)?.move ?? null;
+        if (move !== null) {
+          gen[block] = union(gen[block] ?? 0n, 1n << BigInt(variable.offset + move));
+        }
+      }
+    }
+    return (this.done = { kill, gen, touched });
+  }
+
   private count(blocks: number, span: Span): void {
     this.looked += blocks;
     if (this.looked > MOST_BLOCKS_LOOKED_AT) {
@@ -84,52 +140,81 @@ export class Moves {
     }
   }
 
-  // What is left of a set of moves at the end of a block.
-  private out(variable: Variable, block: number, start: bigint): bigint {
-    const last = variable.touches.get(block)?.at(-1);
-    if (!last) return start;
-    return last.move === null ? 0n : 1n << BigInt(last.move);
-  }
-
-  private spread(variable: Variable, onward: boolean, span: Span): Reach {
+  private spread(onward: boolean): Reach {
     const { flow } = this;
-    const reach: Reach = [];
-    for (let changed = true; changed;) {
-      changed = false;
-      this.count(flow.blocks.length, span);
+    const { kill, gen } = this.effects();
+    const sets: Sets = [];
+    const changed: bigint[] = [];
+    for (let again = true; again;) {
+      again = false;
+      let moved = 0n;
       for (const block of flow.blocks) {
-        let found = reach[block] ?? 0n;
-        const before = found;
+        const before = sets[block] ?? 0n;
+        let found = before;
         for (const from of flow.previous(block)) {
           // A step back to a block that the one we are in always comes before goes round
           // a loop.
           if (onward && flow.blockDominates(block, from)) continue;
-          found |= this.out(variable, from, reach[from] ?? 0n);
+          let out = sets[from] ?? 0n;
+          const killed = kill[from];
+          if (killed !== undefined) out = without(out, killed) | (gen[from] ?? 0n);
+          found = union(found, out);
         }
         if (found === before) continue;
-        reach[block] = found;
+        sets[block] = found;
         // Without the steps back, each block comes after all that lead to it.
-        changed = !onward;
+        if (onward) continue;
+        moved |= found ^ before;
+        again = true;
       }
+      changed.push(moved);
     }
-    return reach;
+    return { sets, changed };
   }
 
-  private cleanFromStart(variable: Variable, span: Span): boolean[] {
+  // The moves of one variable in the set for a block. The limit counts the blocks that a
+  // walk for this variable alone would look at: a walk is over once a pass changes nothing
+  // of the variable's.
+  private reached(variable: Variable, walk: "onward" | "any", block: number, span: Span): bigint {
+    const reach = (this[walk] ??= this.spread(walk === "onward"));
+    const mask = variable.mask();
+    if (!variable.counted.has(walk)) {
+      variable.counted.add(walk);
+      let passes = 1;
+      while (((reach.changed[passes - 1] ?? 0n) & mask) !== 0n) passes++;
+      this.count(passes * this.flow.blocks.length, span);
+    }
+    return ((reach.sets[block] ?? 0n) & mask) >> BigInt(variable.offset);
+  }
+
+  private cleanSets(): Sets {
     const { flow } = this;
-    const clean: boolean[] = [];
-    this.count(flow.blocks.length, span);
+    const { touched } = this.effects();
+    const clean: Sets = [];
     for (const block of flow.blocks) {
-      clean[block] =
-        block === 0 ||
-        flow
-          .previous(block)
-          .some(
-            (from) =>
-              !flow.blockDominates(block, from) && clean[from] && !variable.touches.has(from),
-          );
+      // At the start every variable has been left alone, so every bit is set.
+      let found = block === 0 ? -1n : 0n;
+      for (const from of flow.previous(block)) {
+        if (flow.blockDominates(block, from)) continue;
+        const taken = touched[from];
+        const out = clean[from] ?? 0n;
+        found = union(found, taken === undefined ? out : without(out, taken));
+      }
+      clean[block] = found;
     }
     return clean;
+  }
+
+  // Whether a way from the start to this block leaves the variable alone.
+  private cleanFromStart(variable: Variable, block: number, span: Span): boolean {
+    if (!variable.counted.has("clean")) {
+      variable.counted.add("clean");
+      this.count(this.flow.blocks.length, span);
+    }
+    // There is a way to every block, and it does nothing to a variable never touched.
+    if (variable.touches.size === 0) return true;
+    this.clean ??= this.cleanSets();
+    return ((this.clean[block] ?? 0n) & (1n << BigInt(variable.number))) !== 0n;
   }
 
   private sites(variable: Variable, set: bigint, back: boolean, span: Span): Site[] {
@@ -156,15 +241,10 @@ export class Moves {
       const move = last.move === null ? undefined : variable.moves[last.move];
       return move ? [{ ...move, back: false }] : [];
     }
-    variable.onward ??= this.spread(variable, true, span);
-    const onward = variable.onward[use.block] ?? 0n;
+    const onward = this.reached(variable, "onward", use.block, span);
     if (onward !== 0n) return this.sites(variable, onward, false, span);
-    if (!parameters.includes(local)) {
-      variable.clean ??= this.cleanFromStart(variable, span);
-      if (variable.clean[use.block]) return [];
-    }
-    variable.any ??= this.spread(variable, false, span);
-    return this.sites(variable, variable.any[use.block] ?? 0n, true, span);
+    if (!parameters.includes(local) && this.cleanFromStart(variable, use.block, span)) return [];
+    return this.sites(variable, this.reached(variable, "any", use.block, span), true, span);
   }
 
   // Remembers a place where the variable was found moved.
