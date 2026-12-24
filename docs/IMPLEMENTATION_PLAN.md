@@ -239,8 +239,8 @@ This is the main technical risk. Build it before writing more content.
 - [x] Scoring module with the tests in section 5
 - [x] Paid hint with its price and a confirmation
 - [x] Cell count in the header
-- [ ] A level summary screen (in M5)
-- [ ] Replay with the changed puzzle (the button is built, and the first remixes come in M4 and M5)
+- [x] A level summary screen (in M5)
+- [x] Replay with the changed puzzle (the button is built, and the first remixes come in M4 and M5)
 - [x] Move between open steps, and replay any finished step for practice
 - [x] Saving in the browser, with a version number and a safe fallback when storage is unavailable
 - [x] Copy and restore a save code, rejecting damaged codes with a clear message
@@ -260,11 +260,11 @@ This is the main technical risk. Build it before writing more content.
 
 ### M5. Levels 1 to 3 (L)
 
-- [ ] Remaining language features for levels 1 to 3
-- [ ] Steps 1.1 to 3.6, each with briefing, Python note, hint, solution, at least three mistakes and a remix
-- [ ] Sand, scanner and radio
-- [ ] Story text and crew logs for levels 1 to 3
-- [ ] A Playground exercise at the end of each level
+- [x] Remaining language features for levels 1 to 3
+- [x] Steps 1.1 to 3.6, each with briefing, Python note, hint, solution, at least three mistakes and a remix
+- [x] Sand, scanner and radio
+- [x] Story text and crew logs for levels 1 to 3
+- [x] A Playground exercise at the end of each level
 
 **Done when:** all 18 steps and their remixes pass the Rust check and the browser tests.
 
@@ -278,7 +278,7 @@ The owner is asked to play levels 1 to 3, in `docs/OWNER_CHECKS.md`. The work do
 - [ ] Visible ownership: show who holds each item, and draw a tether for each borrow
 - [ ] Story text and crew logs, including why the ship was brought down
 - [ ] Step 6.6 from an empty editor, accepting any valid program that reaches the goal
-- [ ] A Playground exercise at the end of each level
+- [x] A Playground exercise at the end of each level
 
 **Done when:** all 18 steps and their remixes pass both checks, and three different correct answers to 6.6 are accepted.
 
