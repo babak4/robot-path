@@ -357,6 +357,8 @@ class Checker {
     }
     const ty = resolve(this.typeOf(receiver, null));
     if (ty.kind === "error") return ERROR;
+    // rustc lends again what a &mut points to, which our checker does not copy.
+    if (ty.kind === "ref" && ty.mutable) throw new Unsupported(span, `.${name}() through a &mut`);
     if (found.on === "result") {
       if (ty.kind !== "result") throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
       return ty.ok;

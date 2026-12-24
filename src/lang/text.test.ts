@@ -71,6 +71,7 @@ describe("text", () => {
     'let t: &str = "a";\nlet u = t.clone();',
     'let s = String::from("a");\nlet r = &s;\nr.push_str("b");',
     'send("\\t");',
+    'let mut s = String::new();\nlet r = &mut s;\nlet n = r.len();\nr.push_str("a");',
   ])("%s is unsupported", (source) => {
     expect(run(source, commands).kind).toBe("unsupported");
   });

@@ -308,7 +308,16 @@ class Constants {
         this.forget([...assigned(expr)]);
         return undefined;
       }
+      case "return":
+        forEachChild(expr, (child) => this.follow(child));
+        // Nothing after this in the same expression can be reached.
+        this.certain = false;
+        return undefined;
+      case "continue":
+        this.certain = false;
+        return undefined;
       case "break": {
+        this.certain = false;
         const loop = this.loops.at(-1);
         if (loop?.isLoop) {
           const exit = loop.changing.map(
