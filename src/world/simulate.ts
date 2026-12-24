@@ -1,5 +1,5 @@
 import type { TraceEvent } from "../lang";
-import type { Blocker, CratePlace, Facing, Frame, MapSpec, Position, Robot } from "./types";
+import type { Blocker, CratePlace, Facing, Frame, MapSpec, Position, Robot, Tile } from "./types";
 
 // Clockwise, so turning right moves one place on.
 const FACINGS: Facing[] = ["north", "east", "south", "west"];
@@ -24,12 +24,14 @@ function beside(robot: Position, place: Position | undefined): boolean {
   return place !== undefined && Math.abs(robot.x - place.x) + Math.abs(robot.y - place.y) === 1;
 }
 
+const CROSSABLE = new Set<Tile>(["grass", "path", "sand", "tracks"]);
+
 function blockerAt(map: MapSpec, crate: CratePlace, at: Position): Blocker | null {
   if (crate === "ground" && same(map.crate, at)) return "crate";
   if (same(map.drone, at)) return "drone";
   const tile = map.tiles[at.y]?.[at.x];
   if (tile === undefined) return "edge";
-  return tile === "grass" || tile === "path" || tile === "sand" ? null : tile;
+  return CROSSABLE.has(tile) ? null : (tile as Blocker);
 }
 
 function turned(robot: Robot, quarterTurns: number): Robot {

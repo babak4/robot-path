@@ -2,8 +2,8 @@
 export type Facing = "north" | "east" | "south" | "west";
 export type Position = { x: number; y: number };
 export type Robot = Position & { facing: Facing };
-// Ferro can cross grass, path and sand.
-export type Tile = "grass" | "path" | "sand" | "rock" | "crystal" | "ship";
+// Ferro can cross grass, path, sand and tracks.
+export type Tile = "grass" | "path" | "sand" | "tracks" | "rock" | "crystal" | "ship";
 // tiles[y][x]. beacon is null on a map whose goal is not a place. crate and drone are
 // where they start, on maps that have them.
 export type MapSpec = {
@@ -42,6 +42,7 @@ const TILES: Record<string, Tile> = {
   g: "grass",
   p: "path",
   d: "sand",
+  t: "tracks",
   r: "rock",
   c: "crystal",
   s: "ship",

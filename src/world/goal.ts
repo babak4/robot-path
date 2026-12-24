@@ -29,7 +29,17 @@ function whatHappened(frames: Frame[], stopped: Stopped): string {
   return "Ferro followed every line.";
 }
 
+// A run stopped by the tick limit never reaches its goal, even with Ferro on the beacon,
+// because the program did not come to an end.
+const UNFINISHED = " The program must come to an end to count.";
+
 export function judge(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stopped): Outcome {
+  const outcome = judgeFinished(map, goal, frames, stopped);
+  if (stopped !== "tickLimit" || !outcome.reached) return outcome;
+  return { reached: false, message: `${whatHappened(frames, stopped)}${UNFINISHED}` };
+}
+
+function judgeFinished(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stopped): Outcome {
   if (goal.kind === "tasks") {
     const left = goal.tasks.filter(
       (task) => !frames.some((frame) => frame.command === task.command && !frame.problem),

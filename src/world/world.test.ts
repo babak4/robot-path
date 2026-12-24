@@ -209,6 +209,18 @@ describe("simulate", () => {
   });
 });
 
+describe("tiles Ferro can cross", () => {
+  it("crosses sand and tracks, and stops at a rock", () => {
+    const map = mapFromText(["dtdr"], { x: 0, y: 0, facing: "east" }, { x: 2, y: 0 });
+    const frames = simulate(map, events("walk(3);"));
+    expect(frames.map((f) => [f.robot.x, f.blockedBy])).toEqual([
+      [1, null],
+      [2, null],
+      [2, "rock"],
+    ]);
+  });
+});
+
 describe("judge", () => {
   const goal = { kind: "reachBeacon" } as const;
 
@@ -226,8 +238,11 @@ describe("judge", () => {
     expect(outcome(row("ggg"), "walk(2);")).toEqual({ reached: true });
   });
 
-  it("is judged on where the robot ends, even after the tick limit", () => {
-    expect(outcome(row("ggg"), "walk(2);", "tickLimit")).toEqual({ reached: true });
+  // Task 5.1: a run that hits the tick limit has not reached its goal, even on the beacon.
+  it("is not reached after the tick limit, even on the beacon", () => {
+    expect(outcome(row("ggg"), "walk(2);", "tickLimit")).toEqual(
+      missed("Ferro stopped after 1,000 instructions. The program must come to an end to count."),
+    );
   });
 
   it("is missed when the robot reaches the beacon and then leaves it", () => {
