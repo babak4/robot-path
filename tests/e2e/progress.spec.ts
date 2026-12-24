@@ -69,8 +69,9 @@ test("never loses a save it cannot read", async ({ page }) => {
   expect(await stored("robot-path-progress")).toBe(newer);
 
   await solve11(page);
-  expect(await stored("robot-path-progress")).not.toBe(newer);
-  expect(await stored("robot-path-progress-unreadable")).toBe(newer);
+  // The page saves after the success shows, so wait for it rather than read once.
+  await expect.poll(() => stored("robot-path-progress")).not.toBe(newer);
+  await expect.poll(() => stored("robot-path-progress-unreadable")).toBe(newer);
 });
 
 test("lists only open steps, and replays a finished one for practice", async ({ page }) => {

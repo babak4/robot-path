@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fromSource, toSource, valuesFrom } from "../blocks";
 import { run } from "../lang";
 import { judge, simulate } from "../world";
 import { drafts, nextStep, steps } from "./index";
@@ -22,6 +23,16 @@ describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
     if (result.kind !== "trace") throw new Error(`The solution gave: ${result.kind}`);
     const frames = simulate(puzzle.map, result.events);
     expect(judge(puzzle.map, puzzle.goal, frames, result.stopped)).toEqual({ reached: true });
+  });
+
+  it("can be entered with its own editor, solution and mistakes alike", () => {
+    for (const source of [puzzle.solution, ...puzzle.mistakes.map((m) => m.source)]) {
+      if (puzzle.blocks) {
+        const nodes = fromSource(source, puzzle.blocks);
+        expect(nodes && toSource(nodes, puzzle.blocks), source).toBe(source);
+      }
+      if (puzzle.gaps !== undefined) expect(valuesFrom(source, puzzle.gaps), source).not.toBeNull();
+    }
   });
 
   it("has at least 3 mistakes", () => {

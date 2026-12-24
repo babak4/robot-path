@@ -1,3 +1,4 @@
+import { moves } from "../blocks";
 import { mapFromText } from "../world";
 import type { Step } from "./types";
 
@@ -14,7 +15,7 @@ export const step11: Step = {
   pythonNote:
     "Calling a function looks the same as in Python. The difference is the semicolon, " +
     "which ends each instruction. Python uses the end of the line instead.",
-  mode: "typed", // M4 changes this to "blocks".
+  mode: "blocks",
   hint:
     "Ferro starts facing down the path. Count the tiles to the corner and walk that far. " +
     "Then turn left, because the beacon is on Ferro's left. Your first line is walk(2);",
@@ -36,9 +37,10 @@ export const step11: Step = {
     starter: "",
     goal: { kind: "reachBeacon" },
     solution: "walk(2);\nturn_left();\nwalk(6);",
+    blocks: moves, // turn_right is the block that is not needed
     mistakes: [
       { source: "walk(2)\nturn_left();\nwalk(6);", code: null, line: 1 },
-      { source: "walk(2);\nturnleft();\nwalk(6);", code: "E0425", line: 2 },
+      { source: "walk(2);\nturn_left()\nwalk(6);", code: null, line: 2 },
       { source: "walk();\nturn_left();\nwalk(6);", code: "E0061", line: 1 },
     ],
   },
