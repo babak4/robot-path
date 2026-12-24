@@ -53,7 +53,8 @@ export const step36: Step = {
     "gives the right order, as an array. Go through it by index, match each number to its " +
     "words, and add them to one String. You can use read_order() and play(recording).",
   goalText: "Play the whole recording, using match, an array index and a String.",
-  successText: "The recording plays: the ship was brought down on purpose. Chidi was right.",
+  successText:
+    "The recording plays in the right order. Chidi was right: the Wren was brought down on purpose.",
   pythonNote:
     "A match can give a value, as Python's x if c else y does, so let words = match ... works. " +
     "The match must still cover every number, and push_str needs a String made with let mut.",
