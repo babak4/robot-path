@@ -1,4 +1,4 @@
-import type { Holding, Value } from "../lang";
+import type { Holding, Item, Value } from "../lang";
 // y grows south, x grows east.
 export type Facing = "north" | "east" | "south" | "west";
 export type Position = { x: number; y: number };
@@ -53,6 +53,7 @@ export type Frame = {
   // with no drawing of its own. It shows under the map.
   said: string | null;
   args: Value[]; // what the command was given, so that a task can ask for a value
+  atEnd?: true; // a drop that a block or function did at its }
 };
 
 // tasks: every task's command must have worked at least once. missing says what is
@@ -60,10 +61,17 @@ export type Frame = {
 // inOrder: each task must first work after the one before it. all: every goal at once.
 // args: what the command must be given, with null for anything.
 // times: exactly how often it must work, if that matters.
+// after: how often another command must have worked before this one is used at all.
+// atEnd: a drop that must happen at the } of a block or function.
+// owner: whose the item it is given must be: "first" is the variable that owned it first,
+// "another" is any other, and an item stands for the name that owned that item first.
 export type Task = {
   command: string;
   args?: (Value | null)[];
   times?: number;
+  after?: { command: string; times: number };
+  atEnd?: true;
+  owner?: "first" | "another" | Item;
   missing: string;
 };
 export type Goal =

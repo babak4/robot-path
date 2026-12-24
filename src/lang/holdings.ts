@@ -14,7 +14,13 @@ type Borrow = {
   from: Moment;
   last: Moment; // the last use, which is where a borrow ends in Rust
 };
-type Change = { item: Item; owner: string | null; given: boolean; at: Moment };
+type Change = {
+  item: Item;
+  owner: string | null;
+  given: boolean;
+  variable?: Variable; // the owner, if it is one
+  at: Moment;
+};
 
 const keyOf = (item: Item) => `${item.type} ${item.id}`;
 
@@ -67,7 +73,8 @@ export class Holdings {
     const name = this.within === null ? variable.name : `${variable.name} in ${this.within}`;
     const kind = borrowKind(variable.type);
     if (kind === null) {
-      for (const item of items) this.changes.push({ item, owner: name, given: false, at });
+      for (const item of items)
+        this.changes.push({ item, owner: name, given: false, variable, at });
       return;
     }
     const made = items.map((item) => {
@@ -115,9 +122,14 @@ export class Holdings {
     };
     const owners = new Map<string, Change>();
     const lent = new Map<string, Set<Borrow>>();
+    const first = new Map<string, Variable>(); // the variable that owned each item first
+    const moved = new Set<string>();
     for (const change of this.changes) {
       plan(this.indexOf(change.at), () => {
         const key = keyOf(change.item);
+        const { variable } = change;
+        if (variable && !first.has(key)) first.set(key, variable);
+        if (variable && first.get(key) !== variable) moved.add(key);
         if (change.owner === null) owners.delete(key);
         else owners.set(key, change);
       });
@@ -138,6 +150,7 @@ export class Holdings {
           item,
           owner: owner ?? "",
           given,
+          moved: moved.has(key),
           borrowedBy: inUse([...(lent.get(key) ?? [])]),
         }));
       }

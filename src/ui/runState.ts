@@ -67,7 +67,7 @@ export function attempt(source: string, puzzle: Puzzle, needs: Idea[] = []): Att
   });
   if (result.kind !== "trace") return { kind: "rejected", result };
   const { frames } = world;
-  const judged = judge(puzzle.map, puzzle.goal, frames, result.stopped);
+  const judged = judge(puzzle.map, puzzle.goal, frames, result.stopped, result.why);
   const used = ideasIn(source);
   const missing = needs.find((idea) => !used.has(idea));
   const there = puzzle.goal.kind === "reachBeacon" ? "Ferro got there." : "Ferro did every task.";

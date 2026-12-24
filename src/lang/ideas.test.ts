@@ -11,7 +11,7 @@ describe("ideasIn", () => {
   it("finds shapes: a type, a result, shadowing, &mut and clone", () => {
     expect(ideasIn("let n: u32 = 1;").has("type")).toBe(true);
     expect(ideasIn("let n = 1;").has("type")).toBe(false);
-    expect(ideasIn("fn f() -> u32 { 1 }").has("fnResult")).toBe(true);
+    expect(ideasIn("fn f() -> u32 { 1 }\nwalk(f());").has("fnResult")).toBe(true);
     expect(ideasIn("let n = 1;\nlet n = n + 1;").has("shadow")).toBe(true);
     expect(ideasIn("repair(&mut c);").has("mutRef")).toBe(true);
     expect(ideasIn("let b = a.clone();").has("clone")).toBe(true);
@@ -47,20 +47,29 @@ describe("ideasIn", () => {
   });
   it("finds the shapes of levels 4 to 6", () => {
     const has = (source: string, idea: Idea) => ideasIn(source).has(idea);
-    expect(has("let bay_b = bay_a;", "moveToVariable")).toBe(true);
-    expect(has("let bay_b: Crate = bay_a;", "moveToVariable")).toBe(true);
-    expect(has("bay_a = spare;", "moveToVariable")).toBe(true);
-    expect(has("let b = &a;\nlet c = true;\nlet d = f(a);", "moveToVariable")).toBe(false);
-    expect(has("let a = 1;\n{\n  walk(a);\n}", "innerBlock")).toBe(true);
-    expect(has("if true {\n  walk(1);\n}\nfn f() {}\nloop {}", "innerBlock")).toBe(false);
-    expect(has("fn show(tool: &Tool) {}", "refParam")).toBe(true);
-    expect(has("fn show<'a>(n: u32, tool: &'a Tool) {}", "refParam")).toBe(true);
-    expect(has("fn fix(tool: &mut Tool) {}\nfn f(t: Tool) -> &Tool {}", "refParam")).toBe(false);
+    expect(has("fn show(tool: &Tool) {}\nshow(&t);", "refParam")).toBe(true);
+    expect(has("fn show<'a>(n: u32, tool: &'a Tool) {}\nshow(1, &t);", "refParam")).toBe(true);
+    expect(
+      has("fn fix(tool: &mut Tool) {}\nfn f(t: Tool) -> &Tool {}\nfix(t);\nf(t);", "refParam"),
+    ).toBe(false);
     expect(has("tie(&rope[2..]);", "slice")).toBe(true);
     expect(has("tie(&rope[1..3]);", "slice")).toBe(true);
     expect(has("for i in 0..2 {\n  tune(rope[i]);\n}", "slice")).toBe(false);
     expect(has('list.push(String::from("Ferro"));', "Vec")).toBe(true);
     expect(has('name.push_str("Ferro");', "Vec")).toBe(false);
+  });
+  it("finds a function, a method or a struct only if it is used", () => {
+    const has = (source: string, idea: Idea) => ideasIn(source).has(idea);
+    const calls = "fn f() -> &u32 {\n  f()\n}\n";
+    expect(has(calls, "refResult")).toBe(false); // it only calls itself
+    expect(has(`${calls}f();`, "refResult")).toBe(true);
+    expect(has("fn f() {}", "fn")).toBe(false);
+    const ship = "struct Ship {\n  fuel: u32,\n}\nimpl Ship {\n  fn go(self) {}\n}\n";
+    expect(has(ship, "struct")).toBe(false);
+    expect(has(ship, "impl")).toBe(false);
+    expect(has(`${ship}let ship = Ship { fuel: 1 };`, "struct")).toBe(true);
+    expect(has(`${ship}Ship { fuel: 1 }.go();`, "impl")).toBe(true);
+    expect(has(`${ship}fn f() {}\nf();`, "impl")).toBe(false);
   });
   it("finds nothing in text it cannot read", () => {
     expect(ideasIn("# go").size).toBe(0);

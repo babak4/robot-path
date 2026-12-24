@@ -92,7 +92,14 @@ charge(charger);`,
     goal: {
       kind: "tasks",
       inOrder: true,
-      tasks: [charge, { ...read, missing: "let the reader read after the charger" }],
+      tasks: [
+        charge,
+        {
+          ...read,
+          after: { command: "charge", times: 1 },
+          missing: "let the reader read, but only after the charger",
+        },
+      ],
     },
     solution: `let mut lamp = take_lamp();
 let charger = &mut lamp;

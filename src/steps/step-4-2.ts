@@ -52,7 +52,6 @@ export const step42: Step = {
     "In Python, bay_b = bay_a gives one object two names, and both work. In Rust it moves " +
     "the value, so only the new name works.",
   mode: "typed",
-  needs: ["moveToVariable"],
   hint:
     "Do everything that needs bay_a before the move, and use only bay_b after it. " +
     "Lend the crate to scan with &. The first new line is scan(&bay_a);",
@@ -66,10 +65,13 @@ export const step42: Step = {
     starter: "let bay_a = take_crate(1);\n",
     goal: {
       kind: "tasks",
-      inOrder: true,
       tasks: [
-        { command: "scan", missing: "scan the crate" },
-        { command: "store", missing: "store the crate after the scan" },
+        { command: "scan", owner: "first", missing: "scan the crate before it moves" },
+        {
+          command: "store",
+          owner: "another",
+          missing: "move the crate to a second variable, and store it from there",
+        },
       ],
     },
     solution,
@@ -92,12 +94,26 @@ export const step42: Step = {
     starter: "let mut bay_a = take_crate(1);\nlet mut bay_b = take_crate(2);\n",
     goal: {
       kind: "tasks",
-      inOrder: true,
       tasks: [
-        { command: "scan", args: [crate(1)], missing: "scan crate 1" },
-        { command: "scan", args: [crate(2)], missing: "scan crate 2 after crate 1" },
-        { command: "store", args: [crate(2)], missing: "store crate 2, after both scans" },
-        { command: "store", args: [crate(1)], missing: "store crate 1 after crate 2" },
+        ...[1, 2].map((id) => ({
+          command: "scan",
+          args: [crate(id)],
+          owner: "first" as const,
+          missing: `scan crate ${id} before it moves`,
+        })),
+        // Each is stored from the variable that held the other one at the start.
+        {
+          command: "store",
+          args: [crate(2)],
+          owner: crate(1),
+          missing: "store crate 2 from the variable that crate 1 was in",
+        },
+        {
+          command: "store",
+          args: [crate(1)],
+          owner: crate(2),
+          missing: "store crate 1 from the variable that crate 2 was in",
+        },
       ],
     },
     solution: swap,

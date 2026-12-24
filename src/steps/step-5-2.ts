@@ -19,22 +19,13 @@ const cave = (rows: string[], robot: MapSpec["robot"]): MapSpec => ({
 });
 
 const goal = (times: number): Goal => ({
-  kind: "all",
-  goals: [
+  kind: "tasks",
+  tasks: [
+    { command: "charge", times, missing: `charge the lamp exactly ${times} times` },
     {
-      kind: "tasks",
-      tasks: [{ command: "charge", times, missing: `charge the lamp exactly ${times} times` }],
-    },
-    {
-      kind: "tasks",
-      inOrder: true,
-      tasks: [
-        ...Array.from({ length: times }, () => ({
-          command: "charge",
-          missing: `charge the lamp ${times} times before anyone reads by it`,
-        })),
-        { command: "read_by", missing: "read by the lamp once it is charged" },
-      ],
+      command: "read_by",
+      after: { command: "charge", times },
+      missing: `read by the lamp, but only after ${times} charges`,
     },
   ],
 });

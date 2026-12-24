@@ -19,7 +19,6 @@ export type Idea =
   | "tuple"
   | "index"
   | "match"
-  | "innerBlock"
   | "clone"
   | "refParam"
   | "mutRef"
@@ -28,8 +27,7 @@ export type Idea =
   | "struct"
   | "impl"
   | "Vec"
-  | "lifetime"
-  | "moveToVariable";
+  | "lifetime";
 
 // Keywords and names that are an idea by themselves.
 const WORDS: Partial<Record<string, Idea>> = {
@@ -40,10 +38,7 @@ const WORDS: Partial<Record<string, Idea>> = {
   while: "while",
   loop: "loop",
   break: "break",
-  fn: "fn",
   match: "match",
-  struct: "struct",
-  impl: "impl",
   String: "String",
   Vec: "Vec",
 };
@@ -129,9 +124,53 @@ function holdsRange(tokens: Token[], open: number): boolean {
   return false;
 }
 
-// Before a { that is a block by itself: the start of the program, the end of a statement or
-// a block, or the = of a let.
-const BEFORE_BLOCK = new Set([undefined, ";", "{", "}", "="]);
+// The place of the } that closes the first { from start on.
+function endOfBody(tokens: Token[], start: number): number {
+  let depth = 0;
+  for (let i = start; i < tokens.length; i += 1) {
+    if (tokens[i]?.text === "{") depth += 1;
+    else if (tokens[i]?.text === "}" && --depth === 0) return i;
+  }
+  return tokens.length;
+}
+
+// The ideas of the player's own functions and structs. Writing one is not enough: it must
+// be used, by a call from outside it or by making the struct.
+function madeAndUsed(tokens: Token[], found: Set<Idea>): void {
+  const impls = tokens.flatMap(({ text }, start) =>
+    text === "impl" ? [{ start, end: endOfBody(tokens, start) }] : [],
+  );
+  tokens.forEach(({ text }, start) => {
+    const name = tokens[start + 1]?.text;
+    const inside = (at: number, { from, to }: { from: number; to: number }) =>
+      at >= from && at <= to;
+    if (text === "struct") {
+      const used = tokens.some(
+        (token, at) =>
+          token.text === name && !["struct", "impl"].includes(tokens[at - 1]?.text ?? ""),
+      );
+      if (used) found.add("struct");
+    }
+    if (text !== "fn") return;
+    const body = { from: start, to: endOfBody(tokens, start) };
+    const called = tokens.some(
+      (token, at) => token.text === name && tokens[at + 1]?.text === "(" && !inside(at, body),
+    );
+    if (!called) return;
+    found.add("fn");
+    if (impls.some((impl) => start > impl.start && start < impl.end)) found.add("impl");
+    if (lendsParameter(tokens, start + 2)) found.add("refParam");
+    const line = tokens.slice(
+      start,
+      tokens.findIndex((t, at) => at > start && t.text === "{"),
+    );
+    if (line.some((token) => token.text.startsWith("'"))) found.add("lifetime");
+    const arrow = line.findIndex((token) => token.text === "->");
+    if (arrow < 0) return;
+    found.add("fnResult");
+    if (line[arrow + 1]?.text === "&") found.add("refResult");
+  });
+}
 
 // The ideas that only some shapes of code show.
 function shapes(tokens: Token[], found: Set<Idea>): void {
@@ -141,15 +180,8 @@ function shapes(tokens: Token[], found: Set<Idea>): void {
     if (token.text === "." && next?.text === "clone") found.add("clone");
     // A Vec from a command need not be named, but it is used as one.
     if (token.text === "." && next?.text === "push") found.add("Vec");
-    if (token.text.startsWith("'")) found.add("lifetime");
-    if (token.text === "{" && BEFORE_BLOCK.has(tokens[i - 1]?.text)) found.add("innerBlock");
-    if (token.text === "fn" && lendsParameter(tokens, i + 2)) found.add("refParam");
     if (token.text === "[" && endsValue(tokens[i - 1]) && holdsRange(tokens, i)) {
       found.add("slice");
-    }
-    // One variable put in another, as in let bay_b = bay_a; and bay_a = spare;.
-    if (token.text === "=" && next?.kind === "word" && after?.text === ";") {
-      if (!isKeyword(next.text)) found.add("moveToVariable");
     }
     // A tuple: (a, b) as a value, a pattern or a type, or a part such as .0.
     if (token.text === "(" && !endsValue(tokens[i - 1]) && holdsComma(tokens, i)) {
@@ -159,10 +191,6 @@ function shapes(tokens: Token[], found: Set<Idea>): void {
     // An index: [ straight after a name or a value, as in frequencies[i].
     if (token.text === "[" && endsValue(tokens[i - 1])) found.add("index");
     if (token.text === "&" && next?.text === "mut") found.add("mutRef");
-    if (token.text === "->") {
-      found.add("fnResult");
-      if (next?.text === "&") found.add("refResult");
-    }
     if (token.text === "let") {
       const name = next?.text === "mut" ? after : next;
       if (name?.kind === "word" && tokens[tokens.indexOf(name) + 1]?.text === ":") {
@@ -170,6 +198,7 @@ function shapes(tokens: Token[], found: Set<Idea>): void {
       }
     }
   });
+  madeAndUsed(tokens, found);
   if (shadows(tokens)) found.add("shadow");
 }
 
@@ -199,22 +228,20 @@ export const IDEA_WORDS: Record<Idea, string> = {
   while: "a while loop",
   loop: "a loop",
   break: "a break",
-  fn: "a function of your own, made with fn",
-  fnResult: "a function that gives back a value",
+  fn: "a function of your own, made with fn and then used",
+  fnResult: "a function that gives back a value, and a call to it",
   shadow: "a name made again with let",
   String: "a String",
   tuple: "a tuple",
   index: "reading by index",
   match: "a match",
-  innerBlock: "an inner block",
   clone: "a clone",
-  refParam: "a function that borrows with &",
+  refParam: "a function that borrows with &, and a call to it",
   mutRef: "a borrow that can change, with &mut",
-  refResult: "a function that gives back a reference",
+  refResult: "a function that gives back a reference, and a call to it",
   slice: "a slice",
-  struct: "a struct",
-  impl: "an impl",
+  struct: "a struct, made and used",
+  impl: "an impl with a method that is used",
   Vec: "a Vec that grows, with push",
-  lifetime: "a lifetime",
-  moveToVariable: "a move into another variable",
+  lifetime: "a function with a lifetime, and a call to it",
 };

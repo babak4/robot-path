@@ -41,6 +41,7 @@ import {
   type Span,
   type TraceEvent,
   type Value as TraceValue,
+  type Stopped,
 } from "./types";
 import { defaultValue, isCopy, trimRust, utf8Length } from "./values";
 
@@ -105,6 +106,7 @@ type Tick = { number: number; span: Span; recorded: boolean };
 
 class Interpreter {
   readonly events: TraceEvent[] = [];
+  why = ""; // what stopped the program, if it panicked
   private ticks = 0;
   // The tick of the instruction being worked on.
   private tick: Tick | null = null;
@@ -126,13 +128,21 @@ class Interpreter {
     args: TraceValue[],
     span: Span,
     type: RustType = { kind: "unit" },
+    atEnd = false,
   ): TraceValue | null {
     const { tick } = this;
     // The type checker lets no call happen outside an instruction, so this is our bug.
     if (!tick) throw new Error("Something happened outside any tick.");
     tick.recorded = true;
     if (command === "drop") this.holdings.drop(args[0] ?? null, tick.number);
-    const event = { tick: tick.number, command, args, span, holdings: [] };
+    const event = {
+      tick: tick.number,
+      command,
+      args,
+      span,
+      holdings: [],
+      ...(atEnd ? { atEnd } : {}),
+    };
     const answer = this.host?.(event) ?? null;
     // A clone made later must not get the id of an item that the host gave.
     for (const { id } of answer === null ? [] : itemsIn(answer)) {
@@ -152,12 +162,12 @@ class Interpreter {
   }
 
   // A value comes to its end. Each item in it gives an event.
-  private drop(value: Value, span: Span): void {
+  private drop(value: Value, span: Span, atEnd = false): void {
     if (value instanceof Ref) return;
     const around = this.tick;
     // The end of a block is no instruction, so it goes with the one before it.
     this.tick ??= { number: this.ticks, span, recorded: true };
-    for (const item of itemsIn(value)) this.record("drop", [item], span);
+    for (const item of itemsIn(value)) this.record("drop", [item], span, undefined, atEnd);
     this.tick = around;
   }
 
@@ -168,8 +178,14 @@ class Interpreter {
       // One that was moved away has no value here.
       if (value === undefined) continue;
       this.variables.delete(variable);
-      this.drop(value, span);
+      this.drop(value, span, true);
     }
+  }
+
+  // Stops the program where Rust would.
+  private panic(why: string): never {
+    this.why = why;
+    throw PANIC;
   }
 
   // Runs work, and then lets go of what forget says, however the work ended. Once the
@@ -394,7 +410,8 @@ class Interpreter {
         const list = refOf(yield this.behind(expr.value));
         const at = Number(plain(yield this.value(expr.index)));
         // Rust stops the program at an index past the end.
-        if (at >= listOf(list.get()).length) throw PANIC;
+        const { length } = listOf(list.get());
+        if (at >= length) this.panic(`there is no index ${at} in a list of ${length}`);
         return list.part(at);
       }
       case "slice": {
@@ -403,7 +420,8 @@ class Interpreter {
         const from = expr.start ? Number(plain(yield this.value(expr.start))) : 0;
         const last = expr.end ? Number(plain(yield this.value(expr.end))) : length;
         const to = expr.inclusive ? last + 1 : last;
-        if (from > to || to > length) throw PANIC;
+        if (from > to) this.panic(`a slice cannot start at ${from} and end at ${to}`);
+        if (to > length) this.panic(`a slice cannot end at ${to} in a list of ${length}`);
         return list.part({ from, to });
       }
       default: {
@@ -549,7 +567,7 @@ class Interpreter {
       if (typeof given !== "object" || given === null || !("option" in given)) {
         throw new Error("unwrap on something that is not a Result.");
       }
-      if (given.option === null) throw PANIC;
+      if (given.option === null) this.panic(".unwrap() found no value");
       return given.option;
     }
     if (name === "len" && typeof given === "object" && given !== null && "list" in given) {
@@ -715,14 +733,16 @@ export function interpret(
   host?: Host,
 ): {
   events: TraceEvent[];
-  stopped: "finished" | "tickLimit" | "panic";
+  stopped: Stopped;
+  why?: string;
 } {
   const interpreter = new Interpreter(host);
   try {
     drive(interpreter.program(program));
   } catch (signal) {
     if (signal === TICKS_USED_UP) return { events: interpreter.finish(), stopped: "tickLimit" };
-    if (signal === PANIC) return { events: interpreter.finish(), stopped: "panic" };
+    if (signal === PANIC)
+      return { events: interpreter.finish(), stopped: "panic", why: interpreter.why };
     // A return in the main program ends it.
     if (signal !== FINISHED) throw signal;
   }

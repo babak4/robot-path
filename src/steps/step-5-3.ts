@@ -109,7 +109,11 @@ export const step53: Step = {
       inOrder: true,
       tasks: [
         { command: "draw_route", missing: "draw the route first" },
-        { command: "read", missing: "let the first reader read the new map" },
+        {
+          command: "read",
+          after: { command: "draw_route", times: 1 },
+          missing: "let the first reader read, but only after the route is drawn",
+        },
         { command: "read", missing: "let a second reader read the new map" },
         { command: "read", missing: "let a third reader read the new map" },
       ],

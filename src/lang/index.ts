@@ -11,6 +11,7 @@ export type {
   Item,
   RunOptions,
   RunResult,
+  Stopped,
   RustType,
   Span,
   TraceArg,

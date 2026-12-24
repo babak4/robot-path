@@ -54,15 +54,18 @@ export type TraceEvent = {
   // Who holds what as this happens. A borrow is known to have ended only once the program
   // has, so the list is empty until then, and is filled in place.
   holdings: Holding[];
+  atEnd?: true; // a drop that a block or function did at its }
 };
 
 // Who owns an item, and who has borrowed it. owner is a variable, such as "crate_a" or
 // "part in service" for one inside a function, or whoever was given the item, such as
 // "the drone". given is true for the second kind.
+// moved is true once a second variable has owned it, even one of the same name.
 export type Holding = {
   item: Item;
   owner: string;
   given: boolean;
+  moved?: boolean;
   borrowedBy: { name: string; mutable: boolean }[];
 };
 
@@ -76,7 +79,10 @@ export type RunOptions = { host?: Host; cloneable?: string[] };
 export type RunResult =
   | { kind: "error"; diagnostics: Diagnostic[] }
   | { kind: "unsupported"; span: Span; what: string; advice?: string }
-  | { kind: "trace"; events: TraceEvent[]; stopped: "finished" | "tickLimit" | "panic" };
+  | { kind: "trace"; events: TraceEvent[]; stopped: Stopped; why?: string };
+
+// why, beside "panic", says what Rust could not do, such as ".unwrap() found no value".
+export type Stopped = "finished" | "tickLimit" | "panic";
 
 // givenTo finishes "you gave crate_a to ...", such as "the drone".
 export type CommandSignature = {

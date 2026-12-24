@@ -46,6 +46,16 @@ const goal = (names: string[]): Goal => ({
         { command: "close_bay", missing: "close the bay last" },
       ],
     },
+    {
+      kind: "tasks",
+      tasks: [
+        {
+          command: "drop",
+          atEnd: true,
+          missing: "let the } of a block drop a crate, not only drop",
+        },
+      ],
+    },
   ],
 });
 
@@ -84,14 +94,13 @@ export const step46: Step = {
     "last one made goes first. drop(base) drops a value sooner. Scan all three, and clear " +
     "them from the top down. You can use take_crate(bay), scan(item) and close_bay().",
   goalText:
-    "Scan every crate, drop them from the top down, using an inner block, then close the bay.",
+    "Scan every crate, drop them from the top down, some at the } of a block, then close the bay.",
   successText: "The bay is empty and closed. The cargo bay of the Wren works again.",
   pythonNote:
     "Python frees an object some time after its last name goes. Rust drops it at a known " +
     "place: the } that ends its owner's block, or drop(x). An if in Python has no scope of " +
     "its own, but every { } in Rust has.",
   mode: "typed",
-  needs: ["innerBlock"],
   hint:
     "Make the base outside the inner block. Take the middle, then the top inside it, so its } " +
     "drops the top first. The first line is let base = take_crate(1);",

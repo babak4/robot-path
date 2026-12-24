@@ -148,7 +148,7 @@ export function startWorld(map: MapSpec): World {
   const held = new Map<number, Item>(); // the crates taken from a bay and not dropped yet
   const launch = map.launch && startLaunch(map.launch);
 
-  const host: Host = ({ command, args, span, tick, holdings }) => {
+  const host: Host = ({ command, args, span, tick, holdings, atEnd }) => {
     const addFrame = (
       blockedBy: Blocker | null = null,
       action: "scanning" | null = null,
@@ -167,12 +167,18 @@ export function startWorld(map: MapSpec): World {
         problem,
         said,
         args,
+        ...(atEnd ? { atEnd } : {}),
       });
 
     const place = command === null ? undefined : map.near?.[command];
     if (command !== null && place && !same(robot, place) && !beside(robot, place)) {
       addFrame(null, null, `Ferro was too far away to use ${command}`);
       return null;
+    }
+    // An item with the id 0 was not there, and the line that took it has a problem already.
+    if (command !== null && args.some((arg) => isItem(arg) && arg.id === 0)) {
+      addFrame(null, null, null, command === "drop" ? null : `There was nothing for ${command}.`);
+      return command === "repair" ? (args[0] ?? null) : null;
     }
     if (command === null) {
       addFrame();

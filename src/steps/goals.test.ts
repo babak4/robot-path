@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import { attempt } from "../ui/runState";
+import { steps } from "./index";
+
+// What the player is told, with the step's own ideas as part of the goal.
+function play(id: string, source: string) {
+  const step = steps.find((candidate) => candidate.id === id.replace(" remix", ""));
+  const puzzle = id.endsWith("remix") ? step?.remix : step?.puzzle;
+  if (!step || !puzzle) throw new Error(`No puzzle ${id}`);
+  const tried = attempt(source, puzzle, step.needs);
+  if (tried.kind === "rejected") throw new Error(JSON.stringify(tried.result));
+  return tried;
+}
+const outcome = (id: string, source: string) => play(id, source).outcome;
+
+const takeThree =
+  "let base = take_crate(1);\nlet middle = take_crate(2);\nlet top = take_crate(3);\n";
+const scanThree = "scan(&base);\nscan(&middle);\nscan(&top);\n";
+
+describe("a goal is met only by what it asks for", () => {
+  it.each([
+    [
+      "4.2",
+      "let bay_a = take_crate(1);\nscan(&bay_a);\nlet n = 1;\nlet m = n;\nstore(bay_a);",
+      "second variable",
+    ],
+    [
+      "4.2",
+      "let bay_a = take_crate(1);\nlet r = &bay_a;\nlet s = r;\nscan(s);\nstore(bay_a);",
+      "second variable",
+    ],
+    [
+      "4.2",
+      "let bay_a = take_crate(1);\nlet bay_b = bay_a;\nscan(&bay_b);\nstore(bay_b);",
+      "before it moves",
+    ],
+    [
+      "4.2 remix",
+      "let bay_a = take_crate(1);\nlet bay_b = take_crate(2);\nscan(&bay_a);\nscan(&bay_b);\nlet spare = bay_a;\nstore(bay_b);\nstore(spare);",
+      "store crate 2 from the variable that crate 1 was in",
+    ],
+    [
+      "4.4",
+      "fn f() -> u32 {\n  1\n}\nlet part = take_part();\nscan(&part);\nlet part = repair(part);\nfit(part);",
+      "a function that gives back a value",
+    ],
+    [
+      "5.1",
+      "fn show(tool: &Tool) {}\nlet wrench = take_tool();\ninspect(&wrench);\ninspect(&wrench);\npack(wrench);",
+      "a function that borrows with &",
+    ],
+    [
+      "5.6",
+      "fn safe_part(rope: &[u32]) -> &[u32] {\n  &rope[1..5]\n}\nlet rope = take_rope();\ntie(&rope[1..5]);\nwalk(5);",
+      "a function that gives back a reference",
+    ],
+    [
+      "4.6",
+      `${takeThree}{ }\n${scanThree}drop(top);\ndrop(middle);\ndrop(base);\nclose_bay();`,
+      "the } of a block",
+    ],
+    [
+      "5.2",
+      "let mut lamp = take_lamp();\nread_by(&lamp);\ncharge(&mut lamp);\ncharge(&mut lamp);\ncharge(&mut lamp);\nread_by(&lamp);",
+      "only after 3 charges",
+    ],
+    [
+      "5.3 remix",
+      "let mut map = take_map();\nread(&map);\ndraw_route(&mut map);\nread(&map);\nread(&map);\nread(&map);",
+      "only after the route is drawn",
+    ],
+  ])("%s, with %j", (id, source, message) => {
+    expect(outcome(id, source)).toEqual({
+      reached: false,
+      message: expect.stringContaining(message),
+    });
+  });
+});
+
+describe("another way to do what a goal says is accepted", () => {
+  it.each([
+    [
+      "4.2, by a name made again",
+      "4.2",
+      "let a = take_crate(1);\nscan(&a);\nlet a = a;\nstore(a);",
+    ],
+    [
+      "4.2, through a function",
+      "4.2",
+      "fn stash(c: Crate) {\n  store(c);\n}\nlet a = take_crate(1);\nscan(&a);\nstash(a);",
+    ],
+    [
+      "4.2 remix, stored the other way round",
+      "4.2 remix",
+      "let mut a = take_crate(1);\nlet mut b = take_crate(2);\nscan(&b);\nscan(&a);\nlet c = b;\nb = a;\na = c;\nstore(b);\nstore(a);",
+    ],
+    [
+      "4.2 remix, with names made again",
+      "4.2 remix",
+      "let a = take_crate(1);\nlet b = take_crate(2);\nscan(&a);\nscan(&b);\nlet c = a;\nlet a = b;\nlet b = c;\nstore(a);\nstore(b);",
+    ],
+    [
+      "4.6, in a loop's body",
+      "4.6",
+      "let mut n = 3;\nwhile n > 0 {\n  let c = take_crate(n);\n  scan(&c);\n  n -= 1;\n}\nclose_bay();",
+    ],
+    [
+      "4.6, in an if's body",
+      "4.6",
+      "if true {\n  let a = take_crate(1);\n  let b = take_crate(2);\n  let c = take_crate(3);\n  scan(&a);\n  scan(&b);\n  scan(&c);\n}\nclose_bay();",
+    ],
+    [
+      "4.6, in a function's body",
+      "4.6",
+      "fn clear(n: u32) {\n  let c = take_crate(n);\n  scan(&c);\n}\nclear(3);\nclear(2);\nclear(1);\nclose_bay();",
+    ],
+    [
+      "5.2, without a counter",
+      "5.2",
+      "let mut lamp = take_lamp();\nfor _ in 0..3 {\n  charge(&mut lamp);\n}\nread_by(&lamp);\nread_by(&lamp);",
+    ],
+  ])("%s", (_, id, source) => {
+    expect(outcome(id, source)).toEqual({ reached: true });
+  });
+});
+
+describe("what the player is told", () => {
+  it("says what stopped a program that panicked", () => {
+    const at = (line: string) => outcome("5.5", `let rope = take_rope();\n${line}`);
+    expect(at("tie(&rope[..7]);")).toMatchObject({
+      message: expect.stringMatching(/line 2.*a slice cannot end at 7 in a list of 6\.$/),
+    });
+    expect(at("let mut n = 4;\nn -= 1;\ntie(&rope[4..n]);")).toMatchObject({
+      message: expect.stringMatching(/a slice cannot start at 4 and end at 3\.$/),
+    });
+  });
+
+  it("never names a crate that was not there", () => {
+    const { frames, outcome } = play(
+      "4.6",
+      "{\n  let c = take_crate(4);\n  scan(&c);\n}\nclose_bay();",
+    );
+    const said = frames.flatMap((frame) => frame.said ?? []);
+    expect(said.join(" ")).not.toMatch(/crate 0/i);
+    expect(said).toContain("There was nothing for scan.");
+    expect(outcome).toMatchObject({ message: expect.stringContaining("no crate in bay 4") });
+  });
+});

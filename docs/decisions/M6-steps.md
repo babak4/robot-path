@@ -37,11 +37,24 @@ They are numbered S1, S2 and so on, so that they do not clash with the other par
 
 ## S6. Ideas that a step can now ask for
 
-- **Decision:** `ideasIn` finds a move into a variable, an inner block, a parameter lent with `&`, a slice, a lifetime, and a `Vec` by its `push`, because in 6.3 the word `Vec` need not be written. It says "a Vec that grows, with push".
-- **To change it:** `shapes` in `src/lang/ideas.ts`.
+- **Decision:** `ideasIn` finds a slice, and a `Vec` by its `push`, because in 6.3 the word `Vec` need not be written. A function, a method or a struct counts only if it is used: called from outside itself, or made. This holds for levels 2 to 6. A call that is never reached still counts, because a wrong refusal would be worse.
+- **To change it:** `shapes` and `madeAndUsed` in `src/lang/ideas.ts`.
 - **Owner should look:** no
 
 ## S7. A line of the mistakes in the remix of 5.2
 
 - **Decision:** Without `mut`, rustc marks the `&mut` if the lamp is lent once, and the `let` if it is lent twice. So the puzzle's mistake is on line 8, and the remix's is on line 9.
+- **Owner should look:** no
+
+## S8. Moves, drops and order are judged from what happened
+
+- **Question:** A review found programs that met 4.2, 4.6, 5.2 and 5.3's remix without doing what the goal says, and right ones that 4.6 refused.
+- **Decision:** These are judged from the run, not from the words of the program. 4.2 looks at who owned the crate when it was scanned and stored. In its remix, each crate must be stored from the variable that held the other one, in any order. 4.6 needs a drop at the } of any block: a loop, an `if` and a function count. In 5.2, and in the remixes of 5.3 and 5.4, a read that comes too early is noticed. So "an inner block" and "a move into a variable" are no longer ideas that `ideasIn` looks for. A `Holding` has `moved`, a drop has `atEnd`, and a `Task` has `owner`, `after` and `atEnd`.
+- **To change it:** `judgeFinished` in `src/world/goal.ts`, and the goals of those steps. The tests are in `src/steps/goals.test.ts`.
+- **Owner should look:** no
+
+## S9. A panic says what happened
+
+- **Decision:** A run that panics gives `why`, such as "a slice cannot end at 7 in a list of 6", and the message ends with it.
+- **To change it:** `panic` in `src/lang/interpret.ts`.
 - **Owner should look:** no
