@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { command, rustSignature } from "./commands";
+import { command, rustSignature, wrapForRustc } from "./commands";
 
 describe("command", () => {
   it("reads a signature", () => {
@@ -27,5 +27,18 @@ describe("command", () => {
   });
   it("refuses a type the game does not know", () => {
     expect(() => command("fn f(x: f64)")).toThrow(/does not know: f64/);
+  });
+});
+
+describe("wrapForRustc", () => {
+  it("gives each stand-in a body of the right type", () => {
+    const { program } = wrapForRustc("", [
+      command("fn rock_ahead() -> bool"),
+      command("fn next_beep() -> u32"),
+      command("fn turn_left()"),
+    ]);
+    expect(program).toContain("fn rock_ahead() -> bool { false }");
+    expect(program).toContain("fn next_beep() -> u32 { 0 }");
+    expect(program).toContain("fn turn_left() {}");
   });
 });

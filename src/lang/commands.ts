@@ -43,7 +43,10 @@ export function commandTypes(commands: CommandSignature[]): string[] {
 // A command as rustc needs it: it must compile, and give no warning.
 function standIn(command: CommandSignature): string {
   const { result } = command;
-  const body = result.kind === "named" ? ` ${result.name} ` : "";
+  // The same defaults a command gives in our interpreter with no host.
+  const defaults: Partial<Record<RustType["kind"], string>> = { u32: "0", i32: "0", bool: "false" };
+  const value = result.kind === "named" ? result.name : defaults[result.kind];
+  const body = value === undefined ? "" : ` ${value} `;
   return `#[allow(dead_code, unused_variables)]\n${rustSignature(command)} {${body}}\n`;
 }
 
