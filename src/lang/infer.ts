@@ -7,7 +7,7 @@ import type { RustType } from "./types";
 // An open one is not even known to be a number. Anything settles it.
 type IntVar = { kind: "int"; settled: Ty | null };
 type Open = { kind: "open"; settled: Ty | null };
-// named is a command type, such as Crate, and ref is what & and &mut give.
+// named is a command type, such as Crate, or a struct of the player's, and ref is what & and &mut give.
 export type Ty =
   | { kind: "u8" | "u32" | "usize" | "i32" | "bool" | "unit" | "never" | "error" }
   | { kind: "String" | "str" } // str only behind a &
@@ -17,6 +17,7 @@ export type Ty =
   | { kind: "tuple"; items: Ty[] }
   | { kind: "array"; of: Ty; length: number }
   | { kind: "slice"; of: Ty } // only behind a &
+  | { kind: "vec" | "option"; of: Ty } // Vec<T> and Option<T>
   | IntVar
   | Open;
 
@@ -60,11 +61,32 @@ export const isNumber = (ty: Ty) => {
   return kind === "int" || isNumberKind(kind);
 };
 
+// Whether a type has this one somewhere inside it.
+export function within(whole: Ty, part: Ty): boolean {
+  const found = resolve(whole);
+  if (found === part) return true;
+  if ("of" in found) return within(found.of, part);
+  if (found.kind === "ref") return within(found.to, part);
+  if (found.kind === "result") return within(found.ok, part);
+  return found.kind === "tuple" && found.items.some((item) => within(item, part));
+}
+
+// Whether something in a type is still open.
+export function hasOpen(ty: Ty): boolean {
+  const found = resolve(ty);
+  if (found.kind === "open") return true;
+  if ("of" in found) return hasOpen(found.of);
+  return found.kind === "ref" && hasOpen(found.to);
+}
+
 // Makes two types the same, if they can be. An error goes with anything.
 export function unify(first: Ty, second: Ty): boolean {
   const a = resolve(first);
   const b = resolve(second);
   if (a === b || a.kind === "error" || b.kind === "error") return true;
+  // A type cannot have itself inside it.
+  if (a.kind === "open" && within(b, a)) return false;
+  if (b.kind === "open" && within(a, b)) return false;
   if (a.kind === "open") a.settled = b;
   else if (b.kind === "open") b.settled = a;
   else if (a.kind === "int" && isNumber(b)) a.settled = b;
@@ -82,8 +104,8 @@ export function unify(first: Ty, second: Ty): boolean {
     );
   } else if (a.kind === "array") {
     return b.kind === "array" && a.length === b.length && unify(a.of, b.of);
-  } else if (a.kind === "slice") {
-    return b.kind === "slice" && unify(a.of, b.of);
+  } else if (a.kind === "slice" || a.kind === "vec" || a.kind === "option") {
+    return b.kind === a.kind && unify(a.of, (b as { of: Ty }).of);
   } else if (a.kind === "ref") {
     return b.kind === "ref" && a.mutable === b.mutable && unify(a.to, b.to);
   } else return a.kind === b.kind;
@@ -96,7 +118,7 @@ export function becomesSlice(actual: Ty, wanted: Ty): boolean {
   const from = resolve(actual);
   const to = resolve(wanted);
   if (from.kind !== "ref" || to.kind !== "ref" || (to.mutable && !from.mutable)) return false;
-  return resolve(from.to).kind === "array" && resolve(to.to).kind === "slice";
+  return ["array", "vec"].includes(resolve(from.to).kind) && resolve(to.to).kind === "slice";
 }
 
 // Whether a value may be used where another type is wanted.
@@ -112,7 +134,7 @@ export function coerce(actual: Ty, wanted: Ty): boolean {
   if (from.kind === "ref" && to.kind === "ref" && becomesSlice(from, to)) {
     const array = resolve(from.to);
     const slice = resolve(to.to);
-    return array.kind === "array" && slice.kind === "slice" && unify(array.of, slice.of);
+    return "of" in array && "of" in slice && unify(array.of, slice.of);
   }
   // A &mut may be given where a & is wanted.
   if (from.kind === "ref" && to.kind === "ref" && from.mutable && !to.mutable) {
@@ -133,6 +155,8 @@ export function inRust(ty: Ty): string {
   if (settled.kind === "tuple") return `(${settled.items.map(inRust).join(", ")})`;
   if (settled.kind === "array") return `[${inRust(settled.of)}; ${settled.length}]`;
   if (settled.kind === "slice") return `[${inRust(settled.of)}]`;
+  if (settled.kind === "vec") return `Vec<${inRust(settled.of)}>`;
+  if (settled.kind === "option") return `Option<${inRust(settled.of)}>`;
   return settled.kind === "int" || settled.kind === "open" ? "i32" : settled.kind;
 }
 
@@ -140,6 +164,10 @@ export function inRust(ty: Ty): string {
 export function inMessage(ty: Ty): string {
   const settled = resolve(ty);
   if (settled.kind === "int") return "{integer}";
+  if (settled.kind === "open") return "_";
+  if (settled.kind === "vec") return `Vec<${inMessage(settled.of)}>`;
+  if (settled.kind === "option") return `Option<${inMessage(settled.of)}>`;
+  if (settled.kind === "tuple") return `(${settled.items.map(inMessage).join(", ")})`;
   if (settled.kind === "ref") return `&${settled.mutable ? "mut " : ""}${inMessage(settled.to)}`;
   if (settled.kind === "slice") return `[${inMessage(settled.of)}]`;
   if (settled.kind === "array") return `[${inMessage(settled.of)}; ${settled.length}]`;
@@ -159,6 +187,11 @@ export function inWords(ty: Ty): string {
   if (settled.kind === "tuple") return `a tuple ${inRust(settled)}`;
   if (settled.kind === "array") return `an array ${inRust(settled)}`;
   if (settled.kind === "slice") return `a slice ${inRust(settled)}`;
+  if (settled.kind === "vec" || settled.kind === "option") {
+    const what = settled.kind === "vec" ? "a Vec" : "an Option";
+    if (hasOpen(settled.of)) return what;
+    return `${what}, ${inRust(settled)}`;
+  }
   if (kind === "result") return "a Result, which may hold a number or a problem";
   if (kind === "int") return "a whole number";
   return "nothing";
@@ -180,9 +213,9 @@ export function written(ty: Ty): RustType | null {
     const of = written(end.of);
     return of && { kind: "array", of, length: end.length };
   }
-  if (end.kind === "slice") {
+  if (end.kind === "slice" || end.kind === "vec" || end.kind === "option") {
     const of = written(end.of);
-    return of && { kind: "slice", of };
+    return of && { kind: end.kind, of };
   }
   if (end.kind === "result") {
     const ok = written(end.ok);

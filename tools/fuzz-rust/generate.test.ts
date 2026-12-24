@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commands } from "../../lang-corpus/commands";
+import { cloneable, commands } from "../../lang-corpus/commands";
 import { run } from "../../src/lang";
 import { FEATURES, generate, seeded } from "./generate.mjs";
 
@@ -40,7 +40,9 @@ describe("generate", () => {
   // Out of 2000: at most 15% unsupported, and a good share of each verdict.
   it("mostly writes programs that the interpreter can judge", () => {
     const counts = { trace: 0, error: 0, unsupported: 0 };
-    for (const source of programs(3, 2000)) counts[run(source, commands).kind] += 1;
+    for (const source of programs(3, 2000)) {
+      counts[run(source, commands, { cloneable }).kind] += 1;
+    }
     expect(counts.unsupported).toBeLessThan(300);
     expect(counts.trace).toBeGreaterThan(600);
     expect(counts.error).toBeGreaterThan(400);

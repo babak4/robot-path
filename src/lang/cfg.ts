@@ -14,15 +14,20 @@ import {
   type CallExpr,
   type Expr,
   type ForExpr,
+  type FunctionItem,
   type IfExpr,
+  type LetExpr,
   type MatchExpr,
   type MethodExpr,
+  type Pattern,
   type ReturnExpr,
   type SetExpr,
   type Variable,
 } from "./ast";
+import { lends } from "./check";
+import { rustType } from "./commands";
 import { Unsupported } from "./lexer";
-import { method } from "./methods";
+import { boundIn } from "./match";
 import type { RustType, Span } from "./types";
 import { holdsRef, isCopy } from "./values";
 
@@ -32,6 +37,8 @@ export type Destination =
   | { kind: "variable"; name: string }
   | { kind: "drop" }
   | { kind: "for" }
+  | { kind: "method"; name: string } // one of Rust's own that takes the value, as unwrap
+  | { kind: "pattern"; name: string } // a name in a pattern
   | { kind: "nothing" };
 
 export type Local = {
@@ -40,17 +47,20 @@ export type Local = {
   mutable: boolean;
   copy: boolean; // it can still be used after it is given to something else
   ref: boolean; // it holds a reference
-  origin: "let" | "parameter" | "for" | null;
+  origin: "let" | "parameter" | "for" | "pattern" | null;
   goes: Destination;
   // A value with no name that is lent. It is gone when its instruction ends, unless a let
   // keeps it for longer.
   lent?: true;
+  // The type of the Vec that this refers to an item of. rustc speaks of the index then.
+  itemOf?: string;
   inner?: true; // it is made in curly brackets inside those of the body
 };
 
 // Which part of a local is meant. "" is all of it, "*" is what its reference refers to,
 // "[_]" is an item of its array, and "*[_]" an item of the array that it refers to. As in
-// rustc, all the items of an array are one.
+// rustc, all the items of an array are one. ".fuel" is a field of its struct, and ".0" also
+// what is in the Some of its Option.
 export type Path = string;
 
 // Whether one of two parts of a local is in the other, or they are the same.
@@ -74,7 +84,8 @@ export type Point = { span: Span } &
   // from: the values whose references the new one may hold on to
   (
     | { kind: "assign"; to: Local; path: Path; behind: boolean; from: Local[]; call: boolean }
-    | { kind: "move"; from: Local; path: Path; to: Local; behind: boolean }
+    // matched: the value that a pattern takes it from, where it is what is inside Some
+    | { kind: "move"; from: Local; path: Path; to: Local; behind: boolean; matched?: Span }
     // whole: the whole of a += or the like, which is where rustc reads the variable
     | { kind: "copy"; from: Local; path: Path; to: Local; whole?: Span }
     // twoPhase: it counts as lent for changes only from the activate that follows.
@@ -142,7 +153,18 @@ function listType(type: RustType | null): RustType | null {
   return type?.kind === "ref" ? type.to : type;
 }
 
-const isPlace = ({ kind }: Expr) => ["name", "deref", "field", "index"].includes(kind);
+const isPlace = ({ kind }: Expr) => ["name", "deref", "field", "index", "member"].includes(kind);
+
+// The same place, and then what the reference in it refers to.
+const followed = ({ local, path, behind }: Place, type: RustType & { kind: "ref" }): Place => ({
+  local,
+  path: `${path}*`,
+  behind: behind || !type.mutable,
+});
+
+// The name of the Vec that something is pushed to.
+const pushedTo = (list: Expr) =>
+  list.kind === "name" || list.kind === "member" ? list.name : null;
 
 class Lowering {
   private readonly graph: Graph;
@@ -151,6 +173,7 @@ class Lowering {
   private readonly scopes: Local[][] = []; // the variables to forget at the end of each
   private readonly loops: Loop[] = [];
   private returnTo = 0;
+  private looked: Local; // the number or bool that the match being read looks at
   private temporaries: Local[] = []; // the lent ones of this instruction
   private kept: Local[] = []; // those that a let keeps, which end with its curly brackets
   private forgotten = 0;
@@ -166,6 +189,7 @@ class Lowering {
       wholes: [],
       changing: result.kind === "ref" && result.mutable,
     };
+    this.looked = this.graph.result;
   }
 
   private add(point: Point): void {
@@ -282,8 +306,26 @@ class Lowering {
         const whole = this.behindRef(expr.value, mutable);
         return { ...whole, path: `${whole.path}.${expr.index}` };
       }
+      case "member": {
+        const whole = this.behindRef(expr.value, mutable);
+        return { ...whole, path: `${whole.path}.${expr.name}` };
+      }
       case "index": {
         const list = this.behindRef(expr.value, mutable);
+        const held = listType(expr.value.type);
+        if (held?.kind === "vec") {
+          // To rustc, a call that is lent the Vec and gives back a reference to the item.
+          const type: RustType = { kind: "ref", mutable, to: held.of };
+          const lent = this.temporary(expr.value.span, NOTHING, type);
+          this.borrow(list, mutable, lent, expr.value.span);
+          this.use(this.operand(expr.index), expr.index.span);
+          this.add({ kind: "use", from: lent, call: expr.span, span: lent.span });
+          this.cut();
+          const item = this.temporary(expr.span, NOTHING, type);
+          item.itemOf = rustType(held);
+          this.assign(item, expr.span, [lent], true);
+          return { local: item, path: "*", behind: !mutable };
+        }
         this.use(this.operand(expr.index), expr.index.span);
         // rustc looks at how long a slice is through its reference, and not at an array.
         if (listType(expr.value.type)?.kind === "slice" && list.path === "*" && !list.behind) {
@@ -349,6 +391,22 @@ class Lowering {
       case "string":
       case "unit":
         return this.assign(to, span);
+      case "none":
+        return this.assign(to, span);
+      case "some": {
+        const values = expr.args.map((arg) => this.operand(arg));
+        for (const value of values) this.use(value, value.span);
+        return this.assign(to, span, values);
+      }
+      case "struct": {
+        const goes: Destination = { kind: "argument", call: expr.name, givenTo: undefined };
+        const values = expr.fields.map(({ value }) => this.operand(value, goes));
+        for (const value of values) this.use(value, value.span);
+        return this.assign(to, span);
+      }
+      // Only an if or a while has one, and takes it apart itself.
+      case "let":
+        throw new Error("A let was used outside a test.");
       case "path": {
         const values = expr.args.map((arg) => this.operand(arg));
         for (const value of values)
@@ -391,6 +449,7 @@ class Lowering {
         this.use(this.operand(expr.value), expr.value.span);
         return this.assign(to, span);
       case "field":
+      case "member":
         return this.take(this.place(expr), isCopy(expr.type), to, span);
       case "set":
         this.set(expr);
@@ -415,6 +474,10 @@ class Lowering {
         return this.if(expr, to);
       case "while":
         this.loop((exit) => {
+          if (expr.condition.kind === "let") {
+            const body = this.temporary(expr.body.span);
+            return this.ifLet(expr.condition, expr.body, body, () => this.jumpTo(exit));
+          }
           const [then, otherwise] = this.test(expr.condition);
           this.link(otherwise, [exit]);
           this.at = then;
@@ -494,12 +557,31 @@ class Lowering {
 
   private call({ name, args, target, span }: CallExpr, to: Local): void {
     const params = target?.kind === "command" ? target.command.params : [];
+    const values = this.given(args, span, (index) =>
+      target?.kind === "drop"
+        ? { kind: "drop" }
+        : { kind: "argument", call: name, givenTo: params[index]?.givenTo },
+    );
+    for (const value of values) {
+      this.add({ kind: "use", from: value, call: span, span: value.span });
+    }
+    this.cut();
+    const item = target?.kind === "function" ? target.item : null;
+    this.assign(to, span, to.ref ? this.lending(values, item) : [], true);
+  }
+
+  // The values that a reference which a call gives back may borrow from. By the rules for
+  // leaving lifetimes out, a command's borrows from the one reference that goes in.
+  private lending(values: Local[], item: FunctionItem | null): Local[] {
+    const all = item ? lends(item).flatMap((index) => values[index] ?? []) : values;
+    return all.filter(({ ref }) => ref);
+  }
+
+  // The values given to a call.
+  private given(args: Expr[], span: Span, to: (index: number) => Destination): Local[] {
     const changing: Local[] = [];
     const values = args.map((arg, index) => {
-      const goes: Destination =
-        target?.kind === "drop"
-          ? { kind: "drop" }
-          : { kind: "argument", call: name, givenTo: params[index]?.givenTo };
+      const goes = to(index);
       // rustc lets the arguments that follow look at what a &mut variable given here
       // holds, until the call itself.
       if (arg.kind !== "name" || arg.reborrow !== "mutable" || arg.unsized) {
@@ -511,22 +593,28 @@ class Lowering {
       return value;
     });
     for (const value of changing) this.add({ kind: "activate", from: value, span });
-    for (const value of values) {
-      this.add({ kind: "use", from: value, call: span, span: value.span });
-    }
-    this.cut();
-    // By the rules for leaving lifetimes out, a result that is a reference borrows from
-    // the one reference that goes in.
-    this.assign(to, span, to.ref ? values.filter(({ ref }) => ref) : [], true);
+    return values;
   }
 
   // The value before the dot, as the method takes it. What is in a variable is lent, and
   // so is what a reference refers to.
   private receiver(expr: MethodExpr): { value: Local; changing: boolean } {
-    const { receiver, name } = expr;
-    const how = method(name)?.receiver;
+    const { receiver, name, item } = expr;
+    const how = expr.takes ?? "ref";
     const text = receiver.type?.kind === "ref" && receiver.type.to.kind === "str";
-    if (how === "value" || text) return { value: this.operand(receiver), changing: false };
+    if (how === "value" && receiver.type?.kind === "ref") {
+      // The method takes what the reference refers to, which only a copy can be.
+      const { to } = receiver.type;
+      const value = this.temporary(receiver.span, NOTHING, to);
+      this.take(this.behindRef(receiver, false), isCopy(to), value, receiver.span);
+      return { value, changing: false };
+    }
+    if (how === "value" || text) {
+      const goes: Destination = item
+        ? { kind: "argument", call: name, givenTo: undefined }
+        : { kind: "method", name };
+      return { value: this.operand(receiver, goes), changing: false };
+    }
     const changing = how === "mutRef";
     const lent = receiver.type?.kind === "ref" ? receiver.type.to : receiver.type;
     const type: RustType = { kind: "ref", mutable: changing, to: lent ?? { kind: "unit" } };
@@ -539,20 +627,28 @@ class Lowering {
   private method(expr: MethodExpr, to: Local): void {
     const { span } = expr;
     const { value, changing } = this.receiver(expr);
-    const args = expr.args.map((arg) => this.operand(arg));
+    const args = this.given(expr.args, span, () => ({
+      kind: "argument",
+      call: expr.name === "push" ? (pushedTo(expr.receiver) ?? expr.name) : expr.name,
+      givenTo: undefined,
+    }));
     if (changing) this.add({ kind: "activate", from: value, span });
     for (const given of [value, ...args]) {
       this.add({ kind: "use", from: given, call: span, span: given.span });
     }
     this.cut();
-    // trim gives back a &str that borrows from the text it was given.
-    this.assign(to, span, expr.name === "trim" ? [value] : [], true);
+    // A reference that one of Rust's own methods gives back borrows from the value before
+    // the dot, as in trim and get.
+    const from = expr.item ? this.lending([value, ...args], expr.item) : [value];
+    this.assign(to, span, to.ref ? from : [], true);
   }
 
   // A String or a reference in a variable is lent to == and the like, not given away.
   private compared(expr: Expr): Local {
     const { kind } = expr.type ?? { kind: "unit" };
-    if (!isPlace(expr) || (kind !== "String" && kind !== "ref")) return this.operand(expr);
+    if (!isPlace(expr) || !["String", "ref", "vec", "option"].includes(kind)) {
+      return this.operand(expr);
+    }
     const type: RustType = { kind: "ref", mutable: false, to: expr.type ?? { kind: "unit" } };
     const value = this.temporary(expr.span, NOTHING, type);
     this.borrow(this.place(expr), false, value, expr.span);
@@ -617,7 +713,98 @@ class Lowering {
     this.graph.choices.push({ first, second, onlyFirst, onlySecond });
   }
 
+  // if let or while let. The pattern's names are there only in the first part, and what was
+  // made to work out the value is gone before the second.
+  private ifLet(
+    { pattern, value: looked }: LetExpr,
+    then: BlockExpr,
+    to: Local,
+    otherwise: () => void,
+  ): void {
+    const around = this.temporaries;
+    this.temporaries = [];
+    const place = this.place(looked);
+    const { temporaries } = this;
+    this.temporaries = around;
+    const end = { start: then.span.end, end: then.span.end, line: then.span.line };
+    const forget = () => {
+      for (const local of [...temporaries].reverse()) {
+        this.add({ kind: "storageEnd", local, span: end });
+      }
+    };
+    this.look(place, looked, [pattern]);
+    const from = this.at;
+    const yes = this.newBlock();
+    const no = this.newBlock();
+    this.link(from, pattern.kind === "none" ? [yes, no] : [no, yes]);
+    this.at = yes;
+    this.scoped(then.span, (scope) => {
+      this.bind(pattern, place, looked, scope);
+      this.lower(then, to);
+    });
+    forget();
+    const first = this.at;
+    this.at = no;
+    forget();
+    otherwise();
+    const second = this.at;
+    this.at = this.newBlock();
+    this.link(first, [this.at]);
+    if (this.graph.blocks[second]?.next.length === 0) this.link(second, [this.at]);
+  }
+
+  // Goes to another block for good.
+  private jumpTo(block: number): void {
+    this.link(this.at, [block]);
+  }
+
+  // Finds out which pattern fits.
+  private look(place: Place, scrutinee: Expr, patterns: Pattern[]): void {
+    const { span, type } = scrutinee;
+    const { local: from, path } = type?.kind === "ref" ? followed(place, type) : place;
+    this.add({ kind: "copy", from, path, to: this.temporary(span), span });
+    // A number inside Some is looked at too.
+    const deep = patterns.some(
+      (found) => found.kind === "some" && !["bind", "wild"].includes(found.inner.kind),
+    );
+    if (deep) this.add({ kind: "copy", from, path: `${path}.0`, to: this.temporary(span), span });
+    this.add({ kind: "branch", span });
+  }
+
+  // Gives the names in a pattern their values.
+  private bind(found: Pattern, place: Place, scrutinee: Expr, scope: Local[]): void {
+    const { type } = scrutinee;
+    for (const variable of boundIn(found)) {
+      const local = this.variable(variable, "pattern");
+      const span = variable.span;
+      const lent = type?.kind === "ref" ? type : null;
+      if (found.kind !== "some") this.take(place, isCopy(type), local, span);
+      else {
+        const { behind, ...part } = lent ? followed(place, lent) : place;
+        const inside = { ...part, behind, path: `${part.path}.0` };
+        if (lent) this.borrow(inside, lent.mutable, local, span);
+        else if (isCopy(variable.type)) this.take(inside, true, local, span);
+        else {
+          const { local: from, path } = inside;
+          const matched = scrutinee.span;
+          this.add({ kind: "move", from, path, behind, to: local, span, matched });
+        }
+      }
+      scope.push(local);
+    }
+  }
+
   private if({ condition, then, otherwise, span }: IfExpr, to: Local): void {
+    if (condition.kind === "let") {
+      this.ifLet(condition, then, to, () => {
+        if (otherwise) this.lower(otherwise, to);
+        else this.assign(to, span);
+      });
+      const end = { start: span.end, end: span.end, line: span.line };
+      this.choice(then, null, [condition.span, end]);
+      if (otherwise) this.choice(otherwise, null, [condition.span, end]);
+      return;
+    }
     const [yes, no] = this.test(condition);
     this.at = yes;
     this.lower(then, to);
@@ -639,21 +826,34 @@ class Lowering {
   // One block for each arm, which the value looked at leads to. A name in a pattern is a
   // copy of that value, since it is a number or true or false.
   private match({ scrutinee, arms, span }: MatchExpr, to: Local): void {
-    const value = this.operand(scrutinee);
-    this.use(value, scrutinee.span);
-    this.add({ kind: "branch", span: scrutinee.span });
-    const from = this.at;
+    const looked = listType(scrutinee.type)?.kind === "option" ? this.place(scrutinee) : null;
+    if (looked)
+      this.look(
+        looked,
+        scrutinee,
+        arms.flatMap(({ patterns }) => patterns),
+      );
+    const from = looked ? this.at : this.lookAt(scrutinee);
+    const value = this.looked;
     const starts: number[] = [];
     const ends = arms.map(({ patterns, body, span }) => {
       this.at = this.newBlock();
-      starts.push(this.at);
+      // rustc's way for None comes before the one for Some.
+      const none = patterns.some(({ kind }) => kind === "none");
+      if (none) starts.unshift(this.at);
+      else starts.push(this.at);
       const [first] = patterns;
-      if (first?.kind !== "bind") this.alone(body.span, () => this.lower(body, to));
+      if (!first || boundIn(first).length === 0) this.alone(body.span, () => this.lower(body, to));
       else {
         this.scoped(span, (scope) => {
-          const local = this.variable(first.variable, "let");
-          this.add({ kind: "copy", from: value, path: "", to: local, span: first.span });
-          scope.push(local);
+          if (looked) this.bind(first, looked, scrutinee, scope);
+          else {
+            const [variable] = boundIn(first);
+            if (!variable) return;
+            const local = this.variable(variable, "pattern");
+            this.add({ kind: "copy", from: value, path: "", to: local, span: first.span });
+            scope.push(local);
+          }
           this.alone(body.span, () => this.lower(body, to));
         });
       }
@@ -666,6 +866,15 @@ class Lowering {
     // rustc words a value that may be missing as if each arm were an if with no else.
     const end = { start: span.end, end: span.end, line: span.line };
     for (const { body } of arms) this.choice(body, null, [scrutinee.span, end]);
+  }
+
+  // Works out a number or a bool for a match, and gives the block that the arms follow.
+  private lookAt(scrutinee: Expr): number {
+    const value = this.operand(scrutinee);
+    this.use(value, scrutinee.span);
+    this.add({ kind: "branch", span: scrutinee.span });
+    this.looked = value;
+    return this.at;
   }
 
   // Marks a & that is all there is to one way out of an if.
@@ -689,7 +898,8 @@ class Lowering {
 
   private for({ variable, start, end, body, header }: ForExpr): void {
     // With no range, the type checker lets only an array through, which is Copy.
-    const ends = end ? [this.operand(start), this.operand(end)] : [this.operand(start)];
+    const ends = [this.operand(start, end ? NOTHING : { kind: "for" })];
+    if (end) ends.push(this.operand(end));
     for (const value of ends) this.use(value, value.span);
     // For a list that is lent, the for holds on to the reference, and so does each item.
     const range = this.temporary(header, { kind: "for" }, end ? null : start.type);

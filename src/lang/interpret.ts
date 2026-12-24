@@ -22,17 +22,19 @@ import {
   type CallExpr,
   type Expr,
   type ForExpr,
+  type FunctionItem,
   type IfExpr,
   type MatchExpr,
+  type LetExpr,
   type MethodExpr,
+  type Pattern,
   type Program,
   type UnaryExpr,
   type Variable,
 } from "./ast";
 import { borrowKind, Holdings } from "./holdings";
 import { digits } from "./lexer";
-import { patternMatches } from "./match";
-import { method } from "./methods";
+import { boundIn, patternMatches } from "./match";
 import {
   TICK_LIMIT,
   type Host,
@@ -45,8 +47,9 @@ import {
 } from "./types";
 import { defaultValue, isCopy, trimRust, utf8Length } from "./values";
 
-// The way from a variable to a part of it: an item of a list, or some items in a row.
-type Step = number | { from: number; to: number };
+// The way from a variable to a part of it: an item of a list, some items in a row, or what
+// is in the Some of an Option. A struct is a list of its fields, in the order of the struct.
+type Step = number | { from: number; to: number } | "some";
 
 // What a reference refers to: a variable of a function that is running, or a part of one.
 class Ref {
@@ -71,6 +74,7 @@ class Ref {
   with(value: Value): Value {
     const change = (now: Value, [step, ...rest]: Step[]): Value => {
       if (step === undefined) return value;
+      if (step === "some") return { option: change(partOf(now, step), rest) };
       const list = listOf(now);
       if (typeof step === "number") {
         const item = change(partOf(now, step), rest);
@@ -315,7 +319,19 @@ class Interpreter {
       case "bool":
       case "string":
         return expr.value;
+      case "none":
+        return { option: null };
+      case "some":
+        return { option: yield this.value(expr.args[0] ?? expr) };
+      case "struct": {
+        const list: Value[] = [];
+        for (const { index, value } of expr.fields) list[index] = yield this.value(value);
+        return { list };
+      }
+      case "let":
+        throw new Error("A let was used outside a test.");
       case "path":
+        if (expr.owner === "Vec") return { list: [] };
         return expr.name === "new" ? "" : String(yield this.value(expr.args[0] ?? expr));
       case "method":
         return yield this.method(expr);
@@ -332,9 +348,10 @@ class Interpreter {
         return yield this.place(expr.target);
       case "deref":
       case "field":
+      case "member":
       case "index":
       case "slice":
-        return refOf(yield this.place(expr)).get();
+        return this.taken(refOf(yield this.place(expr)), expr.type);
       case "call":
         return yield this.call(expr);
       case "unary":
@@ -371,6 +388,11 @@ class Interpreter {
       case "while":
         for (;;) {
           const { condition } = expr;
+          if (condition.kind === "let") {
+            const fits = yield this.ifLet(condition, this.pass(expr.body), null);
+            if (!fits) return null;
+            continue;
+          }
           const { span } = condition;
           const test = yield this.alone(span, this.ticked(span, this.value(condition)));
           if (!test || !(yield this.pass(expr.body))) return null;
@@ -405,6 +427,7 @@ class Interpreter {
       case "deref":
         return yield this.behind(expr.value);
       case "field":
+      case "member":
         return refOf(yield this.behind(expr.value)).part(expr.index);
       case "index": {
         const list = refOf(yield this.behind(expr.value));
@@ -449,17 +472,75 @@ class Interpreter {
     return value instanceof Ref ? value : place;
   }
 
+  // The value in a place. One that is not copied leaves it.
+  private taken(place: Ref, type: RustType | null): Value {
+    const value = place.get();
+    if (!isCopy(type)) place.variables.set(place.variable, place.with(null));
+    return value;
+  }
+
   // The value of something that is only looked at.
   private *look(expr: Expr): Work {
     return isPart(expr) ? refOf(yield this.place(expr)).get() : yield this.value(expr);
   }
 
+  // Gives the names in a pattern their values. place is what the pattern is held against.
+  private bind(found: Pattern, place: Ref, type: RustType | null): Variable[] {
+    const made = boundIn(found);
+    for (const variable of made) {
+      if (found.kind !== "some") this.set(variable, this.taken(place, type));
+      else {
+        const whole = place.get();
+        // Through a reference, a name in the pattern is one too.
+        const inside = (whole instanceof Ref ? whole : place).part("some");
+        this.set(variable, whole instanceof Ref ? inside : this.taken(inside, variable.type));
+      }
+    }
+    return made;
+  }
+
+  // if let or while let. What was made to work out the value is gone before the else.
+  // Gives whether the pattern fitted, and for an if the value of the part that ran.
+  private *ifLet({ pattern, value, span }: LetExpr, then: Work, otherwise: Work | null): Work {
+    const around = this.temporaries;
+    this.temporaries = [];
+    const made = this.temporaries;
+    const forget = () => {
+      for (const ref of made.splice(0).reverse()) this.drop(ref.get(), span);
+    };
+    try {
+      const place = refOf(yield this.ticked(span, this.place(value)));
+      if (patternMatches(pattern, plain(place.get()))) {
+        const names = this.bind(pattern, place, value.type);
+        const end = { start: span.end, end: span.end, line: span.line };
+        const run = this.ending(then, () => this.forget(names, end));
+        return yield this.ending(run, forget);
+      }
+      forget();
+    } finally {
+      this.temporaries = around;
+    }
+    return otherwise ? yield otherwise : null;
+  }
+
   private *match({ scrutinee, arms }: MatchExpr): Work {
+    const { type } = scrutinee;
+    const option = type?.kind === "option" || (type?.kind === "ref" && type.to.kind === "option");
+    if (option) {
+      const place = refOf(yield this.ticked(scrutinee.span, this.place(scrutinee)));
+      const looked = plain(place.get());
+      const taken = arms.find(({ patterns }) =>
+        patterns.some((one) => patternMatches(one, looked)),
+      );
+      const [found] = taken?.patterns ?? [];
+      if (!taken || !found) throw new Error("No arm of a match took the value.");
+      const names = this.bind(found, place, type);
+      const { body } = taken;
+      return yield this.ending(this.instruction(body), () => this.forget(names, body.span));
+    }
     const given = yield this.ticked(scrutinee.span, this.value(scrutinee));
     const value = plain(given);
-    const arm = arms.find(({ patterns }) =>
-      patterns.some((found) => patternMatches(found, value as number | boolean)),
-    );
+    const arm = arms.find(({ patterns }) => patterns.some((one) => patternMatches(one, value)));
     // The checks refuse a match that leaves out a value.
     if (!arm) throw new Error("No arm of a match took the value.");
     const [first] = arm.patterns;
@@ -480,6 +561,9 @@ class Interpreter {
 
   private *if({ condition, then, otherwise }: IfExpr): Work {
     const { span } = condition;
+    if (condition.kind === "let") {
+      return yield this.ifLet(condition, this.value(then), otherwise && this.value(otherwise));
+    }
     const test = yield this.alone(span, this.ticked(span, this.value(condition)));
     const branch = test ? then : otherwise;
     return branch ? yield this.value(branch) : null;
@@ -540,10 +624,14 @@ class Interpreter {
     }
     // The checks refuse a call of anything else.
     if (target?.kind !== "function") throw new Error(`There is no function called ${name}.`);
+    return yield this.invoke(target.item, values);
+  }
+
+  // Runs one of the player's functions or methods.
+  private *invoke({ name, params, body }: FunctionItem, values: Value[]): Work {
     const caller = this.variables;
     const outside = this.holdings.enter(name);
     this.variables = new Map();
-    const { params, body } = target.item;
     params.forEach(({ variable }, index) => this.set(variable, values[index] ?? null, true));
     const made = params.map(({ variable }): Variable => variable);
     this.calls += 1;
@@ -559,9 +647,21 @@ class Interpreter {
     }
   }
 
-  private *method({ receiver, name, args, parsed, span }: MethodExpr): Work {
-    const place = method(name)?.receiver === "value" ? null : refOf(yield this.behind(receiver));
-    const given = place ? place.get() : yield this.value(receiver);
+  private *method({ receiver, name, args, parsed, span, takes, item }: MethodExpr): Work {
+    const place = takes === "value" ? null : refOf(yield this.behind(receiver));
+    const self = place ?? (yield this.value(receiver));
+    const given = self instanceof Ref ? self.get() : self;
+    if (item) {
+      const values = [self];
+      for (const arg of args) values.push(yield this.value(arg));
+      return yield this.invoke(item, values);
+    }
+    if (place && typeof given === "object" && given !== null && "list" in given) {
+      const [arg] = args;
+      return this.listMethod(name, place, arg ? yield this.value(arg) : null, given.list);
+    }
+    if (name === "is_some") return optionOf(given) !== null;
+    if (name === "is_none") return optionOf(given) === null;
     if (name === "unwrap") {
       // Rust stops the program when there is no number to unwrap.
       if (typeof given !== "object" || given === null || !("option" in given)) {
@@ -570,9 +670,6 @@ class Interpreter {
       if (given.option === null) this.panic(".unwrap() found no value");
       return given.option;
     }
-    if (name === "len" && typeof given === "object" && given !== null && "list" in given) {
-      return given.list.length;
-    }
     if (name === "clone") return this.cloned(given);
     const text = String(given);
     if (name === "parse")
@@ -580,6 +677,8 @@ class Interpreter {
     const values: Value[] = [];
     for (const arg of args) values.push(yield this.value(arg));
     switch (name) {
+      case "is_empty":
+        return text === "";
       case "len":
         return utf8Length(text);
       case "trim":
@@ -589,6 +688,35 @@ class Interpreter {
         return null;
       default:
         return text; // to_string
+    }
+  }
+
+  // The methods of a Vec, an array and a slice.
+  private listMethod(name: string, place: Ref, given: Value, list: Value[]): Value {
+    const change = (items: Value[]) =>
+      place.variables.set(place.variable, place.with({ list: items }));
+    switch (name) {
+      case "len":
+        return list.length;
+      case "is_empty":
+        return list.length === 0;
+      case "push":
+        change([...list, given]);
+        if (place.variables === this.variables)
+          this.set(place.variable, this.read(place.variable), true);
+        return null;
+      case "pop": {
+        const last = list.at(-1) ?? null;
+        change(list.slice(0, -1));
+        return { option: last };
+      }
+      case "get":
+      case "first": {
+        const at = name === "first" ? 0 : Number(plain(given));
+        return { option: at < list.length ? place.part(at) : null };
+      }
+      default:
+        return this.cloned({ list });
     }
   }
 
@@ -661,13 +789,20 @@ class Interpreter {
   }
 }
 
-// The parts of a tuple or an array.
+// What is in an Option, or null for None.
+function optionOf(value: Value): Value {
+  if (typeof value === "object" && value !== null && "option" in value) return value.option;
+  throw new Error("An Option was expected.");
+}
+
+// The parts of a tuple, a struct or a list.
 function listOf(value: Value): Value[] {
   if (typeof value === "object" && value !== null && "list" in value) return value.list;
   throw new Error("A tuple or an array was expected.");
 }
 
 function partOf(value: Value, step: Step): Value {
+  if (step === "some") return optionOf(value);
   const list = listOf(value);
   if (typeof step === "number") return list[step] ?? null;
   return { list: list.slice(step.from, step.to) };
@@ -682,7 +817,7 @@ function missing(name: string): never {
   throw new Error(`There is no variable called ${name}.`);
 }
 
-const isPart = ({ kind }: Expr) => ["name", "deref", "field", "index"].includes(kind);
+const isPart = ({ kind }: Expr) => ["name", "deref", "field", "index", "member"].includes(kind);
 
 // A value as a trace holds it, with what each reference refers to in its place.
 function plain(value: Value): TraceValue | null {

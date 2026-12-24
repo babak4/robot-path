@@ -476,8 +476,16 @@ class Borrows {
     return (this.accesses.get(this.id(at)) ?? []).some((access) => this.clashes.has(access));
   }
 
-  check(found: Found, concerns: Concerns): Borrowed {
+  check(found: Found, concerns: Concerns, apart: Local[]): Borrowed {
     this.gather();
+    const { result } = this.flow.graph;
+    for (const parameter of result.ref ? apart : []) {
+      if (!parameter.ref || !this.holders(parameter, parameter.span).has(result)) continue;
+      // rustc has more than one error for this, some with no code.
+      const what = "a reference given back that its lifetime says is another";
+      const advice = "Write the same lifetime on it as on the & after ->.";
+      throw new Unsupported(parameter.span, what, advice);
+    }
     const lending = () => this.lending();
     if (this.loans.length === 0) return { errors: [], silenced: new Set(), lending };
     this.findAccesses();
@@ -513,7 +521,14 @@ export type Borrowed = { errors: Diagnostic[]; silenced: Set<number>; lending: (
 
 // The errors of one body, in the order that rustc finds them. lends holds where moves.ts
 // found a variable lent for changes though not made with mut.
-export function checkBorrows(flow: Flow, lends: Lends, found: Found, concerns: Concerns): Borrowed {
+// apart: the parameters that the result may not borrow from.
+export function checkBorrows(
+  flow: Flow,
+  lends: Lends,
+  found: Found,
+  concerns: Concerns,
+  apart: Local[] = [],
+): Borrowed {
   const withoutMut = [...lends.values()].flat().map(({ span }) => span.start);
-  return new Borrows(flow, new Set(withoutMut)).check(found, concerns);
+  return new Borrows(flow, new Set(withoutMut)).check(found, concerns, apart);
 }

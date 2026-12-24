@@ -1,7 +1,7 @@
-import type { BlockExpr, Program, Variable } from "./ast";
+import type { BlockExpr, FunctionItem, Program, Variable } from "./ast";
 import { checkBorrows } from "./borrows";
 import { lower } from "./cfg";
-import { checkNames } from "./check";
+import { checkNames, lends as lendsFrom } from "./check";
 import { checkConstants, checkReach } from "./constants";
 import { Flow } from "./flow";
 import { checkGivenBack } from "./given-back";
@@ -23,12 +23,21 @@ const rank = ({ code }: Diagnostic) => (code === "E0384" ? 0 : code === "E0381" 
 
 // The ownership errors of one body, sorted by where they are, as rustc sorts them. Two
 // that mark the same text stay in the order that rustc comes to them.
-function ownershipErrors(body: BlockExpr, parameters: Variable[], result: RustType) {
+function ownershipErrors(
+  body: BlockExpr,
+  parameters: Variable[],
+  result: RustType,
+  item: FunctionItem | null,
+) {
   const flow = new Flow(lower(body, parameters, result));
   const found = new Map<Diagnostic, number>();
   const concerns: Concerns = new Map();
   const { errors: moved, lends } = checkMoves(flow, found, concerns);
-  const { errors: borrows, silenced, lending } = checkBorrows(flow, lends, found, concerns);
+  // The parameters that the result may not borrow from, by the lifetimes of the function.
+  const linked = item && lendsFrom(item);
+  const apart = flow.graph.parameters.filter((_, index) => linked && !linked.includes(index));
+  const borrowed = checkBorrows(flow, lends, found, concerns, apart);
+  const { errors: borrows, silenced, lending } = borrowed;
   const moves = [...moved, ...lendErrors(lends, silenced, concerns)];
   // A += reads before it writes. When the read may not happen, rustc says no more of it.
   const unread = new Set(
@@ -62,26 +71,28 @@ function checkOwnership(
   missing: Map<BlockExpr, Diagnostic[]>,
 ) {
   const unit: RustType = { kind: "unit" };
-  const functions = program.functions.map(({ nameSpan, body, params, result }) => ({
-    body,
-    result: result?.type ?? unit,
-    parameters: params.map(({ variable }): Variable => variable),
-    holds: (span: Span) => span.start >= nameSpan.start && span.start < body.span.end,
+  const functions = program.functions.map((item) => ({
+    body: item.body,
+    item,
+    result: item.result?.type ?? unit,
+    parameters: item.params.map(({ variable }): Variable => variable),
+    holds: (span: Span) => span.start >= item.nameSpan.start && span.start < item.body.span.end,
   }));
   const main = {
     body: program.body,
+    item: null,
     result: unit,
     parameters: [],
     holds: (span: Span) => !functions.some(({ holds }) => holds(span)),
   };
   const errors: Diagnostic[] = [];
   const clean: BlockExpr[] = [];
-  for (const { body, parameters, result, holds } of [main, ...functions]) {
+  for (const { body, item, parameters, result, holds } of [main, ...functions]) {
     if (failed.has(body) || notJudged.some(holds)) continue;
     const uncovered = missing.get(body) ?? [];
     errors.push(...uncovered);
     if (uncovered.length > 0) continue;
-    const found = ownershipErrors(body, parameters, result);
+    const found = ownershipErrors(body, parameters, result, item);
     if (found.length === 0) clean.push(body);
     errors.push(...found);
   }
@@ -96,9 +107,9 @@ function judge(source: string, commands: CommandSignature[], options: RunOptions
   // Syntax first, then names, then types, then ownership, then lints: rustc's order.
   const names = checkNames(program, commands);
   const { errors, tooBig, failed } = typecheck(program, options.cloneable);
-  const overflows = checkConstants(program);
+  const overflows = checkConstants(program, failed);
   const skipped = [...names.map(({ span }) => span), ...program.dropped];
-  const ownership = checkOwnership(program, failed, skipped, checkMatches(program));
+  const ownership = checkOwnership(program, failed, skipped, checkMatches(program, failed));
   let diagnostics = [...syntax, ...names, ...errors, ...ownership.errors];
   // rustc goes on to its lints, which see only what can be reached. It can do this for a
   // body with nothing wrong even after a mistake in the syntax or in another body.

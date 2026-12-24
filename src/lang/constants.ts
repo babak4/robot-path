@@ -31,7 +31,7 @@ import {
 } from "./ast";
 import { isNumberKind } from "./infer";
 import { digits, Unsupported } from "./lexer";
-import { patternMatches } from "./match";
+import { boundIn, patternMatches } from "./match";
 import type { Diagnostic, Span } from "./types";
 
 // A number that does not fit its type. rustc cuts it short in a way we do not copy.
@@ -159,6 +159,9 @@ function lentToChange(expr: Expr, found = new Set<Variable>()): Set<Variable> {
   if (expr.kind === "assign" && expr.value.type?.kind === "ref" && expr.target.variable) {
     found.add(expr.target.variable);
   }
+  // So is a method that takes &mut self.
+  const changed = expr.kind === "method" && expr.takes === "mutRef" && rootVariable(expr.receiver);
+  if (changed) found.add(changed);
   forEachChild(expr, (child) => lentToChange(child, found));
   return found;
 }
@@ -306,6 +309,19 @@ class Constants {
         const value = this.follow(expr.value);
         return Array.isArray(value) ? value[expr.index] : undefined;
       }
+      case "struct": {
+        const values: Value[] = [];
+        for (const { index, value } of expr.fields) values[index] = this.follow(value);
+        return values;
+      }
+      case "member": {
+        const value = this.follow(expr.value);
+        return Array.isArray(value) ? value[expr.index] : undefined;
+      }
+      case "let":
+        this.follow(expr.value);
+        for (const variable of boundIn(expr.pattern)) this.set(variable, undefined);
+        return undefined;
       case "index":
         return this.index(expr);
       case "set":
@@ -441,8 +457,7 @@ class Constants {
       jumps: jumpsAway(body),
       takes: known && patterns.some((found) => patternMatches(found, test)),
       branch: this.branch(() => {
-        const [first] = patterns;
-        if (first?.kind === "bind") this.set(first.variable, test);
+        for (const variable of patterns.flatMap(boundIn)) this.set(variable, test);
         return this.follow(body);
       }),
     }));
@@ -594,8 +609,10 @@ class Constants {
 
 // Gives the arithmetic_overflow lints, in rustc's order: the main program, then each
 // function. Any other overflow or division by zero is refused as unsupported.
-export function checkConstants({ body, functions }: Program): Diagnostic[] {
+// failed: the bodies with an error in their types, which rustc takes no further.
+export function checkConstants({ body, functions }: Program, failed: Set<BlockExpr>): Diagnostic[] {
   return [body, ...functions.map((item) => item.body)].flatMap((block) => {
+    if (failed.has(block)) return [];
     const constants = new Constants(lentToChange(block));
     constants.follow(block);
     return constants.lints.sort((a, b) => a.span.start - b.span.start);

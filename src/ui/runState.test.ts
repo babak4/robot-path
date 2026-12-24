@@ -94,7 +94,7 @@ describe("Run", () => {
 
   it("shows unsupported code at once", () => {
     const state = run(idle, "struct A;");
-    expect(showing(state, puzzle.map).unsupported?.what).toBe("the keyword struct");
+    expect(showing(state, puzzle.map).unsupported?.what).toBe("a struct with no named fields");
   });
 
   it("gives the outcome of an empty program at once", () => {

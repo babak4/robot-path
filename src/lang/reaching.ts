@@ -13,6 +13,11 @@ import type { Span } from "./types";
 
 type Move = Point & { kind: "move" };
 
+// Whether a point takes the value out of its variable. What a reference refers to, or a
+// list holds, cannot be given away at all, which is an error of its own.
+export const leaves = (point: Point): point is Move =>
+  point.kind === "move" && !/[*[]/.test(point.path);
+
 export type Site = { point: Move; at: At; back: boolean };
 
 // A point that moves the variable or gives it a value. move numbers the moves.
@@ -99,7 +104,7 @@ export class Moves {
       flow.points(block).forEach((point, index) => {
         // Only a variable with a name is ever asked about. Values on their way somewhere
         // are many, and would make every set of bits far larger.
-        if (point.kind === "move" && point.from.name !== null) {
+        if (leaves(point) && point.from.name !== null) {
           const variable = this.of(point.from);
           this.touch(variable, block, { index, move: variable.moves.length });
           variable.moves.push({ point, at: { block, index } });
