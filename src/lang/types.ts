@@ -20,6 +20,9 @@ export type RustType =
   | { kind: "String" }
   | { kind: "tuple"; items: RustType[] } // of 2 or 3
   | { kind: "array"; of: RustType; length: number } // [T; N]
+  | { kind: "slice"; of: RustType } // only behind a &, as in &[u32]
+  | { kind: "vec"; of: RustType } // Vec<T>
+  | { kind: "option"; of: RustType } // Option<T>
   | { kind: "result"; ok: RustType } // Result<T, ParseIntError>, from .parse()
   | { kind: "named"; name: string } // a command type, such as Crate
   | { kind: "ref"; mutable: boolean; to: RustType };

@@ -2,7 +2,7 @@
 import type { Item, RustType, Value } from "./types";
 
 // What a command gives back when nothing answers it: 0, false, "", a new item, or a list
-// of defaults of the right length. null is (). newItem makes an item of a command type.
+// of defaults of the right length, which for a Vec is none. An Option gives None. null is (). newItem makes an item of a command type.
 export function defaultValue(type: RustType, newItem: (type: string) => Item): Value | null {
   switch (type.kind) {
     case "unit":
@@ -21,6 +21,11 @@ export function defaultValue(type: RustType, newItem: (type: string) => Item): V
       return newItem(type.name);
     case "ref":
       return defaultValue(type.to, newItem);
+    case "slice":
+    case "vec":
+      return { list: [] };
+    case "option":
+      return { option: null };
     case "result":
       return { option: defaultValue(type.ok, newItem) };
     case "tuple":

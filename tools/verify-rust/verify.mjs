@@ -14,7 +14,7 @@ import { compile, diagnostics, errorsOf, findRustc, inParallel, load } from "./r
 
 const lang = await load("src/lang/index.ts");
 const { steps, drafts } = await load("src/steps/index.ts");
-const { commands } = await load("lang-corpus/commands.ts");
+const { commands, cloneable } = await load("lang-corpus/commands.ts");
 const { exercises } = await load("src/steps/exercises.ts");
 
 const rustc = findRustc();
@@ -34,18 +34,18 @@ if (rustc.pinned !== lang.RUST_NAMES_VERSION) {
 }
 
 // Builds the player's program with stand-ins for the commands.
-async function compileSample(dir, source, commands) {
-  const { program, lineOffset } = lang.wrapForRustc(source, commands);
+async function compileSample(dir, source, { commands, cloneable }) {
+  const { program, lineOffset } = lang.wrapForRustc(source, commands, cloneable);
   return { result: await compile(rustc, dir, program), lineOffset };
 }
 
-async function rustcErrors(dir, source, commands) {
-  const { result, lineOffset } = await compileSample(dir, source, commands);
+async function rustcErrors(dir, source, puzzle) {
+  const { result, lineOffset } = await compileSample(dir, source, puzzle);
   return errorsOf(result, lineOffset);
 }
 
-function ourErrors(source, commands) {
-  const result = lang.run(source, commands);
+function ourErrors(source, { commands, cloneable }) {
+  const result = lang.run(source, commands, { cloneable });
   if (result.kind === "unsupported") return `unsupported: ${result.what}`;
   if (result.kind === "trace") return [];
   return result.diagnostics.map((d) => ({ code: d.code, line: d.span.line, message: d.message }));
@@ -65,8 +65,9 @@ function corpus() {
 // Returns one report for each program where the lists differ.
 async function compareCorpus(dir, programs) {
   const reports = await inParallel(programs, async ({ name, source, expect }) => {
-    const rustc = await rustcErrors(dir, source, commands);
-    return compareLists(name, { expect, rustc, run: ourErrors(source, commands) });
+    const puzzle = { commands, cloneable };
+    const rustc = await rustcErrors(dir, source, puzzle);
+    return compareLists(name, { expect, rustc, run: ourErrors(source, puzzle) });
   });
   return reports.flat();
 }
@@ -98,31 +99,32 @@ function puzzles() {
 }
 
 // A solution must give rustc nothing to say, not even a warning.
-async function compareSolution(dir, name, { solution, commands }) {
-  const { result } = await compileSample(dir, solution, commands);
+async function compareSolution(dir, name, puzzle) {
+  const { solution, commands, cloneable } = puzzle;
+  const { result } = await compileSample(dir, solution, puzzle);
   const complaints = diagnostics(result.stderr)
     .filter((d) => d.level === "error" || d.level === "warning")
     .map((d) => `  rustc ${d.level}: ${d.message}`);
   if (result.status !== 0 && complaints.length === 0) complaints.push(result.stderr);
-  const ran = lang.run(solution, commands).kind;
+  const ran = lang.run(solution, commands, { cloneable }).kind;
   if (ran !== "trace") complaints.push(`  run: ${ran}`);
   return complaints.length === 0 ? [] : [[`${name} solution`, ...complaints].join("\n")];
 }
 
 // Only the first error of a mistake is shown to the player, so only it is compared.
-async function compareMistake(dir, name, { source, code, line }, commands) {
+async function compareMistake(dir, name, { source, code, line }, puzzle) {
   const first = (errors) => (typeof errors === "string" ? errors : errors.slice(0, 1));
   return compareLists(`${name} mistake ${JSON.stringify(source)}`, {
     expect: [{ code, line }],
-    rustc: first(await rustcErrors(dir, source, commands)),
-    run: first(ourErrors(source, commands)),
+    rustc: first(await rustcErrors(dir, source, puzzle)),
+    run: first(ourErrors(source, puzzle)),
   });
 }
 
 async function compareSteps(dir, samples) {
   const checks = samples.flatMap(({ name, puzzle }) => [
     () => compareSolution(dir, name, puzzle),
-    ...puzzle.mistakes.map((mistake) => () => compareMistake(dir, name, mistake, puzzle.commands)),
+    ...puzzle.mistakes.map((mistake) => () => compareMistake(dir, name, mistake, puzzle)),
   ]);
   return (await inParallel(checks, (check) => check())).flat();
 }

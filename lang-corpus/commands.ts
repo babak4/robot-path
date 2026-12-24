@@ -1,5 +1,6 @@
 // The commands that the programs in lang-corpus/ may use. The corpus test, verify:rust
 // and the fuzzer all use this one list.
+import { command } from "../src/lang/commands";
 import type { CommandSignature, RustType } from "../src/lang/types";
 
 const unit: RustType = { kind: "unit" };
@@ -26,4 +27,14 @@ export const commands: CommandSignature[] = [
   { name: "locate", params: [], result: pair },
   { name: "send_position", params: [{ name: "position", type: pair }], result: unit },
   { name: "tune", params: [{ name: "frequency", type: u32 }], result: unit },
+  command("fn take_map() -> Map"),
+  command("fn read(map: &Map)"),
+  command("fn draw_route(map: &mut Map)"),
+  command("fn pack(map: Map)", "the pack"),
+  command("fn take_rope() -> [u32; 6]"),
+  command("fn tie(part: &[u32])"),
+  command("fn mark(part: &mut [u32])"),
 ];
+
+// The command types that have .clone().
+export const cloneable = ["Map"];

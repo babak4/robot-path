@@ -52,7 +52,10 @@ export const idle: PlaybackState = { attempt: null, shown: 0, target: 0, from: 0
 export function attempt(source: string, puzzle: Puzzle, needs: Idea[] = []): Attempt {
   // A fresh world for every run, so a sensor gives its first value again.
   const world = startWorld(puzzle.map);
-  const result = run(source, puzzle.commands, { host: world.host });
+  const result = run(source, puzzle.commands, {
+    host: world.host,
+    ...(puzzle.cloneable ? { cloneable: puzzle.cloneable } : {}),
+  });
   if (result.kind !== "trace") return { kind: "rejected", result };
   const { frames } = world;
   const judged = judge(puzzle.map, puzzle.goal, frames, result.stopped);

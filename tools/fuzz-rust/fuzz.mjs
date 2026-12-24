@@ -18,7 +18,7 @@ import { FEATURES, generate, seeded, tokens } from "./generate.mjs";
 import { startInterpreter } from "./interpreter.mjs";
 
 const lang = await load("src/lang/index.ts");
-const { commands } = await load("lang-corpus/commands.ts");
+const { commands, cloneable } = await load("lang-corpus/commands.ts");
 
 // How many programs are compared, and put into one binary, at a time.
 const BATCH = 500;
@@ -66,7 +66,7 @@ async function judge(rustc, dir, source) {
   if (crash) return { source, kind: "the interpreter crashes", ours: [crash], theirs: [] };
   if (result.kind === "unsupported") return { source, unsupported: result.what };
 
-  const { program, lineOffset } = lang.wrapForRustc(source, commands);
+  const { program, lineOffset } = lang.wrapForRustc(source, commands, cloneable);
   let theirs;
   try {
     theirs = show(errorsOf(await compile(rustc, dir, program, "obj"), lineOffset));
@@ -89,7 +89,7 @@ async function judge(rustc, dir, source) {
 
 // The program as a Rust file in which each command says what it was given.
 function printing(source) {
-  let { program } = lang.wrapForRustc(source, commands);
+  let { program } = lang.wrapForRustc(source, commands, cloneable);
   for (const command of commands) {
     const given = command.params
       .filter(({ type }) => ["u8", "u32", "usize", "i32", "bool"].includes(type.kind))
