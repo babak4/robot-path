@@ -22,7 +22,7 @@ import type {
   Variable,
 } from "./ast";
 import { lacksLifetime } from "./check";
-import { count, wants } from "./commands";
+import { count, rustType, wants } from "./commands";
 import {
   BOOL,
   coerce,
@@ -115,12 +115,17 @@ class Checker {
     this.report("E0308", "mismatched types", plain, span);
   }
 
-  private fromRust(type: RustType): Ty {
+  // at is where to point if the checker cannot judge the type yet, such as a call of a
+  // command that gives a String.
+  private fromRust(type: RustType, at?: Span): Ty {
     if (type.kind === "named") return { kind: "named", name: type.name };
     if (type.kind === "ref") {
-      return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to) };
+      return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to, at) };
     }
-    return { u32: U32, i32: I32, bool: BOOL, unit: UNIT }[type.kind];
+    const known = { u32: U32, i32: I32, bool: BOOL, unit: UNIT } as const;
+    if (type.kind in known) return known[type.kind as keyof typeof known];
+    const span = at ?? { start: 0, end: 0, line: 1 };
+    throw new Unsupported(span, `a command that takes or gives ${rustType(type)}`);
   }
 
   // Checks an expression. When something is wanted of it, says if it does not fit.
@@ -300,7 +305,7 @@ class Checker {
       if (target) this.errors.push(target.error);
       return ERROR;
     }
-    const called = this.called(target);
+    const called = this.called(target, expr.span);
     const { signature, params, result } = called;
     const given = expr.args.length;
     const wrong: { span: Span; wanted: NonNullable<Wanted>; ty: Ty }[] = [];
@@ -355,13 +360,13 @@ class Checker {
     return { kind: "ref", mutable, to };
   }
 
-  private called(target: Exclude<Target, { kind: "unknown" }>): Called {
+  private called(target: Exclude<Target, { kind: "unknown" }>, at: Span): Called {
     if (target.kind === "command") {
       const { command } = target;
       return {
         signature: command,
-        params: command.params.map((param) => this.fromRust(param.type)),
-        result: this.fromRust(command.result),
+        params: command.params.map((param) => this.fromRust(param.type, at)),
+        result: this.fromRust(command.result, at),
       };
     }
     const { item } = target;

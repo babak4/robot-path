@@ -25,6 +25,35 @@ describe("command", () => {
       expect(rustSignature(command(rust))).toBe(rust);
     }
   });
+  it("reads the types of levels 1 to 3", () => {
+    const types = (rust: string) => command(rust).params.map((param) => param.type);
+    expect(types("fn say(words: &str, times: u8, at: usize, by: i32, text: String)")).toEqual([
+      { kind: "ref", mutable: false, to: { kind: "str" } },
+      { kind: "u8" },
+      { kind: "usize" },
+      { kind: "i32" },
+      { kind: "String" },
+    ]);
+    expect(command("fn place(at: (u32, u32), row: [u8; 3])").params).toEqual([
+      { name: "at", type: { kind: "tuple", items: [{ kind: "u32" }, { kind: "u32" }] } },
+      { name: "row", type: { kind: "array", of: { kind: "u8" }, length: 3 } },
+    ]);
+    expect(command("fn where_am_i() -> (u32, u32, bool)").result).toEqual({
+      kind: "tuple",
+      items: [{ kind: "u32" }, { kind: "u32" }, { kind: "bool" }],
+    });
+    // givenTo goes only on an item given by value, not on a String.
+    expect(command("fn post(letter: String)", "the drone").params[0]).toEqual({
+      name: "letter",
+      type: { kind: "String" },
+    });
+    for (const rust of [
+      "fn say(words: &str) -> String",
+      "fn place(at: (u32, u32), row: [u8; 3]) -> usize",
+    ]) {
+      expect(rustSignature(command(rust))).toBe(rust);
+    }
+  });
   it("refuses a type the game does not know", () => {
     expect(() => command("fn f(x: f64)")).toThrow(/does not know: f64/);
   });
@@ -40,5 +69,15 @@ describe("wrapForRustc", () => {
     expect(program).toContain("fn rock_ahead() -> bool { false }");
     expect(program).toContain("fn next_beep() -> u32 { 0 }");
     expect(program).toContain("fn turn_left() {}");
+  });
+  it("gives the new types their defaults", () => {
+    const { program } = wrapForRustc("", [
+      command("fn read_sign() -> String"),
+      command("fn where_am_i() -> (u32, bool)"),
+      command("fn row() -> [u8; 3]"),
+    ]);
+    expect(program).toContain("fn read_sign() -> String { String::new() }");
+    expect(program).toContain("fn where_am_i() -> (u32, bool) { (0, false) }");
+    expect(program).toContain("fn row() -> [u8; 3] { [0, 0, 0] }");
   });
 });
