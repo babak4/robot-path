@@ -884,6 +884,53 @@ describe("how long checking takes", () => {
     30_000,
   );
 
+  // Machines differ in speed, so these set one run against another on the same machine.
+  // Eight times the length takes about eight times as long if the time grows with the
+  // length, and sixty-four times as long if it grows with the square of it.
+  const quickest = (source: string) =>
+    Math.min(...Array.from({ length: 3 }, () => milliseconds(source)));
+  it.each([
+    [
+      "uses in branches of a value given away",
+      500,
+      (n: number) => given + lines(n, () => "if true { scan(&a); }"),
+    ],
+    [
+      "uses in a loop of a value given away later in it",
+      500,
+      (n: number) =>
+        "let a = pick_up();\nloop {\n" + lines(n, () => "if true { scan(&a); }") + "\ngive(a);\n}",
+    ],
+    [
+      "values given away, each used much later",
+      250,
+      (n: number) =>
+        lines(n, (i) => `let a${i} = pick_up();\ngive(a${i});`) +
+        "\n" +
+        lines(n, (i) => `scan(&a${i});`),
+    ],
+    [
+      "values used in a loop, each given away later in it",
+      100,
+      (n: number) =>
+        lines(n, (i) => `let a${i} = pick_up();`) +
+        "\nloop {\n" +
+        lines(n, (i) => `scan(&a${i});`) +
+        "\n" +
+        lines(n, (i) => `give(a${i});`) +
+        "\n}",
+    ],
+  ])(
+    "takes time about in line with the length, for %s",
+    (_, count, program) => {
+      expect(run(program(8 * count), corpusCommands).kind).toBe("error");
+      // Under a few milliseconds the clock says more about the machine than the program.
+      const short = Math.max(quickest(program(count)), 5);
+      expect(quickest(program(8 * count))).toBeLessThan(24 * short);
+    },
+    60_000,
+  );
+
   // Longer than any player writes. Refusing these would pass the tests above.
   const block = (i: number) =>
     `let mut c${i} = pick_up();\nlet r${i} = &c${i};\nscan(r${i});\nrepair(&mut c${i});\n` +
