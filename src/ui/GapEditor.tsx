@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { fillGaps, gapCount, valuesFrom } from "../blocks";
 import type { EditorMarks } from "./Editor";
 
@@ -16,19 +16,17 @@ const overlaps = (a: { start: number; end: number }, b: { start: number; end: nu
 
 export function GapEditor({ template, starter, solution, marks, onChange, onRun }: Props) {
   const count = gapCount(template);
-  const [values, setValues] = useState<string[]>(
+  const [values, setShown] = useState<string[]>(
     () => valuesFrom(starter, template) ?? Array<string>(count).fill(""),
   );
-  const first = useRef(true);
-  const changed = useRef(onChange);
-  changed.current = onChange;
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    changed.current(fillGaps(template, values).source);
-  }, [values, template]);
+  // The newest values, so that Enter straight after typing runs what was typed.
+  const latest = useRef(values);
+  const setValues = (edit: (now: string[]) => string[]) => {
+    const made = edit(latest.current);
+    latest.current = made;
+    setShown(made);
+    onChange(fillGaps(template, made).source);
+  };
 
   // Each gap is as wide as the longest sensible answer: the solution's, and some room.
   const widths = (valuesFrom(solution, template) ?? []).map((value) => value.length + 3);

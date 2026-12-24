@@ -1,18 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { enterBlocks, game } from "./helpers";
 
-const game = pathToFileURL(resolve("dist/index.html")).href;
 const solution11 = "walk(2);\nturn_left();\nwalk(6);";
 
-const editor = (page: Page) => page.getByRole("textbox", { name: "Your Rust code" });
 const cells = (page: Page) => page.getByTestId("cells");
 const hintButton = (page: Page) => page.getByRole("button", { name: "Hint (1 cell)" });
 const goTo = (page: Page) => page.getByRole("combobox", { name: "Go to step" });
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
 async function solve11(page: Page) {
-  await editor(page).fill(solution11);
+  await enterBlocks(page, solution11);
   await page.getByRole("button", { name: "Run" }).click();
   await expect(page.getByText("You reached the beacon")).toBeVisible();
 }
@@ -54,7 +51,7 @@ test("keeps a bought hint, and progress, across a reload", async ({ page }) => {
   await solve11(page);
   await page.reload();
   // It carries on at the first step not yet solved.
-  await expect(heading(page)).toHaveText("Moves into functions");
+  await expect(heading(page)).toHaveText("for loops and ranges");
   await goTo(page).selectOption("1.1");
   await expect(heading(page)).toHaveText("Calling functions");
   await expect(cells(page)).toHaveText("1 of 12 cells");
@@ -77,9 +74,9 @@ test("never loses a save it cannot read", async ({ page }) => {
 test("lists only open steps, and replays a finished one for practice", async ({ page }) => {
   await expect(goTo(page).locator("option")).toHaveText(["Step 1.1"]);
   await solve11(page);
-  await expect(goTo(page).locator("option")).toHaveText(["Step 1.1, done", "Step 4.3"]);
-  await goTo(page).selectOption("4.3");
-  await expect(heading(page)).toHaveText("Moves into functions");
+  await expect(goTo(page).locator("option")).toHaveText(["Step 1.1, done", "Step 2.1"]);
+  await goTo(page).selectOption("2.1");
+  await expect(heading(page)).toHaveText("for loops and ranges");
   await goTo(page).selectOption("1.1");
   await solve11(page);
   await expect(cells(page)).toHaveText("2 of 12 cells");
@@ -97,7 +94,7 @@ test("copies a save code that restores progress in a fresh browser", async ({ pa
   await fresh.getByRole("button", { name: "Save code" }).click();
   await fresh.getByRole("textbox", { name: "Paste a save code" }).fill(code);
   await fresh.getByRole("button", { name: "Restore" }).click();
-  await expect(heading(fresh)).toHaveText("Moves into functions");
+  await expect(heading(fresh)).toHaveText("for loops and ranges");
   await fresh.close();
 });
 

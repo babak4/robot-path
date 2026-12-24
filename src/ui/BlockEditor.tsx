@@ -33,15 +33,21 @@ function words(template: BlockTemplate, node?: BlockNode): string {
 type Drag = { kind: "new"; template: string } | { kind: "move"; key: number };
 
 export function BlockEditor({ templates, starter, marks, onChange, onRun }: Props) {
-  const [nodes, setNodes] = useState<BlockNode[]>(() => fromSource(starter, templates) ?? []);
+  const [nodes, setShown] = useState<BlockNode[]>(() => fromSource(starter, templates) ?? []);
+  // The newest program, kept here as well, so that a key pressed before the next render
+  // (Enter straight after typing) runs what was typed.
+  const latest = useRef(nodes);
+  const setNodes = (next: BlockNode[] | ((now: BlockNode[]) => BlockNode[])) => {
+    const made = typeof next === "function" ? next(latest.current) : next;
+    latest.current = made;
+    setShown(made);
+    onChange(toSource(made, templates));
+  };
   const [chosen, setChosen] = useState<number | null>(() => flatten(nodes).at(-1)?.key ?? null);
   const [said, setSaid] = useState("");
   const [focusKey, setFocusKey] = useState<number | null>(null);
   const program = useRef<HTMLOListElement>(null);
   const drag = useRef<{ what: Drag; x: number; y: number; moved: boolean } | null>(null);
-  const first = useRef(true);
-  const changed = useRef(onChange);
-  changed.current = onChange;
 
   const find = (id: string) => templates.find((t) => t.id === id);
   const order = flatten(nodes);
@@ -52,13 +58,14 @@ export function BlockEditor({ templates, starter, marks, onChange, onRun }: Prop
   const unsupportedKeys = keysOn(marks.unsupported ? [marks.unsupported.line] : []);
   const runningKey = marks.line === null ? null : lineKeys[marks.line];
 
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    changed.current(toSource(nodes, templates));
-  }, [nodes, templates]);
+  // The first block with an error, or the one being played, is kept in view.
+  const wrongKey = [...errorKeys, ...unsupportedKeys][0] ?? runningKey ?? null;
+  useLayoutEffect(() => {
+    if (wrongKey === null || wrongKey === undefined) return;
+    program.current
+      ?.querySelector(`[data-key="${wrongKey}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [wrongKey, marks]);
 
   // Focus never gets lost: it follows the block that a key press chose.
   useLayoutEffect(() => {
