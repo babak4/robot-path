@@ -481,7 +481,11 @@ class Parser {
   // What follows a value can change what it means, and M2 has none of those.
   private postfix(noStruct: boolean): Expr {
     let expr = this.primary();
-    while (this.is(".") && this.peek(1)?.kind === "word" && this.peek(2)?.text === "(") {
+    while (
+      this.is(".") &&
+      this.peek(1)?.kind === "word" &&
+      ["(", "::"].includes(this.peek(2)?.text ?? "")
+    ) {
       // A dot after a name, with a method we do not know, has its own advice below.
       if (expr.kind === "name" && !method(this.peek(1)?.text ?? "")) break;
       expr = this.method(expr);
@@ -594,6 +598,13 @@ class Parser {
         "Here, the methods are len, trim, to_string, clone and push_str.",
       );
     }
+    let turbofish: TypeNode | null = null;
+    if (this.take("::")) {
+      if (name.text !== "parse") this.refuse(name, `::<> after ${name.text}`);
+      this.expect("<");
+      turbofish = this.typeNode();
+      this.expect(">");
+    }
     this.expect("(");
     const args = this.args(name);
     const span = this.spanFrom(receiver.span);
@@ -602,6 +613,7 @@ class Parser {
       receiver,
       name: name.text,
       nameSpan: name.span,
+      turbofish,
       args,
       span,
       type: null,

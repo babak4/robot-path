@@ -37,6 +37,15 @@ const UNFINISHED = " The program must come to an end to count.";
 const same = (wanted: Value, given: Value | undefined) => sameValue(wanted, given);
 
 export function judge(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stopped): Outcome {
+  // A panic stops the program, so its goal is never reached.
+  if (stopped === "panic") {
+    const line = frames.at(-1)?.line;
+    const where = line === undefined ? "" : ` on line ${line}`;
+    return {
+      reached: false,
+      message: `The program stopped${where}, because Rust could not go on there (a panic). For example, .unwrap() found no number.`,
+    };
+  }
   const outcome = judgeFinished(map, goal, frames, stopped);
   if (stopped !== "tickLimit" || !outcome.reached) return outcome;
   return { reached: false, message: `${whatHappened(frames, stopped)}${UNFINISHED}` };

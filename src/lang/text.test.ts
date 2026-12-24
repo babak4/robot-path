@@ -53,3 +53,35 @@ describe("text", () => {
     expect(run(source, commands).kind).toBe("unsupported");
   });
 });
+
+describe("conversion", () => {
+  const answering = (text: string) => ({
+    host: (event: { command: string | null }) => (event.command === "receive" ? text : null),
+  });
+  const program = "let s = receive();\nlet n: u32 = s.trim().parse().unwrap();\nwalk(n);";
+  it("parses a whole number from text", () => {
+    const result = run(program, commands, answering("  97 "));
+    expect(result).toMatchObject({ kind: "trace", stopped: "finished" });
+    if (result.kind === "trace") expect(result.events.at(-1)?.args).toEqual([97]);
+  });
+  it.each(["", "9 7", "-1", "4294967296", "1.5", "+"])(
+    "stops with a panic on %j, where Rust has no number",
+    (text) => {
+      const result = run(program, commands, answering(text));
+      expect(result).toMatchObject({ kind: "trace", stopped: "panic" });
+      if (result.kind === "trace") expect(result.events.at(-1)?.span.line).toBe(2);
+    },
+  );
+  it("takes a sign for an i32", () => {
+    const result = run('let n: i32 = "-4".parse().unwrap();\nset_offset(n);', commands);
+    if (result.kind !== "trace") throw new Error("expected a trace");
+    expect(result.events.at(-1)?.args).toEqual([-4]);
+  });
+  it.each([
+    "let s = receive();\nlet n = s.parse().unwrap();",
+    'let b: bool = "true".parse().unwrap();',
+    "let n = 5.unwrap();",
+  ])("%s is unsupported", (source) => {
+    expect(run(source, commands).kind).toBe("unsupported");
+  });
+});

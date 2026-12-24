@@ -36,7 +36,9 @@ export type MethodExpr = Node & {
   receiver: Expr;
   name: string;
   nameSpan: Span;
+  turbofish: TypeNode | null; // the u32 of parse::<u32>()
   args: Expr[];
+  parsed?: RustType; // what parse gives, set by typecheck.ts
 };
 export type UnitExpr = Node & { kind: "unit" };
 export type NameExpr = Node & {

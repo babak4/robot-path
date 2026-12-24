@@ -122,3 +122,19 @@ export function cast(value: number, type: NumberType, span: Span): number {
   }
   return Number(result);
 }
+
+// text.parse() into a whole number, as Rust does it: an optional sign, then digits and
+// nothing else. null where Rust gives an error. An unsigned number takes no minus sign.
+export function parseNumber(text: string, type: NumberType, span: Span): number | null {
+  const found = /^([+-]?)(\d+)$/.exec(text);
+  if (!found) return null;
+  const [, sign = "", digits = ""] = found;
+  if (sign === "-" && type !== "i32") return null;
+  const value = BigInt(`${sign === "-" ? "-" : ""}${digits}`);
+  const min = type === "i32" ? -2147483648n : 0n;
+  if (value < min || value > LARGEST[type]) return null;
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Unsupported(span, "a number too big to follow");
+  }
+  return Number(value) + 0;
+}

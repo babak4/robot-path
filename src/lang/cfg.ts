@@ -176,7 +176,10 @@ class Lowering {
   private variable(variable: Variable, origin: Local["origin"]): Local {
     const { name, span, mutable, type } = variable;
     const copy =
-      type?.kind !== "named" && type?.kind !== "String" && !(type?.kind === "ref" && type.mutable);
+      type?.kind !== "named" &&
+      type?.kind !== "String" &&
+      type?.kind !== "result" &&
+      !(type?.kind === "ref" && type.mutable);
     const goes: Destination = { kind: "variable", name };
     const local: Local = { name, span, mutable, copy, ref: type?.kind === "ref", origin, goes };
     // Only the body's own curly brackets are around a variable that is not inner.

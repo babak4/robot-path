@@ -13,6 +13,7 @@ export type Ty =
   | { kind: "String" | "str" } // str only behind a &
   | { kind: "named"; name: string }
   | { kind: "ref"; mutable: boolean; to: Ty }
+  | { kind: "result"; ok: Ty } // from .parse()
   | IntVar
   | Open;
 
@@ -66,6 +67,7 @@ export function unify(first: Ty, second: Ty): boolean {
   else if (a.kind === "int" && isNumber(b)) a.settled = b;
   else if (b.kind === "int" && isNumber(a)) b.settled = a;
   else if (a.kind === "named") return b.kind === "named" && a.name === b.name;
+  else if (a.kind === "result") return b.kind === "result" && unify(a.ok, b.ok);
   else if (a.kind === "ref") {
     return b.kind === "ref" && a.mutable === b.mutable && unify(a.to, b.to);
   } else return a.kind === b.kind;
@@ -97,6 +99,7 @@ function inRust(ty: Ty): string {
     return `&${settled.mutable ? "mut " : ""}${inRust(settled.to)}`;
   }
   if (settled.kind === "unit") return "()";
+  if (settled.kind === "result") return `Result<${inRust(settled.ok)}, ParseIntError>`;
   return settled.kind === "int" || settled.kind === "open" ? "i32" : settled.kind;
 }
 
@@ -110,6 +113,7 @@ export function inWords(ty: Ty): string {
   if (kind === "i32") return "an i32";
   if (kind === "bool") return "true or false";
   if (kind === "String") return "a String";
+  if (kind === "result") return "a Result, which may hold a number or a problem";
   if (kind === "int") return "a whole number";
   return "nothing";
 }
@@ -120,6 +124,10 @@ export function written(ty: Ty): RustType | null {
   if (settled.kind === "int") settled.settled = I32;
   const end = resolve(ty);
   if (end.kind === "named") return { kind: "named", name: end.name };
+  if (end.kind === "result") {
+    const ok = written(end.ok);
+    return ok && { kind: "result", ok };
+  }
   if (end.kind === "ref") {
     const to = written(end.to);
     return to && { kind: "ref", mutable: end.mutable, to };

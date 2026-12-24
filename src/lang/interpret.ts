@@ -3,7 +3,17 @@
 // Each method is a generator: to have something worked out, it yields the generator
 // that does it, and run() keeps them on a list of its own. So even very deep recursion
 // in the player's program cannot use up the JavaScript stack.
-import { cast, compare, invert, isSum, negate, numberType, sum, type Sum } from "./arithmetic";
+import {
+  cast,
+  compare,
+  invert,
+  parseNumber,
+  isSum,
+  negate,
+  numberType,
+  sum,
+  type Sum,
+} from "./arithmetic";
 import {
   isBlockLike,
   type AssignExpr,
@@ -36,6 +46,7 @@ type Work = Generator<Work, Value, Value>;
 
 // Thrown to leave the program, a loop or a function from wherever we are.
 const TICKS_USED_UP = Symbol("tick limit");
+const PANIC = Symbol("panic");
 const BREAK = Symbol("break");
 const CONTINUE = Symbol("continue");
 class Return {
@@ -256,8 +267,19 @@ class Interpreter {
     }
   }
 
-  private *method({ receiver, name, args }: MethodExpr): Work {
-    const text = String(yield this.value(receiver));
+  private *method({ receiver, name, args, parsed, span }: MethodExpr): Work {
+    const given = yield this.value(receiver);
+    if (name === "unwrap") {
+      // Rust stops the program when there is no number to unwrap.
+      if (typeof given !== "object" || given === null || !("option" in given)) {
+        throw new Error("unwrap on something that is not a Result.");
+      }
+      if (given.option === null) throw PANIC;
+      return given.option;
+    }
+    const text = String(given);
+    if (name === "parse")
+      return { option: parseNumber(text, numberType(parsed ?? null) ?? "i32", span) };
     const values: Value[] = [];
     for (const arg of args) values.push(yield this.value(arg));
     switch (name) {
@@ -352,13 +374,14 @@ export function interpret(
   host?: Host,
 ): {
   events: TraceEvent[];
-  stopped: "finished" | "tickLimit";
+  stopped: "finished" | "tickLimit" | "panic";
 } {
   const interpreter = new Interpreter(host);
   try {
     drive(interpreter.program(program));
   } catch (signal) {
     if (signal === TICKS_USED_UP) return { events: interpreter.events, stopped: "tickLimit" };
+    if (signal === PANIC) return { events: interpreter.events, stopped: "panic" };
     // A return in the main program ends it.
     if (!(signal instanceof Return)) throw signal;
   }

@@ -21,6 +21,8 @@ export function defaultValue(type: RustType, newItem: (type: string) => Item): V
       return newItem(type.name);
     case "ref":
       return defaultValue(type.to, newItem);
+    case "result":
+      return { option: defaultValue(type.ok, newItem) };
     case "tuple":
       return { list: type.items.map((item) => defaultValue(item, newItem) ?? { list: [] }) };
     case "array":

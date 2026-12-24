@@ -101,6 +101,7 @@ class Checker {
   tainted = false;
   private readonly expressions: [Expr, Ty][] = [];
   private negations: { span: Span; ty: Ty }[] = [];
+  private parses: { expr: MethodExpr; ok: Ty }[] = [];
   private loops: (Loop | null)[] = []; // null stands for the condition of a while
   // As in rustc: nothing after this point can be reached.
   private diverges = false;
@@ -286,8 +287,10 @@ class Checker {
   private method(expr: MethodExpr): Ty {
     const { receiver, name, args, span } = expr;
     const found = method(name);
-    // Only a value that lives on: a variable, written text, or the trim of one.
+    // A method that borrows text needs a value that lives on: a variable, written text,
+    // or the trim of one. unwrap takes its value whole.
     const lives =
+      found?.receiver === "value" ||
       receiver.kind === "name" ||
       receiver.kind === "string" ||
       (receiver.kind === "method" && receiver.name === "trim");
@@ -296,6 +299,10 @@ class Checker {
     }
     const ty = resolve(this.typeOf(receiver, null));
     if (ty.kind === "error") return ERROR;
+    if (found.on === "result") {
+      if (ty.kind !== "result") throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
+      return ty.ok;
+    }
     const text = this.text(ty);
     if (!text) throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
     // Through a reference, rustc says other things for a method that changes the text.
@@ -311,6 +318,14 @@ class Checker {
       if (given.kind !== "error" && !coerce(given, STR)) {
         throw new Unsupported(arg.span, `.${name}() with this kind of value`);
       }
+    }
+    if (found.result === "Result" || found.result === "ok") {
+      // What parse gives is settled by what is wanted of it, or by parse::<u32>().
+      const ok: Ty = expr.turbofish
+        ? this.fromRust(expr.turbofish.type)
+        : { kind: "open", settled: null };
+      this.parses.push({ expr, ok });
+      return { kind: "result", ok };
     }
     return { usize: USIZE, "&str": STR, String: STRING, unit: UNIT }[found.result];
   }
@@ -805,6 +820,18 @@ class Checker {
 
   // Settles what is left open, and writes the types into the tree.
   finish(): void {
+    // rustc asks for the type when nothing settles it (E0284), in words we have not
+    // copied. We parse only whole numbers.
+    for (const { expr, ok } of this.parses) {
+      const kind = resolve(ok).kind;
+      // After another error rustc does not ask, and the program will not run.
+      if (!isNumberKind(kind) && this.errors.length > 0) continue;
+      if (!isNumberKind(kind)) {
+        const advice = "Write the type, like this: let number: u32 = text.parse().unwrap();";
+        throw new Unsupported(expr.span, "parse into this kind of value", advice);
+      }
+      expr.parsed = { kind };
+    }
     for (const { span, ty } of this.negations) {
       if (isUnsigned(ty)) throw new Unsupported(span, "a negative number");
     }

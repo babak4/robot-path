@@ -12,6 +12,8 @@ export function rustType(type: RustType): string {
       return `(${type.items.map(rustType).join(", ")})`;
     case "array":
       return `[${rustType(type.of)}; ${type.length}]`;
+    case "result":
+      return `Result<${rustType(type.ok)}, ParseIntError>`;
     default:
       return type.kind;
   }
@@ -68,6 +70,7 @@ function defaultInRust(type: RustType): string | null {
     case "bool":
       return "false";
     case "str":
+    case "result":
       return null;
     case "String":
       return "String::new()";
