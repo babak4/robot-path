@@ -123,7 +123,7 @@ test("reaches and solves 4.3 with the keyboard alone", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moves into functions");
 
   await tabTo(page, editor(page));
-  await page.keyboard.press("Control+End");
+  await page.keyboard.press("ControlOrMeta+End");
   // The starter already has the first line, and CodeMirror keeps the indent.
   await page.keyboard.type("scan(&crate_a);\nwalk(3);\ngive_to_drone(crate_a);");
   await tabTo(page, runButton(page));
