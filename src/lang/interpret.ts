@@ -134,6 +134,10 @@ class Interpreter {
     if (command === "drop") this.holdings.drop(args[0] ?? null, tick.number);
     const event = { tick: tick.number, command, args, span, holdings: [] };
     const answer = this.host?.(event) ?? null;
+    // A clone made later must not get the id of an item that the host gave.
+    for (const { id } of answer === null ? [] : itemsIn(answer)) {
+      this.items = Math.max(this.items, id);
+    }
     const result = type.kind === "unit" ? null : (answer ?? this.newValue(type));
     this.events.push({ ...event, result });
     return result;

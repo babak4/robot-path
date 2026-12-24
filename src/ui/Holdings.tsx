@@ -16,7 +16,7 @@ export function Holdings({ holdings }: { holdings: Holding[] }) {
       <tbody>
         {holdings.length === 0 && (
           <tr>
-            <td colSpan={3}>Nobody holds anything yet.</td>
+            <td colSpan={3}>Nobody holds anything.</td>
           </tr>
         )}
         {holdings.map((holding) => (

@@ -41,7 +41,10 @@ describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
   it("is solved by its solution", () => {
     // A live world, as in the game, so that sensors and inputs answer.
     const world = startWorld(puzzle.map);
-    const result = run(puzzle.solution, puzzle.commands, { host: world.host });
+    const result = run(puzzle.solution, puzzle.commands, {
+      host: world.host,
+      cloneable: puzzle.cloneable ?? [],
+    });
     if (result.kind !== "trace") throw new Error(`The solution gave: ${result.kind}`);
     expect(judge(puzzle.map, puzzle.goal, world.frames, result.stopped)).toEqual({
       reached: true,
@@ -63,7 +66,7 @@ describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
   });
 
   it.each(puzzle.mistakes)("gives $code on line $line for $source", ({ source, code, line }) => {
-    const result = run(source, puzzle.commands);
+    const result = run(source, puzzle.commands, { cloneable: puzzle.cloneable ?? [] });
     if (result.kind !== "error") throw new Error(`The mistake gave: ${result.kind}`);
     const [first] = result.diagnostics;
     expect({ code: first?.code, line: first?.span.line }).toEqual({ code, line });
