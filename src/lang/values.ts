@@ -50,3 +50,11 @@ export function sameValue(a: Value | null | undefined, b: Value | null | undefin
   if ("option" in a) return "option" in b && sameValue(a.option, b.option);
   return false;
 }
+
+// The length of text as Rust counts it: in bytes of UTF-8.
+export const utf8Length = (text: string) => new TextEncoder().encode(text).length;
+
+// Rust's trim takes off what Unicode calls white space, at both ends.
+export function trimRust(text: string): string {
+  return text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+}

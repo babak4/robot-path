@@ -18,6 +18,7 @@ import {
 } from "./ast";
 import { commandTypes } from "./commands";
 import { Unsupported, type Token } from "./lexer";
+import { method } from "./methods";
 import { describe, isName, missingSemicolon } from "./syntax";
 import type { CommandSignature, Diagnostic, RustType, Span } from "./types";
 
@@ -263,6 +264,7 @@ class Parser {
     if (text === "u8" || text === "u32" || text === "usize" || text === "i32" || text === "bool") {
       return { kind: text };
     }
+    if (text === "String") return { kind: "String" };
     if (this.types.includes(text)) return { kind: "named", name: text };
     if (text === "(") {
       this.expect(")");
@@ -270,6 +272,10 @@ class Parser {
     }
     if (text === "&") {
       const mutable = this.take("mut") !== undefined;
+      if (!mutable && this.is("str")) {
+        this.next();
+        return { kind: "ref", mutable: false, to: { kind: "str" } };
+      }
       const to = this.nested(token.span, () => this.typeNode().type);
       if (to.kind === "ref") this.refuse(token, "a reference to a reference");
       return { kind: "ref", mutable, to };
@@ -417,7 +423,15 @@ class Parser {
       const right = this.binary(precedence + 1, noStruct);
       const span = this.spanFrom(left.span);
       const operator = token.text as BinaryOperator;
-      left = this.node({ kind: "binary", operator, left, right, span, type: null });
+      left = this.node({
+        kind: "binary",
+        operator,
+        sign: token.span,
+        left,
+        right,
+        span,
+        type: null,
+      });
       const after = this.peek();
       if (precedence === COMPARISON && after && PRECEDENCE[after.text] === COMPARISON) {
         this.refuse(after, "two comparisons in a row");
@@ -466,7 +480,12 @@ class Parser {
 
   // What follows a value can change what it means, and M2 has none of those.
   private postfix(noStruct: boolean): Expr {
-    const expr = this.primary();
+    let expr = this.primary();
+    while (this.is(".") && this.peek(1)?.kind === "word" && this.peek(2)?.text === "(") {
+      // A dot after a name, with a method we do not know, has its own advice below.
+      if (expr.kind === "name" && !method(this.peek(1)?.text ?? "")) break;
+      expr = this.method(expr);
+    }
     const next = this.peek();
     if (!next) return expr;
     if (expr.kind === "name") this.afterName(expr, next, noStruct);
@@ -501,6 +520,8 @@ class Parser {
     const { span, text, kind } = first;
     const leaf = { span, type: null };
     if (kind === "number") return this.node({ ...leaf, kind: "number", text, token: span });
+    if (kind === "string") return this.node({ ...leaf, kind: "string", value: first.value ?? "" });
+    if (text === "String" && this.is("::")) return this.path(first);
     if (text === "true" || text === "false") {
       return this.node({ ...leaf, kind: "bool", value: text === "true" });
     }
@@ -538,6 +559,57 @@ class Parser {
 
   private call(name: Token): Expr {
     this.next();
+    const args = this.args(name);
+    return this.node({
+      kind: "call",
+      name: name.text,
+      nameSpan: name.span,
+      args,
+      target: null,
+      span: this.spanFrom(name.span),
+      type: null,
+    });
+  }
+
+  // String::from(...) or String::new(), from the word String on.
+  private path(first: Token): Expr {
+    this.expect("::");
+    const name = this.next();
+    if (name.text !== "from" && name.text !== "new") this.refuse(name, `String::${name.text}`);
+    if (!this.is("(")) this.refuse(this.peek() ?? name);
+    this.next();
+    const args = this.args(name);
+    const span = this.spanFrom(first.span);
+    return this.node({ kind: "path", name: name.text, args, span, type: null });
+  }
+
+  // value.name(args), for the methods in methods.ts.
+  private method(receiver: Expr): Expr {
+    this.expect(".");
+    const name = this.next();
+    if (!method(name.text)) {
+      this.refuse(
+        name,
+        `the method ${name.text}`,
+        "Here, the methods are len, trim, to_string, clone and push_str.",
+      );
+    }
+    this.expect("(");
+    const args = this.args(name);
+    const span = this.spanFrom(receiver.span);
+    return this.node({
+      kind: "method",
+      receiver,
+      name: name.text,
+      nameSpan: name.span,
+      args,
+      span,
+      type: null,
+    });
+  }
+
+  // The values given in brackets, after the "(".
+  private args(name: Token): Expr[] {
     const args: Expr[] = [];
     while (!this.take(")")) {
       args.push(this.nested(name.span, () => this.expression(false)));
@@ -548,15 +620,7 @@ class Parser {
         this.refuse(after, what);
       }
     }
-    return this.node({
-      kind: "call",
-      name: name.text,
-      nameSpan: name.span,
-      args,
-      target: null,
-      span: this.spanFrom(name.span),
-      type: null,
-    });
+    return args;
   }
 }
 

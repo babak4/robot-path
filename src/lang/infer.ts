@@ -10,11 +10,14 @@ type Open = { kind: "open"; settled: Ty | null };
 // named is a command type, such as Crate, and ref is what & and &mut give.
 export type Ty =
   | { kind: "u8" | "u32" | "usize" | "i32" | "bool" | "unit" | "never" | "error" }
+  | { kind: "String" | "str" } // str only behind a &
   | { kind: "named"; name: string }
   | { kind: "ref"; mutable: boolean; to: Ty }
   | IntVar
   | Open;
 
+export const STRING: Ty = { kind: "String" };
+export const STR: Ty = { kind: "ref", mutable: false, to: { kind: "str" } };
 export const U8: Ty = { kind: "u8" };
 export const U32: Ty = { kind: "u32" };
 export const USIZE: Ty = { kind: "usize" };
@@ -74,6 +77,11 @@ export function coerce(actual: Ty, wanted: Ty): boolean {
   const from = resolve(actual);
   const to = resolve(wanted);
   if (from.kind === "never") return true;
+  // A &String may be given where a &str is wanted.
+  if (from.kind === "ref" && to.kind === "ref" && !to.mutable) {
+    const inner = resolve(from.to);
+    if (inner.kind === "String" && resolve(to.to).kind === "str") return true;
+  }
   // A &mut may be given where a & is wanted.
   if (from.kind === "ref" && to.kind === "ref" && from.mutable && !to.mutable) {
     return unify(from.to, to.to);
@@ -96,10 +104,12 @@ export function inWords(ty: Ty): string {
   const settled = resolve(ty);
   const { kind } = settled;
   if (settled.kind === "named") return `a ${settled.name}`;
+  if (settled.kind === "ref" && resolve(settled.to).kind === "str") return "a &str";
   if (settled.kind === "ref") return inRust(settled);
   if (kind === "u8" || kind === "u32" || kind === "usize") return `a ${kind}`;
   if (kind === "i32") return "an i32";
   if (kind === "bool") return "true or false";
+  if (kind === "String") return "a String";
   if (kind === "int") return "a whole number";
   return "nothing";
 }
@@ -115,5 +125,11 @@ export function written(ty: Ty): RustType | null {
     return to && { kind: "ref", mutable: end.mutable, to };
   }
   const { kind } = end;
-  return isNumberKind(kind) || kind === "bool" || kind === "unit" ? { kind } : null;
+  return isNumberKind(kind) ||
+    kind === "bool" ||
+    kind === "unit" ||
+    kind === "String" ||
+    kind === "str"
+    ? { kind }
+    : null;
 }
