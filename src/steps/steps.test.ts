@@ -89,6 +89,7 @@ describe("steps", () => {
       "2.4",
       "2.5",
       "2.6",
+      "3.1",
       "4.3",
     ]);
     for (const draft of drafts) expect(steps).not.toContain(draft);
