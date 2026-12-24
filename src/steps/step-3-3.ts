@@ -49,7 +49,7 @@ export const step33: Step = {
     "The crew's camp is 2 tiles east and 1 tile north of Ferro. The radio needs its position, " +
     "to tell them where to look. A tuple holds a few values together, such as (4, 3). " +
     "let (x, y) = takes it apart into two names, and (x + 2, y - 1) makes a new one. " +
-    "You can use locate() and send_position(position).",
+    "locate() gives Ferro's own position. You can use locate() and send_position(position).",
   goalText: "Send the camp's position as a tuple.",
   successText: "The position is sent. Ferro is on the crew's map now.",
   pythonNote:
