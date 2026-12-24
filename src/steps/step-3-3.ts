@@ -50,7 +50,7 @@ export const step33: Step = {
     "to tell them where to look. A tuple holds a few values together, such as (4, 3). " +
     "let (x, y) = takes it apart into two names, and (x + 2, y - 1) makes a new one. " +
     "You can use locate() and send_position(position).",
-  goalText: "Send the camp's position, (6, 2), as a tuple.",
+  goalText: "Send the camp's position as a tuple.",
   successText: "The position is sent. Ferro is on the crew's map now.",
   pythonNote:
     "Tuples work much as in Python, and so does taking one apart. But a Rust tuple's types " +

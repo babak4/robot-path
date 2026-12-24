@@ -62,8 +62,8 @@ export const step32: Step = {
     "and set the volume to the same number. A new let can reuse a name, even with a new type. " +
     "trim takes off the spaces. parse turns text into a number, and unwrap takes the number " +
     "out. as u8 turns a u32 into a u8. You can use receive(), tune(frequency) and set_volume(level).",
-  goalText: "Tune to 97 and set the volume to 97, using one name for each new value.",
-  successText: "The radio hums on 97. Someone was using this frequency.",
+  goalText: "Tune to the number the radio hears and set the volume to it, reusing one name.",
+  successText: "The radio hums. Someone was using this frequency.",
   pythonNote:
     'Python\'s int(" 97 ") trims and converts at once. In Rust, trim and parse are two steps, ' +
     "and parse might fail, so unwrap stops the program if the text is not a number. " +

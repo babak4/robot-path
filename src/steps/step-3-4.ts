@@ -55,7 +55,7 @@ export const step34: Step = {
     "to each, in that order. An array holds values of one type, such as [88, 91]. " +
     "frequencies[0] is the first, and .len() says how many there are. " +
     "You can use tune(frequency).",
-  goalText: "Tune to 88, 91, 97 and 104 in order, reading them from an array by index.",
+  goalText: "Tune to each frequency in order, reading them from an array by index.",
   successText: "Ferro has listened on every frequency. One of them is a recording.",
   pythonNote:
     "An array is like a Python list that cannot grow, and every value must have the same type. " +

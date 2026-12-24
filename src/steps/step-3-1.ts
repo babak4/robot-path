@@ -57,7 +57,7 @@ export const step31: Step = {
     'FERRO-7. Text in quotes is a &str, which cannot change. String::from("FERRO") makes a ' +
     "String, which can grow when it is mut. push_str adds text to its end. send wants a &str, " +
     "so lend it the String with &. You can use send(message).",
-  goalText: 'Send "FERRO-7", building it in a String.',
+  goalText: "Send the call sign, building it in a String.",
   successText: "The tower answers. Ferro's call sign is on the air.",
   pythonNote:
     'In Python, every text is a str, and "FERRO" + "-7" just works. Rust has two kinds: ' +
