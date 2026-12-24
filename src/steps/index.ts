@@ -1,6 +1,7 @@
 import { step11 } from "./step-1-1";
 import { step12 } from "./step-1-2";
 import { step13 } from "./step-1-3";
+import { step14 } from "./step-1-4";
 import { step15 } from "./step-1-5";
 import { step16 } from "./step-1-6";
 import { step21 } from "./step-2-1";
@@ -19,6 +20,7 @@ export const steps: Step[] = [
   step11,
   step12,
   step13,
+  step14,
   step15,
   step16,
   step21,
