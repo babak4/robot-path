@@ -1,0 +1,122 @@
+// Keeps progress in the browser, and turns it into a save code and back. Browser storage
+// can be cleared or turned off, so every failure falls back safely.
+import { emptyProgress, SAVE_VERSION, type Progress } from "./progress";
+import type { Settlement, StepRecord } from "./scoring";
+
+export const STORAGE_KEY = "robot-path-progress";
+const CODE_PREFIX = "RP";
+
+export type Restored = { ok: true; progress: Progress } | { ok: false; message: string };
+
+const DAMAGED = "This save code is damaged. Copy it again, in full, and paste it here.";
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isCount = (value: unknown) => Number.isInteger(value) && (value as number) >= 0;
+
+function isStep(value: unknown): value is StepRecord {
+  return (
+    isRecord(value) &&
+    typeof value.solved === "boolean" &&
+    typeof value.hintUsed === "boolean" &&
+    typeof value.wonBack === "boolean"
+  );
+}
+
+function isSettlement(value: unknown): value is Settlement {
+  return (
+    isRecord(value) &&
+    typeof value.passed === "boolean" &&
+    typeof value.perfect === "boolean" &&
+    isCount(value.earned) &&
+    isCount(value.spent) &&
+    isCount(value.bonusAfter)
+  );
+}
+
+// Checks every field, so that nothing damaged reaches the game.
+export function fromData(data: unknown): Restored {
+  if (!isRecord(data)) return { ok: false, message: DAMAGED };
+  if (typeof data.version === "number" && data.version > SAVE_VERSION) {
+    return {
+      ok: false,
+      message: "This save code comes from a newer version of the game, so it cannot be used here.",
+    };
+  }
+  const { steps, levels, bonus } = data;
+  const valid =
+    data.version === SAVE_VERSION &&
+    isCount(bonus) &&
+    isRecord(steps) &&
+    Object.entries(steps).every(([id, step]) => /^\d\.\d$/.test(id) && isStep(step)) &&
+    isRecord(levels) &&
+    Object.entries(levels).every(([level, done]) => /^\d$/.test(level) && isSettlement(done));
+  if (!valid) return { ok: false, message: DAMAGED };
+  return { ok: true, progress: data as Progress };
+}
+
+// FNV-1a, so that a code with a changed or missing letter is caught.
+function checksum(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36).padStart(7, "0");
+}
+
+const toBase64Url = (text: string) =>
+  btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromBase64Url = (code: string) => atob(code.replace(/-/g, "+").replace(/_/g, "/"));
+
+export function toSaveCode(progress: Progress): string {
+  const body = toBase64Url(JSON.stringify(progress));
+  return `${CODE_PREFIX}${SAVE_VERSION}-${body}-${checksum(body)}`;
+}
+
+export function fromSaveCode(code: string): Restored {
+  const trimmed = code.replace(/\s+/g, "");
+  if (trimmed === "") return { ok: false, message: "Paste a save code first." };
+  const found = /^RP(\d+)-([A-Za-z0-9_-]+)-([0-9a-z]+)$/.exec(trimmed);
+  if (!found) return { ok: false, message: DAMAGED };
+  const [, , body = "", sum] = found;
+  if (checksum(body) !== sum) return { ok: false, message: DAMAGED };
+  try {
+    return fromData(JSON.parse(fromBase64Url(body)));
+  } catch {
+    return { ok: false, message: DAMAGED };
+  }
+}
+
+type Store = Pick<Storage, "getItem" | "setItem">;
+
+// The browser's storage, or null where it is turned off or blocked.
+export function browserStore(): Store | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function load(store: Store | null): Progress {
+  try {
+    const text = store?.getItem(STORAGE_KEY);
+    if (!text) return emptyProgress();
+    const restored = fromData(JSON.parse(text));
+    return restored.ok ? restored.progress : emptyProgress();
+  } catch {
+    return emptyProgress();
+  }
+}
+
+// Gives false when the progress could not be kept, so the screen can say so.
+export function save(store: Store | null, progress: Progress): boolean {
+  try {
+    if (!store) return false;
+    store.setItem(STORAGE_KEY, JSON.stringify(progress));
+    return true;
+  } catch {
+    return false;
+  }
+}

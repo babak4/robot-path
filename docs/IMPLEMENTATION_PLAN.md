@@ -219,7 +219,7 @@ This is the main technical risk. Build it before writing more content.
 
 ### M3. Scoring, hints and saving (M)
 
-- [ ] Scoring module with the tests in section 5
+- [x] Scoring module with the tests in section 5
 - [ ] Paid hint with its price and a confirmation
 - [ ] Cell count in the header, and a level summary screen
 - [ ] Replay with the changed puzzle
