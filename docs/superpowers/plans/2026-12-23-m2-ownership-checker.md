@@ -16,6 +16,8 @@ Tasks 1 to 4 are built and reviewed, up to `d07b603`. **Task 5 is next and has n
 
 Checked at `d07b603`: `npm run check`, `npm run test:e2e` (33 tests), `npm run verify:rust` (658 corpus programs) and `npm run fuzz:rust -- --seed 1 --count 1000` all pass.
 
+Since then, `ee1fe0f` made the ownership checks faster on very long programs, because a speed test failed on GitHub's slower machine. No answer changed.
+
 ### To carry on
 
 1. Start a new branch from `main`. Run `npm run check` and `npm run verify:rust` to see that they still pass.

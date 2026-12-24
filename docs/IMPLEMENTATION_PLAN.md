@@ -210,7 +210,7 @@ This is the main technical risk. Build it before writing more content.
 - [x] `let`, `mut`, functions, `if`, loops and basic types
 - [x] Control-flow graph and the move pass
 - [x] Borrow endings and clash checks
-- [ ] `tools/verify-rust`, running in GitHub Actions
+- [x] `tools/verify-rust`, running in GitHub Actions
 - [x] First `lang-corpus/` programs for E0382, E0499, E0502 and E0505
 - [ ] Step 4.3 playable, showing the exact error in the PRD
 - [ ] A test version of step 5.4
