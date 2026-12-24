@@ -61,5 +61,3 @@ Keep these names.
 ## Writing in the game
 
 Use short sentences, plain words and British spelling. Explain an error using the player's own variable names. Never blame the player.
-
-@AGENTS.md
