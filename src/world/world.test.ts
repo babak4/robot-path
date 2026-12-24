@@ -210,10 +210,12 @@ describe("simulate", () => {
     ]);
   });
 
-  it("throws on an unknown command", () => {
+  it("plays any other command a step declares in place, and says it was used", () => {
     const span = { start: 0, end: 0, line: 1 };
-    const unknown = { tick: 1, command: "jump", args: [], result: null, span };
-    expect(() => simulate(row("g"), [unknown])).toThrow("jump");
+    const other = { tick: 1, command: "jump", args: [], result: null, span };
+    const [frame] = simulate(row("g"), [other]);
+    expect(frame?.said).toBe("Ferro uses jump.");
+    expect(frame?.problem).toBeNull();
   });
 
   it("throws on a walk with no number of tiles, and does not stand still", () => {

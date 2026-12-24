@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fromSource, toSource, valuesFrom } from "../blocks";
 import { ideasIn, run } from "../lang";
-import { judge, simulate } from "../world";
+import { judge, startWorld } from "../world";
 import { drafts, nextStep, steps } from "./index";
 
 // npm run verify:rust checks the same samples against the real rustc.
@@ -35,10 +35,13 @@ describe.each([...steps, ...drafts])("step $id", (step) => {
 
 describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
   it("is solved by its solution", () => {
-    const result = run(puzzle.solution, puzzle.commands);
+    // A live world, as in the game, so that sensors and inputs answer.
+    const world = startWorld(puzzle.map);
+    const result = run(puzzle.solution, puzzle.commands, { host: world.host });
     if (result.kind !== "trace") throw new Error(`The solution gave: ${result.kind}`);
-    const frames = simulate(puzzle.map, result.events);
-    expect(judge(puzzle.map, puzzle.goal, frames, result.stopped)).toEqual({ reached: true });
+    expect(judge(puzzle.map, puzzle.goal, world.frames, result.stopped)).toEqual({
+      reached: true,
+    });
   });
 
   it("can be entered with its own editor, solution and mistakes alike", () => {
