@@ -88,14 +88,18 @@ export class Moves {
   constructor(private readonly flow: Flow) {
     for (const block of flow.blocks) {
       flow.points(block).forEach((point, index) => {
-        if (point.kind === "move") {
+        // Only a variable with a name is ever asked about. Values on their way somewhere
+        // are many, and would make every set of bits far larger.
+        if (point.kind === "move" && point.from.name !== null) {
           const variable = this.of(point.from);
           this.touch(variable, block, { index, move: variable.moves.length });
           variable.moves.push({ point, at: { block, index } });
         }
         // A storageEnd forgets the value too, but nothing can use it after that.
         const written = writes(point);
-        if (written) this.touch(this.of(written), block, { index, move: null });
+        if (written && written.name !== null) {
+          this.touch(this.of(written), block, { index, move: null });
+        }
       });
     }
   }
