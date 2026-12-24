@@ -19,6 +19,8 @@ export async function startWith(page: Page, solved: string[]) {
 // Every step of level 1, and every step before 2.6, for startWith.
 export const LEVEL_1 = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"];
 export const BEFORE_2_6 = [...LEVEL_1, "2.1", "2.2", "2.3", "2.4", "2.5"];
+// Every step before 4.3. A step not yet in the game is harmless in a save.
+export const BEFORE_4_3 = [...BEFORE_2_6, "2.6", "3.1", "3.2", "3.3", "3.4", "3.5", "3.6"];
 
 // The gaps of step 2.6, filled in.
 export const GAPS_2_6 = ["dial * 3", "mut total", "1..=3", "open_cache(total)"];

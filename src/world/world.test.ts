@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { run, type CommandSignature, type TraceEvent } from "../lang";
-import { judge, mapFromText, simulate, type Facing, type Frame, type Goal } from "./index";
+import {
+  judge,
+  mapFromText,
+  simulate,
+  startWorld,
+  type Facing,
+  type Frame,
+  type Goal,
+} from "./index";
 
 const unit = { kind: "unit" } as const;
 const commands: CommandSignature[] = [
@@ -216,6 +224,24 @@ describe("simulate", () => {
     const [frame] = simulate(row("g"), [other]);
     expect(frame?.said).toBe("Ferro uses jump.");
     expect(frame?.problem).toBeNull();
+  });
+
+  it("gives text from inputs, and words a tuple or array with commas", () => {
+    const span = { start: 0, end: 0, line: 1 };
+    const map = {
+      ...row("g"),
+      inputs: { receive: [" 97 "], locate: [{ list: [4, 3] }] },
+      says: { receive: "Ferro hears '{result}'.", locate: "Ferro is at ({result})." },
+    };
+    const world = startWorld(map);
+    expect(world.host({ tick: 1, command: "receive", args: [], span })).toBe(" 97 ");
+    expect(world.host({ tick: 2, command: "locate", args: [], span })).toEqual({
+      list: [4, 3],
+    });
+    expect(world.frames.map((frame) => frame.said)).toEqual([
+      "Ferro hears ' 97 '.",
+      "Ferro is at (4, 3).",
+    ]);
   });
 
   it("throws on a walk with no number of tiles, and does not stand still", () => {
