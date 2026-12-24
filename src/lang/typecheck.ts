@@ -135,7 +135,10 @@ class Checker {
   tainted = false;
   private readonly expressions: [Expr, Ty][] = [];
   private negations: { span: Span; ty: Ty }[] = [];
-  private parses: { expr: MethodExpr; ok: Ty }[] = [];
+  private parses: { expr: MethodExpr; ok: Ty; body: number }[] = [];
+  // Which body is being checked, and how many errors each body has, for parse.
+  bodyIndex = 0;
+  readonly bodyErrors: number[] = [];
   private writtenByIndex: { variable: Variable; span: Span }[] = [];
   private readonly lentVariables = new Set<Variable>();
   private loops: (Loop | null)[] = []; // null stands for the condition of a while
@@ -405,7 +408,7 @@ class Checker {
       const ok: Ty = expr.turbofish
         ? this.fromRust(expr.turbofish.type)
         : { kind: "open", settled: null };
-      this.parses.push({ expr, ok });
+      this.parses.push({ expr, ok, body: this.bodyIndex });
       return { kind: "result", ok };
     }
     return { usize: USIZE, "&str": STR, String: STRING, unit: UNIT }[found.result];
@@ -464,6 +467,11 @@ class Checker {
   }
 
   private index({ value, index, span }: IndexExpr): Ty {
+    if (index.kind === "unary" && index.operator === "-") {
+      const last = `${value.name}[${value.name}.len() - 1]`;
+      const advice = `Rust counts from 0 and has no negative index. The last item is ${last}.`;
+      throw new Unsupported(index.span, "a negative index", advice);
+    }
     const ty = resolve(this.typeOf(value, null));
     const at = resolve(this.typeOf(index, null));
     if (ty.kind === "error") return ERROR;
@@ -488,6 +496,14 @@ class Checker {
   // type it is cast to, so 300 as u8 is too big for a u8.
   private cast({ value, to, span }: CastExpr): Ty {
     const target = this.fromRust(to.type);
+    // rustc passes the type on through - and ! to a number inside. We copy only -5 as i32.
+    if (value.kind === "unary") {
+      const signed =
+        value.operator === "-" && value.operand.kind === "number" && to.type.kind === "i32";
+      if (!signed) throw new Unsupported(span, "as after - or !");
+      unify(this.typeOf(value, null), target);
+      return target;
+    }
     if (value.kind === "number") {
       unify(this.number(value), target);
       return target;
@@ -586,7 +602,9 @@ class Checker {
       if (a && b) return BOOL;
     }
     void text;
-    throw new Unsupported(span, `${operator} with these kinds of value`);
+    const advice =
+      operator === "*" ? "Rust cannot repeat text with *. Use push_str in a for loop." : undefined;
+    throw new Unsupported(span, `${operator} with these kinds of value`, advice);
   }
 
   private compare(left: Ty, right: Expr, span: Span): void {
@@ -1024,10 +1042,11 @@ class Checker {
     }
     // rustc asks for the type when nothing settles it (E0284), in words we have not
     // copied. We parse only whole numbers.
-    for (const { expr, ok } of this.parses) {
+    for (const { expr, ok, body } of this.parses) {
       const kind = resolve(ok).kind;
-      // After another error rustc does not ask, and the program will not run.
-      if (!isNumberKind(kind) && this.errors.length > 0) continue;
+      // After another error in the same body rustc does not ask, and the program will
+      // not run.
+      if (!isNumberKind(kind) && (this.bodyErrors[body] ?? 0) > 0) continue;
       if (!isNumberKind(kind)) {
         const advice = "Write the type, like this: let number: u32 = text.parse().unwrap();";
         throw new Unsupported(expr.span, "parse into this kind of value", advice);
@@ -1051,7 +1070,10 @@ class Checker {
     }
     // A tuple or an array holds only numbers and bools here, so that it is Copy.
     for (const [expr, ty] of this.expressions) {
-      if (!holdsOnlyCopies(ty)) throw new Unsupported(expr.span, "a tuple or an array of these");
+      if (!holdsOnlyCopies(ty)) {
+        const advice = "Here a tuple or an array holds only numbers and true or false.";
+        throw new Unsupported(expr.span, "a tuple or an array of these", advice);
+      }
     }
     for (const [variable, ty] of this.variables) variable.type = written(ty);
     for (const [expr, ty] of this.expressions) expr.type = written(ty);
@@ -1071,6 +1093,8 @@ export function typecheck(program: Program): Checked {
     const before = checker.errors.length;
     checker.tainted = false;
     check();
+    checker.bodyErrors[checker.bodyIndex] = checker.errors.length - before;
+    checker.bodyIndex += 1;
     if (checker.errors.length > before || checker.tainted) failed.add(body);
   };
   judge(program.body, () => checker.main(program.body));
