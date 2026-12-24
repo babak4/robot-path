@@ -24,7 +24,7 @@ function beside(robot: Position, place: Position | undefined): boolean {
   return place !== undefined && Math.abs(robot.x - place.x) + Math.abs(robot.y - place.y) === 1;
 }
 
-const CROSSABLE = new Set<Tile>(["grass", "path", "sand", "tracks"]);
+const CROSSABLE = new Set<Tile>(["grass", "path", "sand", "tracks", "dug"]);
 
 function blockerAt(map: MapSpec, crate: CratePlace, at: Position): Blocker | null {
   if (crate === "ground" && same(map.crate, at)) return "crate";

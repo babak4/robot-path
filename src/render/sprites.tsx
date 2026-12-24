@@ -19,6 +19,8 @@ const SAND = ["#e8c77d", "#efd08a"] as const; // dunes, alternate like grass
 const TRACKS = "#cfa45c"; // sand pressed down by the crew's treads
 const SLEEPER = "#9a6f3a"; // the cross pieces of the tracks
 const RAIL = "#5b4a3c"; // the two lines along the tracks
+const HOLE = "#7a5326"; // a hole dug in the sand
+const MOUND = "#d4ab5e"; // the sand thrown up beside a hole
 
 const WHITE = "#ffffff";
 const RED = "#ee5d4c";
@@ -180,6 +182,33 @@ function TrackMarks({ top, along }: { top: { x: number; y: number }; along: "x" 
   );
 }
 
+// Two holes, each with a mound of sand beside it, on a tile that has been dug. They are a
+// shape, so they differ from plain sand by more than colour. top is the tile's top corner.
+function DigMarks({ top }: { top: { x: number; y: number } }) {
+  // A point on the top face, as shares of the way along x and along y.
+  const at = (u: number, v: number) => ({
+    x: top.x + HALF_WIDTH * (u - v),
+    y: top.y + HALF_HEIGHT * (u + v),
+  });
+  return (
+    <g data-part="dig-marks">
+      {[
+        [0.35, 0.4],
+        [0.68, 0.62],
+      ].map(([u = 0, v = 0]) => {
+        const hole = at(u, v);
+        const mound = at(u - 0.12, v - 0.14);
+        return (
+          <g key={`${u}-${v}`}>
+            <ellipse cx={mound.x} cy={mound.y} rx={9} ry={4} fill={MOUND} />
+            <ellipse cx={hole.x} cy={hole.y} rx={8} ry={4} fill={HOLE} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
 // The ground of one tile. Things that stand on it are drawn separately. along: which
 // way tracks run, for a tracks tile.
 export function TileBlock({
@@ -204,11 +233,12 @@ export function TileBlock({
   const eastBelow = `${top.x + HALF_WIDTH},${ty + HALF_HEIGHT + side}`;
   const southBelow = `${top.x},${ty + 2 * HALF_HEIGHT + side}`;
   const even = (x + y) % 2 === 0 ? 0 : 1;
+  const sand = tile === "sand" || tile === "dug";
   const paint =
     tile === "path"
       ? PATH
-      : { ...EARTH, top: tile === "tracks" ? TRACKS : tile === "sand" ? SAND[even] : GRASS[even] };
-  const kind = tile === "path" || tile === "sand" || tile === "tracks" ? tile : "grass";
+      : { ...EARTH, top: tile === "tracks" ? TRACKS : sand ? SAND[even] : GRASS[even] };
+  const kind = tile === "path" || sand || tile === "tracks" ? tile : "grass";
   return (
     <g data-tile={kind}>
       <Block
@@ -220,6 +250,7 @@ export function TileBlock({
         paint={paint}
       />
       {tile === "tracks" && <TrackMarks top={{ x: top.x, y: ty }} along={along} />}
+      {tile === "dug" && <DigMarks top={{ x: top.x, y: ty }} />}
     </g>
   );
 }
@@ -574,5 +605,66 @@ export function ScanRing() {
       stroke-width="3"
       stroke-dasharray="6 4"
     />
+  );
+}
+
+const CACHE: Paint = { left: "#6f8a6a", right: "#556e52", top: "#91ad8b" }; // a supply box
+const CACHE_BAND = "#3f4f3d";
+const DIAL = "#e6e9ef";
+const MAST: Paint = { left: "#b8c2d4", right: "#8e9ab0", top: "#dbe2ee" };
+const MAST_LINE = "#5d6880";
+
+// Bo's buried supplies: a box half sunk in the sand, with a band round it and a dial on
+// its lid, which open_cache turns. Drawn from the middle of the tile it stands on.
+export function Cache() {
+  return (
+    <>
+      <ellipse rx="30" ry="15" fill={SHADOW} fill-opacity="0.35" />
+      <Block
+        faces={["-28,-2 0,12 0,-6 -28,-20", "28,-2 0,12 0,-6 28,-20", "0,-34 28,-20 0,-6 -28,-20"]}
+        paint={CACHE}
+      />
+      <polygon points="-28,-10 0,4 0,0 -28,-14" fill={CACHE_BAND} />
+      <polygon points="28,-10 0,4 0,0 28,-14" fill={CACHE_BAND} />
+      <ellipse cy="-20" rx="10" ry="5" fill={DIAL} stroke={CACHE_BAND} stroke-width="2" />
+      <path d="M0 -20l6 -3" stroke={CACHE_BAND} stroke-width="2.5" stroke-linecap="round" />
+    </>
+  );
+}
+
+// The radio mast of the signal tower: a tall frame on a footing, with cross pieces, a dish
+// and a red light on top. Drawn from the middle of the tile it stands on.
+export function RadioMast() {
+  const rungs = [-30, -52, -74, -96];
+  return (
+    <>
+      <ellipse rx="24" ry="12" fill={SHADOW} fill-opacity="0.35" />
+      <Block
+        faces={["-18,0 0,9 0,1 -18,-8", "18,0 0,9 0,1 18,-8", "0,-17 18,-8 0,1 -18,-8"]}
+        paint={MAST}
+      />
+      <g stroke={MAST_LINE} stroke-width="3" stroke-linecap="round" fill="none">
+        <path d="M-12 -6L-3 -118M12 -6L3 -118" />
+        {rungs.map((y, index) => {
+          // The legs come together towards the top, so each rung is a little shorter.
+          const half = 12 - (9 * (-y - 6)) / 112;
+          const next = rungs[index + 1];
+          const nextHalf = next === undefined ? half : 12 - (9 * (-next - 6)) / 112;
+          return (
+            <g key={y}>
+              <path d={`M${-half} ${y}H${half}`} />
+              {next !== undefined && <path d={`M${-half} ${y}L${nextHalf} ${next}`} />}
+            </g>
+          );
+        })}
+      </g>
+      <path
+        d="M4 -92q16 -2 18 14q-14 4 -18 -14z"
+        fill={MAST.top}
+        stroke={MAST_LINE}
+        stroke-width="2"
+      />
+      <circle cy="-122" r="5" fill={RED} stroke={NAVY_DARK} stroke-width="1.5" />
+    </>
   );
 }
