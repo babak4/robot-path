@@ -15,6 +15,7 @@ function frames(...lines: number[]): Frame[] {
       action: null,
       problem: null,
       said: null,
+      args: [1],
     };
   });
 }

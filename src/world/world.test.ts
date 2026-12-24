@@ -60,6 +60,7 @@ describe("simulate", () => {
         action: null,
         problem: null,
         said: null,
+        args: [3],
       })),
     );
   });
@@ -93,6 +94,7 @@ describe("simulate", () => {
           action: null,
           problem: null,
           said: null,
+          args: [1],
         },
       ]);
     },
@@ -131,6 +133,7 @@ describe("simulate", () => {
         action: null,
         problem: null,
         said: null,
+        args: [0],
       },
     ]);
   });
@@ -149,6 +152,7 @@ describe("simulate", () => {
         action: null,
         problem: null,
         said: null,
+        args: [1],
       },
       {
         robot: { x: 0, y: 0, facing: "south" },
@@ -160,6 +164,7 @@ describe("simulate", () => {
         action: null,
         problem: null,
         said: null,
+        args: [],
       },
       {
         robot: { x: 0, y: 1, facing: "south" },
@@ -171,6 +176,7 @@ describe("simulate", () => {
         action: null,
         problem: null,
         said: null,
+        args: [1],
       },
     ]);
   });
@@ -199,6 +205,7 @@ describe("simulate", () => {
         action: null,
         problem: null,
         said: null,
+        args: [],
       },
     ]);
   });

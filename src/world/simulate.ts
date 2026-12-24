@@ -105,6 +105,7 @@ export function startWorld(map: MapSpec): World {
         action,
         problem,
         said,
+        args,
       });
 
     const place = command === null ? undefined : map.near?.[command];

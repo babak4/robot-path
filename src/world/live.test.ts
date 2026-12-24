@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { run, type CommandSignature } from "../lang";
 import { step43 } from "../steps/step-4-3";
-import { mapFromText, simulate, startWorld, type MapSpec } from "./index";
+import { judge, mapFromText, simulate, startWorld, type Goal, type MapSpec } from "./index";
 
 const unit = { kind: "unit" } as const;
 const bool = { kind: "bool" } as const;
@@ -92,5 +92,33 @@ describe("a command that works only in one place", () => {
     const { world, result } = play("walk(1);\nnext_beep();", near);
     expect(world.frames.at(-1)?.problem).toBeNull();
     expect(result.events.at(-1)?.result).toBe(5);
+  });
+});
+
+describe("a task that asks for a value", () => {
+  const goal: Goal = {
+    kind: "tasks",
+    tasks: [{ command: "walk", args: [2], missing: "walk exactly 2 tiles" }],
+  };
+  const outcome = (source: string) => {
+    const { world, result } = play(source, tracks);
+    return judge(tracks, goal, world.frames, result.stopped);
+  };
+
+  it("is done only when the command was given that value", () => {
+    expect(outcome("walk(1);\nwalk(2);")).toEqual({ reached: true });
+    expect(outcome("walk(1);\nwalk(1);")).toEqual({
+      reached: false,
+      message: "Ferro followed every line. Ferro still needs to walk exactly 2 tiles.",
+    });
+  });
+
+  it("takes anything where the task says null", () => {
+    const any: Goal = {
+      kind: "tasks",
+      tasks: [{ command: "walk", args: [null], missing: "walk" }],
+    };
+    const { world, result } = play("walk(1);", tracks);
+    expect(judge(tracks, any, world.frames, result.stopped)).toEqual({ reached: true });
   });
 });

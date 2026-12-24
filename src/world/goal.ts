@@ -1,4 +1,4 @@
-import { TICK_LIMIT, type RunResult } from "../lang";
+import { TICK_LIMIT, type RunResult, type TraceArg } from "../lang";
 import type { Blocker, Frame, Goal, MapSpec, Outcome, Task } from "./types";
 
 type Stopped = Extract<RunResult, { kind: "trace" }>["stopped"];
@@ -33,6 +33,12 @@ function whatHappened(frames: Frame[], stopped: Stopped): string {
 // because the program did not come to an end.
 const UNFINISHED = " The program must come to an end to count.";
 
+// Two values are the same if they are equal, or are the same item.
+function same(wanted: TraceArg, given: TraceArg | undefined): boolean {
+  if (typeof wanted === "object") return typeof given === "object" && given.id === wanted.id;
+  return wanted === given;
+}
+
 export function judge(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stopped): Outcome {
   const outcome = judgeFinished(map, goal, frames, stopped);
   if (stopped !== "tickLimit" || !outcome.reached) return outcome;
@@ -51,7 +57,11 @@ function judgeFinished(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stopp
   if (goal.kind === "tasks") {
     const worked = (task: Task, from: number) =>
       frames.findIndex(
-        (frame, index) => index >= from && frame.command === task.command && !frame.problem,
+        (frame, index) =>
+          index >= from &&
+          frame.command === task.command &&
+          !frame.problem &&
+          (task.args ?? []).every((arg, i) => arg === null || same(arg, frame.args[i])),
       );
     let from = 0;
     const first = goal.tasks.find((task) => {
