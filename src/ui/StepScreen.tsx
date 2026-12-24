@@ -103,7 +103,7 @@ export function StepScreen(props: Props) {
               <div class="card hint" role="note" aria-label="Changed puzzle">
                 <p>
                   <strong>A changed puzzle.</strong> Solve it with no hint to win back the cell this
-                  step lost.
+                  step lost.{puzzle.note && ` ${puzzle.note}`}
                 </p>
               </div>
             )}

@@ -82,6 +82,7 @@ export const step23: Step = {
     ),
     commands,
     starter: "",
+    note: "This time the supplies are deeper along the row.",
     goal: goal(6),
     solution: program("mut holes", "dig()", "holes"),
     mistakes,

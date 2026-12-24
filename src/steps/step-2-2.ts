@@ -72,6 +72,7 @@ export const step22: Step = {
     commands,
     starter: "",
     goal: { kind: "reachBeacon" },
+    note: "This time the tracks are longer, and the beacon is 3 tiles to the left of where they end.",
     solution: program("tracks_ahead()", "walk(1)", "turn_left", 3),
     mistakes: mistakesFor("turn_left", 3),
     gaps: gapsFor("turn_left"),
