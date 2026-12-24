@@ -1,0 +1,127 @@
+[
+  {
+    "name": "accepted: as from usize to u32",
+    "source": "let n: usize = 3;\nwalk(n as u32);",
+    "expect": []
+  },
+  {
+    "name": "accepted: as from u32 to u8",
+    "source": "let tiles: u32 = 4;\nset_range(tiles as u8);",
+    "expect": []
+  },
+  {
+    "name": "accepted: as that cuts a number short",
+    "source": "let x = 300;\nlet y = x as u8;\nset_range(y);",
+    "expect": []
+  },
+  {
+    "name": "accepted: as on a sum in brackets",
+    "source": "let y = (250 + 10) as u8;\nset_range(y);",
+    "expect": []
+  },
+  {
+    "name": "accepted: as from a negative i32",
+    "source": "let x: i32 = -1;\nlet y = x as u8;\nset_range(y);\nlet z = x as u32;\nif z > 5 {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: as from a u32 too big for an i32",
+    "source": "let y = 3000000000u32 as i32;\nset_offset(y);",
+    "expect": []
+  },
+  {
+    "name": "accepted: as twice",
+    "source": "let n: u8 = 7;\nwalk(n as usize as u32);",
+    "expect": []
+  },
+  {
+    "name": "accepted: as on a written number",
+    "source": "walk(5 as u32);\nset_range(9 as u8);",
+    "expect": []
+  },
+  {
+    "name": "accepted: as then compared",
+    "source": "let n: u8 = 2;\nif n as u32 == 2 {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: as then a sum",
+    "source": "let range: u8 = 255;\nwalk(range as u32 + 1);",
+    "expect": []
+  },
+  {
+    "name": "accepted: as on a call",
+    "source": "fn three() -> i32 {\n  3\n}\nwalk(three() as u32);",
+    "expect": []
+  },
+  {
+    "name": "accepted: as before a product",
+    "source": "let a: u32 = 2;\nlet b: u8 = 3;\nwalk(a * b as u32);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a negative number cast",
+    "source": "let n = -3 as i32;\nset_offset(n);",
+    "expect": []
+  },
+  {
+    "name": "overflowing_literals: 300 as u8",
+    "source": "let y = 300 as u8;\nset_range(y);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: 300 as u8 in brackets",
+    "source": "let y = (300) as u8;\nset_range(y);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: as twice",
+    "source": "let y = 300 as u8 as u32;\nwalk(y);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a cast to the wrong type",
+    "source": "let y: u32 = 5 as u8;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a cast given to the wrong command",
+    "source": "let n: u32 = 2;\nset_range(n as u32);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a cast to i32 for walk",
+    "source": "let n: u8 = 2;\nwalk(n as i32);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  }
+]

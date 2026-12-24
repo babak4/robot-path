@@ -2,12 +2,15 @@
 // one of them overflows or divides by zero. rustc has lints that do the same, in ways
 // that we do not copy. So we look everywhere, also in code that never runs.
 import {
+  cast,
   compare,
   invert,
   isSum,
+  LARGEST,
   negate,
   numberType,
   outOfRange,
+  overflows,
   sum,
   type Sum,
 } from "./arithmetic";
@@ -18,18 +21,28 @@ import {
   type BlockExpr,
   type Expr,
   type IfExpr,
+  type IndexExpr,
+  type MatchExpr,
   type Program,
   type UnaryExpr,
   type Variable,
 } from "./ast";
-import { digits, U32_MAX, Unsupported } from "./lexer";
-import type { Span } from "./types";
+import { isNumberKind } from "./infer";
+import { digits, Unsupported } from "./lexer";
+import { patternMatches } from "./match";
+import type { Diagnostic, Span } from "./types";
 
 // A number that does not fit its type. rustc cuts it short in a way we do not copy.
 const TOO_BIG = Symbol("too big");
 
 // undefined: not fixed.
-type Value = number | boolean | typeof TOO_BIG | undefined;
+// An array of values is a tuple or an array.
+type Value = number | boolean | typeof TOO_BIG | undefined | Value[];
+
+const same = (a: Value, b: Value): boolean =>
+  Array.isArray(a) && Array.isArray(b)
+    ? a.length === b.length && a.every((value, index) => same(value, b[index]))
+    : a === b;
 type Values = Map<Variable, Value>;
 
 type Branch = { value: Value; changed: Values };
@@ -65,6 +78,8 @@ function alwaysJumps(expr: Expr): boolean {
       if (jumpsAway(condition)) return true;
       return otherwise !== null && jumpsAway(then) && jumpsAway(otherwise);
     }
+    case "match":
+      return jumpsAway(expr.scrutinee) || expr.arms.every(({ body }) => jumpsAway(body));
     default: {
       // The right side of && and || may not run.
       if (expr.kind === "binary" && (expr.operator === "&&" || expr.operator === "||")) {
@@ -100,6 +115,13 @@ function refuseOutOfReach(expr: Expr, gone: boolean): void {
     if (expr.otherwise) refuseOutOfReach(expr.otherwise, never);
     return;
   }
+  if (expr.kind === "match") {
+    // No arm runs after another.
+    refuseOutOfReach(expr.scrutinee, gone);
+    const never = gone || jumpsAway(expr.scrutinee);
+    for (const { body } of expr.arms) refuseOutOfReach(body, never);
+    return;
+  }
   // The parts run in this order, so nothing runs after one that jumps away.
   let never = gone;
   forEachChild(expr, (child) => {
@@ -108,7 +130,8 @@ function refuseOutOfReach(expr: Expr, gone: boolean): void {
   });
   // An assignment is made after its value is worked out, so the value can jump past it.
   const jump = expr.kind === "break" || expr.kind === "continue";
-  if ((jump && gone) || (expr.kind === "assign" && never)) {
+  const change = expr.kind === "assign" || expr.kind === "setIndex";
+  if ((jump && gone) || (change && never)) {
     const advice =
       "Nothing reaches this line, as a jump or an endless loop always comes before it.";
     throw new Unsupported(expr.span, "an instruction that can never run", advice);
@@ -118,8 +141,56 @@ function refuseOutOfReach(expr: Expr, gone: boolean): void {
 // The variables that the expression gives a new value.
 function assigned(expr: Expr, found = new Set<Variable>()): Set<Variable> {
   if (expr.kind === "assign" && expr.target.variable) found.add(expr.target.variable);
+  if (expr.kind === "setIndex" && expr.target.value.variable) {
+    found.add(expr.target.value.variable);
+  }
   forEachChild(expr, (child) => assigned(child, found));
   return found;
+}
+
+// Whether a jump could leave from somewhere in this, so that what follows may not run.
+function mayJump(expr: Expr): boolean {
+  if (expr.kind === "break" || expr.kind === "continue" || expr.kind === "return") return true;
+  // A loop or a while may never end.
+  if (expr.kind === "loop" || expr.kind === "while") return true;
+  let found = false;
+  forEachChild(expr, (child) => (found ||= mayJump(child)));
+  return found;
+}
+
+// A sum of numbers written in the program, worked out in one expression.
+function written(expr: Expr): boolean {
+  if (expr.kind === "number") return true;
+  if (expr.kind === "unary") return expr.operator === "-" && expr.operand.kind === "number";
+  return (
+    expr.kind === "binary" && isSum(expr.operator) && written(expr.left) && written(expr.right)
+  );
+}
+
+// rustc's arithmetic_overflow lint. We give it only where we are sure that rustc looks:
+// in a sum of written numbers that every run of the body reaches.
+function overflowLint(span: Span): Diagnostic {
+  return {
+    code: "arithmetic_overflow",
+    message: "this arithmetic operation will overflow",
+    plain:
+      "This sum gives a number too big or too small for its type, so Rust stops here. " +
+      "Use smaller numbers, or a type that holds more.",
+    span,
+    related: [],
+  };
+}
+
+function indexLint({ span, value }: IndexExpr, at: number, length: number): Diagnostic {
+  return {
+    code: "unconditional_panic",
+    message: "this operation will panic at runtime",
+    plain:
+      `${value.name} has ${length} items, counted from 0, so the last is ${value.name}[${length - 1}]. ` +
+      `There is no ${value.name}[${at}].`,
+    span,
+    related: [],
+  };
 }
 
 // Whether the body can lead back to its start.
@@ -128,6 +199,9 @@ const goesRound = (body: BlockExpr) => !jumpsAway(body) || jumpsOut(body, "conti
 type Loop = { isLoop: boolean; changing: Variable[]; exits: Values[] };
 
 class Constants {
+  readonly lints: Diagnostic[] = [];
+  // Whether every run of the body reaches the place being followed.
+  private certain = true;
   private values: Values = new Map();
   private journal: [Variable, Value][] = [];
   private loops: Loop[] = [];
@@ -162,7 +236,18 @@ class Constants {
       const now = this.values.get(variable);
       const one = first.has(variable) ? first.get(variable) : now;
       const other = second.has(variable) ? second.get(variable) : now;
-      this.set(variable, one === other ? one : undefined);
+      this.set(variable, same(one, other) ? one : undefined);
+    }
+  }
+
+  // Follows a part that a run may not reach.
+  private perhaps<T>(follow: () => T): T {
+    const before = this.certain;
+    this.certain = false;
+    try {
+      return follow();
+    } finally {
+      this.certain = before;
     }
   }
 
@@ -174,7 +259,7 @@ class Constants {
     switch (expr.kind) {
       case "number": {
         const value = BigInt(digits(expr.text));
-        const max = expr.type?.kind === "u32" ? U32_MAX : 2147483647n;
+        const max = LARGEST[numberType(expr.type) ?? "i32"];
         return value > max ? TOO_BIG : Number(value);
       }
       case "bool":
@@ -183,6 +268,42 @@ class Constants {
         return expr.variable ? this.values.get(expr.variable) : undefined;
       case "unary":
         return this.unary(expr);
+      case "tuple":
+      case "array":
+        return expr.items.map((item) => this.follow(item));
+      case "repeat": {
+        const value = this.follow(expr.value);
+        return Array.from({ length: Number(expr.count.text) }, () => value);
+      }
+      case "field": {
+        const value = this.follow(expr.value);
+        return Array.isArray(value) ? value[expr.index] : undefined;
+      }
+      case "index":
+        return this.index(expr);
+      case "setIndex": {
+        const given = this.follow(expr.value);
+        // The checks let only a name or a written number be the index here.
+        const at = this.follow(expr.target.index);
+        this.outOfBounds(expr.target, at);
+        const { variable } = expr.target.value;
+        const array = variable ? this.values.get(variable) : undefined;
+        if (variable) {
+          const changed =
+            Array.isArray(array) && typeof at === "number"
+              ? array.map((item, index) => (index === at ? given : item))
+              : undefined;
+          this.set(variable, changed);
+        }
+        return undefined;
+      }
+      case "cast": {
+        const value = this.follow(expr.value);
+        const type = numberType(expr.to.type);
+        // A number too big for its type stays so: rustc's lint on it is enough.
+        if (value === TOO_BIG) return TOO_BIG;
+        return typeof value === "number" && type ? cast(value, type, expr.span) : undefined;
+      }
       case "binary":
         return this.binary(expr);
       case "assign":
@@ -191,12 +312,14 @@ class Constants {
         return this.block(expr);
       case "if":
         return this.if(expr);
+      case "match":
+        return this.match(expr);
       case "while": {
         // The test is followed once, with the values from before the loop: a later go
         // knows less, so it would find nothing new. Following it again would double
         // the work at each while inside a test.
         const test = this.branch(() => this.follow(expr.condition));
-        this.loop(expr, expr.body, false, () => this.keep(test));
+        this.perhaps(() => this.loop(expr, expr.body, false, () => this.keep(test)));
         // It runs at least once, and "while false" changes nothing else.
         if (this.keep(test) !== false) this.forget([...assigned(expr)]);
         return undefined;
@@ -205,18 +328,29 @@ class Constants {
         const { changing, exits } = this.loop(expr, expr.body, true);
         for (const variable of exits.length > 0 ? changing : []) {
           const [first, ...rest] = exits.map((exit) => exit.get(variable));
-          this.set(variable, rest.every((value) => value === first) ? first : undefined);
+          this.set(variable, rest.every((value) => same(value, first)) ? first : undefined);
         }
         return undefined;
       }
       case "for": {
         this.follow(expr.start);
         if (expr.end) this.follow(expr.end);
-        this.loop(expr, expr.body, false, () => this.set(expr.variable, undefined));
+        this.perhaps(() =>
+          this.loop(expr, expr.body, false, () => this.set(expr.variable, undefined)),
+        );
         this.forget([...assigned(expr)]);
         return undefined;
       }
+      case "return":
+        forEachChild(expr, (child) => this.follow(child));
+        // Nothing after this in the same expression can be reached.
+        this.certain = false;
+        return undefined;
+      case "continue":
+        this.certain = false;
+        return undefined;
       case "break": {
+        this.certain = false;
         const loop = this.loops.at(-1);
         if (loop?.isLoop) {
           const exit = loop.changing.map(
@@ -248,17 +382,31 @@ class Constants {
   }
 
   private block({ statements, tail }: BlockExpr): Value {
+    const before = this.certain;
     for (const statement of statements) {
-      if (statement.kind === "expr") this.follow(statement.expr);
-      else if (statement.value) this.set(statement.variable, this.follow(statement.value));
+      if (statement.kind === "expr") {
+        this.follow(statement.expr);
+        if (mayJump(statement.expr)) this.certain = false;
+      } else if (statement.value) {
+        const value = this.follow(statement.value);
+        this.set(statement.variable, value);
+        statement.pattern?.variables.forEach((part, index) => {
+          this.set(part, Array.isArray(value) ? value[index] : undefined);
+        });
+        if (mayJump(statement.value)) this.certain = false;
+      }
     }
-    return tail ? this.follow(tail) : undefined;
+    const value = tail ? this.follow(tail) : undefined;
+    this.certain = before;
+    return value;
   }
 
   private if({ condition, then, otherwise }: IfExpr): Value {
     const test = this.follow(condition);
-    const yes = this.branch(() => this.follow(then));
-    const no = this.branch(() => (otherwise ? this.follow(otherwise) : undefined));
+    const yes = this.perhaps(() => this.branch(() => this.follow(then)));
+    const no = this.perhaps(() =>
+      this.branch(() => (otherwise ? this.follow(otherwise) : undefined)),
+    );
     // When only one part leads on, what follows comes from it. rustc does not always
     // know which part runs, so this holds even when we do.
     const thenJumps = jumpsAway(then);
@@ -268,7 +416,37 @@ class Constants {
     if (test === true) return this.keep(yes);
     if (test === false) return this.keep(no);
     this.merge(yes.changed, no.changed);
-    return yes.value === no.value ? yes.value : undefined;
+    return same(yes.value, no.value) ? yes.value : undefined;
+  }
+
+  // As for an if: each arm may run. When the value looked at is known, so is the arm.
+  private match({ scrutinee, arms }: MatchExpr): Value {
+    const test = this.follow(scrutinee);
+    const known = typeof test === "number" || typeof test === "boolean";
+    const branches = arms.map(({ patterns, body }) => ({
+      jumps: jumpsAway(body),
+      takes: known && patterns.some((found) => patternMatches(found, test)),
+      branch: this.branch(() => {
+        const [first] = patterns;
+        if (first?.kind === "bind") this.set(first.variable, test);
+        return this.follow(body);
+      }),
+    }));
+    const on = branches.filter(({ jumps }) => !jumps);
+    if (on.length === 1 && on[0]) return this.keep(on[0].branch);
+    const taken = known ? branches.find(({ takes }) => takes) : undefined;
+    if (taken) return this.keep(taken.branch);
+    const all = on.length > 0 ? on : branches;
+    const variables = new Set(all.flatMap(({ branch }) => [...branch.changed.keys()]));
+    for (const variable of variables) {
+      const now = this.values.get(variable);
+      const [first, ...rest] = all.map(({ branch }) =>
+        branch.changed.has(variable) ? branch.changed.get(variable) : now,
+      );
+      this.set(variable, rest.every((value) => value === first) ? first : undefined);
+    }
+    const [first, ...rest] = all.map(({ branch }) => branch.value);
+    return rest.every((value) => value === first) ? first : undefined;
   }
 
   private unary({ operator, operand, type, span }: UnaryExpr): Value {
@@ -281,8 +459,8 @@ class Constants {
     const value = this.follow(operand);
     if (value === TOO_BIG) outOfRange(number ?? "i32", span);
     if (typeof value === "boolean") return !value;
-    if (value === undefined || !number) return undefined;
-    return operator === "-" ? negate(value, number, span) : invert(value, number);
+    if (typeof value !== "number" || !number) return undefined;
+    return operator === "-" ? negate(value, number, span) : invert(value, number, span);
   }
 
   private binary(expr: BinaryExpr): Value {
@@ -290,7 +468,48 @@ class Constants {
     if (operator === "&&" || operator === "||") return this.either(expr);
     const first = this.follow(left);
     const second = this.follow(right);
-    if (isSum(operator)) return this.sum(operator, first, second, expr.type?.kind, span);
+    if (!isSum(operator)) return this.compared(operator, first, second);
+    const type = numberType(expr.type);
+    if (
+      this.certain &&
+      type &&
+      written(left) &&
+      written(right) &&
+      typeof first === "number" &&
+      typeof second === "number" &&
+      overflows(operator, first, second, type)
+    ) {
+      this.lints.push(overflowLint(span));
+      return undefined;
+    }
+    return this.sum(operator, first, second, expr.type?.kind, span);
+  }
+
+  // An index past the end is rustc's unconditional_panic lint, where we are sure that
+  // rustc looks: a written number, that every run of the body reaches.
+  private index(expr: IndexExpr): Value {
+    const array = this.follow(expr.value);
+    const at = this.follow(expr.index);
+    const type = expr.value.type;
+    const length = type?.kind === "array" ? type.length : undefined;
+    if (typeof at !== "number" || length === undefined) return undefined;
+    if (this.outOfBounds(expr, at)) return undefined;
+    return Array.isArray(array) ? array[at] : undefined;
+  }
+
+  // Whether a known index is past the end, which gives the lint or is refused.
+  private outOfBounds(expr: IndexExpr, at: Value): boolean {
+    const type = expr.value.type;
+    const length = type?.kind === "array" ? type.length : undefined;
+    if (typeof at !== "number" || length === undefined || at < length) return false;
+    if (!this.certain || expr.index.kind !== "number") {
+      throw new Unsupported(expr.span, "an index past the end of the array");
+    }
+    this.lints.push(indexLint(expr, at, length));
+    return true;
+  }
+
+  private compared(operator: BinaryExpr["operator"], first: Value, second: Value): Value {
     const known = (value: Value) => typeof value === "number" || typeof value === "boolean";
     return known(first) && known(second)
       ? compare(operator, first as number, second as number)
@@ -304,7 +523,7 @@ class Constants {
     kind: string | undefined,
     span: Span,
   ): Value {
-    const type = kind === "u32" || kind === "i32" ? kind : null;
+    const type = kind && isNumberKind(kind) ? kind : null;
     if (first === TOO_BIG || second === TOO_BIG) outOfRange(type ?? "i32", span);
     // Zero as a divisor is enough on its own.
     const byZero = (operator === "/" || operator === "%") && second === 0;
@@ -317,7 +536,7 @@ class Constants {
   private either({ operator, left, right }: BinaryExpr): Value {
     const decides = operator === "||";
     const first = this.follow(left);
-    const second = this.branch(() => this.follow(right));
+    const second = this.perhaps(() => this.branch(() => this.follow(right)));
     // Only the left side can lead on, past a right side that jumps away.
     if (jumpsAway(right) || first === decides) return decides;
     if (first === !decides) return this.keep(second);
@@ -339,8 +558,14 @@ class Constants {
   }
 }
 
-export function checkConstants({ body, functions }: Program): void {
-  for (const block of [body, ...functions.map((item) => item.body)]) new Constants().follow(block);
+// Gives the arithmetic_overflow lints, in rustc's order: the main program, then each
+// function. Any other overflow or division by zero is refused as unsupported.
+export function checkConstants({ body, functions }: Program): Diagnostic[] {
+  return [body, ...functions.map((item) => item.body)].flatMap((block) => {
+    const constants = new Constants();
+    constants.follow(block);
+    return constants.lints.sort((a, b) => a.span.start - b.span.start);
+  });
 }
 
 // For the bodies that rustc goes on to lint. See "What rustc can reach" above.

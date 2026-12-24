@@ -1,0 +1,531 @@
+[
+  {
+    "name": "accepted: step 3.3",
+    "source": "let (x, y) = locate();\nlet target = (x + 2, y - 1);\nsend_position(target);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a tuple written straight in",
+    "source": "send_position((6, 2));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a tuple field",
+    "source": "let p = locate();\nlet x = p.0;\nlet y = p.1;\nsend_position((x, y));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a tuple of three",
+    "source": "let t = (1, true, 3);\nif t.1 {\n  walk(t.0 + t.2);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a tuple with its type",
+    "source": "let p: (i32, i32) = (4, 3);\nsend_position(p);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a tuple used twice",
+    "source": "let p = locate();\nsend_position(p);\nsend_position(p);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a field of a call",
+    "source": "let x = locate().0;\nset_offset(x);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a tuple from a function",
+    "source": "fn twice(p: (i32, i32)) -> (i32, i32) {\n  (p.0 * 2, p.1 * 2)\n}\nsend_position(twice(locate()));",
+    "expect": []
+  },
+  {
+    "name": "accepted: step 3.4",
+    "source": "let frequencies = [88, 91, 97, 104];\nfor i in 0..frequencies.len() {\n  tune(frequencies[i]);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an array with its type",
+    "source": "let f: [u32; 3] = [1, 2, 3];\ntune(f[0]);\ntune(f[2]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: an array of one value repeated",
+    "source": "let f = [7; 4];\ntune(f[3]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: an array index in a variable",
+    "source": "let f = [88, 91];\nlet i = 1;\ntune(f[i]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: an array index that is a usize",
+    "source": "let f = [88, 91];\nlet i: usize = 0;\ntune(f[i]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: an array of bools",
+    "source": "let open = [true, false];\nif open[0] {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an array len as u32",
+    "source": "let f = [1, 2, 3];\nwalk(f.len() as u32);",
+    "expect": []
+  },
+  {
+    "name": "accepted: an array copied",
+    "source": "let a = [1, 2];\nlet b = a;\ntune(a[0]);\ntune(b[1]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: an array given to a function",
+    "source": "fn first(f: [u32; 2]) -> u32 {\n  f[0]\n}\ntune(first([5, 6]));",
+    "expect": []
+  },
+  {
+    "name": "accepted: an index past the end out of reach",
+    "source": "let f = [1, 2];\nif false {\n  tune(f[1]);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an array with a trailing comma",
+    "source": "let f = [1, 2, 3,];\ntune(f[2]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a tuple taken apart from a written tuple",
+    "source": "let (a, b) = (1, 2);\nwalk(a + b);",
+    "expect": []
+  },
+  {
+    "name": "E0308: three names for two parts",
+    "source": "let (x, y, z) = locate();\nsend_position((x, y));",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: one part where a tuple is wanted",
+    "source": "let target = locate();\nsend_position(target.0);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a bool inside a tuple",
+    "source": "let (x, y) = locate();\nlet target = (x + 2, true);\nsend_position(target);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a bool in a tuple written straight in",
+    "source": "send_position((1, true));",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a tuple where a number is wanted",
+    "source": "let p = locate();\nwalk(p);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: two names for a number",
+    "source": "let (a, b) = 5u32;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a bool in an array",
+    "source": "let frequencies = [88, 91, true, 104];\ntune(frequencies[0]);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: an array of the wrong length",
+    "source": "let f: [u32; 3] = [1, 2];",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a tuple of three for two",
+    "source": "send_position((1, 2, 3));",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: an i32 item where a u32 is wanted",
+    "source": "let f: [i32; 2] = [1, 2];\ntune(f[0]);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0277: an index that is a u32",
+    "source": "let frequencies = [88, 91, 97, 104];\nlet i: u32 = 1;\ntune(frequencies[i]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: an index that is an i32",
+    "source": "let f = [1, 2];\nlet i: i32 = 0;\nwalk(f[i]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: an index that is a u8, items known",
+    "source": "let f: [u32; 2] = [1, 2];\nlet i: u8 = 0;\ntune(f[i]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: index 4 of 4",
+    "source": "let frequencies = [88, 91, 97, 104];\ntune(frequencies[4]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: index 9",
+    "source": "let f = [1, 2, 3];\nwalk(f[9]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: in a loop",
+    "source": "let f = [1; 2];\nloop {\n  tune(f[2]);\n}",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: in a function never called",
+    "source": "fn last(f: [u32; 2]) -> u32 {\n  f[2]\n}\nwalk(1);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "accepted: for over an array",
+    "source": "let f = [88, 91, 97];\nfor v in f {\n  tune(v);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: for over an array written straight in",
+    "source": "for v in [1, 2, 3] {\n  walk(v);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: for over an array, then the array again",
+    "source": "let f = [1, 2];\nfor v in f {\n  tune(v);\n}\ntune(f[0]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: for with an underscore over an array",
+    "source": "for _ in [1, 2] {\n  turn_left();\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: for over an array of bools",
+    "source": "for open in [true, false] {\n  if open {\n    walk(1);\n  }\n}",
+    "expect": []
+  },
+  {
+    "name": "E0308: an i32 item given to tune",
+    "source": "let f: [i32; 2] = [1, 2];\nfor v in f {\n  tune(v);\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0384: an item changed without mut",
+    "source": "for v in [1, 2] {\n  v += 1;\n  tune(v);\n}",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0277: an index that is a u8",
+    "source": "let f = [1, 2, 3];\nlet i: u8 = 2;\nwalk(f[i]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: a u32 index from a parameter",
+    "source": "fn pick(f: [u32; 3], i: u32) -> u32 {\n  f[i]\n}\ntune(pick([1, 2, 3], 1));",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0277: a u32 index in a for",
+    "source": "let f = [5, 6];\nfor i in 0..2u32 {\n  tune(f[i]);\n}",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: a written u32 index",
+    "source": "let f = [5, 6];\ntune(f[1u32]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0277: an i32 index from set_offset's type",
+    "source": "let f = [true, false];\nlet i: i32 = 1;\nif f[i] {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: an index from a command's result",
+    "source": "let f = [5, 6];\nlet p = locate();\ntune(f[p.0]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: an index of a bool array by u32",
+    "source": "let open: [bool; 2] = [true, false];\nlet i: u32 = 0;\nif open[i] {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: index 3 of a repeated array",
+    "source": "let f = [0; 3];\ntune(f[3]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: an array with its type",
+    "source": "let f: [u32; 2] = [5, 6];\nlet x = f[2];\ntune(x);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: on line 4",
+    "source": "walk(1);\nturn_left();\nlet open = [true, false];\nif open[5] {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: in a sum",
+    "source": "let f = [1, 2, 3];\nwalk(f[0] + f[3]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: a usize index written",
+    "source": "let f = [1, 2];\ntune(f[2usize]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: index 1 of 1",
+    "source": "let f = [9];\ntune(f[1]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: two of them",
+    "source": "let f = [1, 2];\ntune(f[2]);\ntune(f[7]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      },
+      {
+        "code": "unconditional_panic",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: in a while condition",
+    "source": "let f = [1, 2];\nwhile f[4] > 0 {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "accepted: writing by index",
+    "source": "let mut f = [1, 2];\nf[0] = 5;\ntune(f[0]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: writing by index in a loop",
+    "source": "let mut f = [0; 3];\nfor i in 0..3 {\n  f[i] = i as u32 * 2;\n}\ntune(f[2]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: writing by a usize variable",
+    "source": "let mut f = [1, 2, 3];\nlet i: usize = 2;\nf[i] = 9;\nwalk(f[i]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: writing a bool by index",
+    "source": "let mut open = [false, false];\nopen[1] = true;\nif open[1] {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: writing by index to a parameter",
+    "source": "fn first(mut f: [u32; 2]) -> u32 {\n  f[0] = 7;\n  f[0]\n}\ntune(first([1, 2]));",
+    "expect": []
+  },
+  {
+    "name": "accepted: writing by index then copying",
+    "source": "let mut a = [1, 2];\nlet b = a;\na[0] = 3;\ntune(b[0]);\ntune(a[0]);",
+    "expect": []
+  },
+  {
+    "name": "E0308: writing a bool into numbers",
+    "source": "let mut f = [1u32, 2];\nf[1] = true;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0277: writing by a u32 index",
+    "source": "let mut f = [1, 2];\nlet i: u32 = 0;\nf[i] = 3;",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: writing past the end",
+    "source": "let mut f = [1, 2];\nf[2] = 5;",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  }
+]

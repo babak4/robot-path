@@ -1,0 +1,350 @@
+[
+  {
+    "name": "accepted: a u8 from a let",
+    "source": "let range: u8 = 5;\nset_range(range);",
+    "expect": []
+  },
+  {
+    "name": "accepted: the largest u8",
+    "source": "let range: u8 = 255;\nset_range(range);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a u8 suffix",
+    "source": "set_range(7u8);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a usize and a u8",
+    "source": "let n: usize = 3;\nlet range: u8 = 2;\nset_range(range);\nwalk(1);\nlet m = n + 1;\nif m > 3 {\n  turn_left();\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a usize suffix",
+    "source": "let n = 10usize;\nlet m = n * 2;\nif m == 20 {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an i32 offset",
+    "source": "let offset: i32 = -2;\nset_offset(offset);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a sum that fits a u8",
+    "source": "let range: u8 = 250 + 5;\nset_range(range);",
+    "expect": []
+  },
+  {
+    "name": "accepted: u8 in a for",
+    "source": "for r in 1..4 {\n  set_range(r);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a u8 parameter",
+    "source": "fn twice(n: u8) -> u8 {\n  n * 2\n}\nset_range(twice(4));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a u8 compared",
+    "source": "let range: u8 = 9;\nif range > 5 {\n  set_range(range);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: step 1.4",
+    "source": "let range: u8 = 5;\nlet offset: i32 = -2;\nlet power: bool = true;\nset_range(range);\nset_offset(offset);\nif power {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a usize counter",
+    "source": "let mut n: usize = 0;\nwhile n < 3 {\n  walk(1);\n  n += 1;\n}",
+    "expect": []
+  },
+  {
+    "name": "overflowing_literals: a u8 of 300",
+    "source": "let range: u8 = 300;\nset_range(range);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: 256 given to a u8 command",
+    "source": "set_range(256);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: a u8 suffix too big",
+    "source": "let r = 999u8;\nset_range(r);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: on line 3",
+    "source": "walk(1);\nturn_left();\nlet range: u8 = 1000;",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: a u8 parameter",
+    "source": "fn f(n: u8) {\n  set_range(n);\n}\nf(500);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: a u8 compared",
+    "source": "let r: u8 = 3;\nif r < 256 {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: a u8 in a for",
+    "source": "for r in 0..300 {\n  set_range(r);\n}",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: a usize suffix too big for a u8",
+    "source": "let range: u8 = 255;\nlet more: u8 = 257;",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: in a function",
+    "source": "fn f() -> u8 {\n  1000\n}\nset_range(f());",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "overflowing_literals: an i32 too big",
+    "source": "set_offset(3000000000);",
+    "expect": [
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: 250 + 10 in a u8",
+    "source": "let range: u8 = 250 + 10;\nset_range(range);",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: given to a u8 command",
+    "source": "set_range(200 + 100);",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: below zero",
+    "source": "let range: u8 = 2 - 3;",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: a product",
+    "source": "let range: u8 = 20 * 20;",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: a u32",
+    "source": "walk(4294967295 + 1);",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: an i32",
+    "source": "let n = 2147483647 + 1;\nwalk(1);",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: three numbers",
+    "source": "let range: u8 = 250 + 5 + 10;",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: in brackets",
+    "source": "let range: u8 = (250 + 10) / 2;",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: in a loop",
+    "source": "loop {\n  let range: u8 = 128 * 2;\n  set_range(range);\n}",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: in a function never called",
+    "source": "fn f() -> u8 {\n  255 + 1\n}\nwalk(1);",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: a negative i32",
+    "source": "set_offset(-2147483647 - 2);",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: after a walk",
+    "source": "walk(1);\nturn_left();\nset_range(255 + 1);",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow comes before overflowing_literals",
+    "source": "let a: u8 = 300;\nlet b: u8 = 250 + 10;",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 2
+      },
+      {
+        "code": "overflowing_literals",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "arithmetic_overflow: the main program before a function",
+    "source": "fn f() -> u8 {\n  255 + 1\n}\nlet b: u8 = 250 + 10;",
+    "expect": [
+      {
+        "code": "arithmetic_overflow",
+        "line": 4
+      },
+      {
+        "code": "arithmetic_overflow",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a bool given 1",
+    "source": "let power: bool = 1;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a u32 where a u8 is wanted",
+    "source": "let range: u32 = 2;\nset_range(range);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a u8 where a u32 is wanted",
+    "source": "let range: u8 = 2;\nwalk(range);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a usize where a u32 is wanted",
+    "source": "let n: usize = 2;\nwalk(n);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  }
+]

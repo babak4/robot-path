@@ -1,5 +1,5 @@
 import type { BlockTemplate } from "../blocks";
-import type { CommandSignature } from "../lang";
+import type { CommandSignature, Idea } from "../lang";
 import type { Goal, MapSpec } from "../world";
 
 export type Puzzle = {
@@ -13,6 +13,9 @@ export type Puzzle = {
   // A blocks step has blocks, a gaps step has gaps, and a typed step has neither.
   blocks?: BlockTemplate[]; // the palette: every kind of line in the solution, and one more
   gaps?: string; // the program, with "____" for each gap
+  // What is different about a remix that the briefing cannot say, such as its numbers.
+  // Shown in the card that says the puzzle has changed.
+  note?: string;
 };
 
 export type Step = {
@@ -27,4 +30,5 @@ export type Step = {
   hint: string; // the single paid hint
   puzzle: Puzzle;
   remix: Puzzle | null; // changed puzzle for winning a cell back; null if unscored
+  needs?: Idea[]; // the step's own ideas, which are part of its goal
 };

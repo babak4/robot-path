@@ -7,7 +7,7 @@ export const COMPARISONS = ["==", "!=", "<", ">", "<=", ">="];
 const indent = (text) => text.replace(/^/gm, "  ");
 export const braces = (lines) => (lines.length === 0 ? "{}" : `{\n${indent(lines.join("\n"))}\n}`);
 // A value that starts like a statement has to go in brackets in some places.
-export const startsLikeStatement = (text) => /^(if\b|loop\b|\{)/.test(text);
+export const startsLikeStatement = (text) => /^(if\b|loop\b|match\b|\{)/.test(text);
 export const bracketed = (text) => (startsLikeStatement(text) ? `(${text})` : text);
 
 export const notZero = (g) => String(1 + g.int(9));

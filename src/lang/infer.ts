@@ -9,13 +9,21 @@ type IntVar = { kind: "int"; settled: Ty | null };
 type Open = { kind: "open"; settled: Ty | null };
 // named is a command type, such as Crate, and ref is what & and &mut give.
 export type Ty =
-  | { kind: "u32" | "i32" | "bool" | "unit" | "never" | "error" }
+  | { kind: "u8" | "u32" | "usize" | "i32" | "bool" | "unit" | "never" | "error" }
+  | { kind: "String" | "str" } // str only behind a &
   | { kind: "named"; name: string }
   | { kind: "ref"; mutable: boolean; to: Ty }
+  | { kind: "result"; ok: Ty } // from .parse()
+  | { kind: "tuple"; items: Ty[] }
+  | { kind: "array"; of: Ty; length: number }
   | IntVar
   | Open;
 
+export const STRING: Ty = { kind: "String" };
+export const STR: Ty = { kind: "ref", mutable: false, to: { kind: "str" } };
+export const U8: Ty = { kind: "u8" };
 export const U32: Ty = { kind: "u32" };
+export const USIZE: Ty = { kind: "usize" };
 export const I32: Ty = { kind: "i32" };
 export const BOOL: Ty = { kind: "bool" };
 export const UNIT: Ty = { kind: "unit" };
@@ -41,7 +49,15 @@ export function resolve(ty: Ty): Ty {
   return end;
 }
 
-export const isNumber = (ty: Ty) => ["u32", "i32", "int"].includes(resolve(ty).kind);
+export const NUMBER_KINDS = ["u8", "u32", "usize", "i32"] as const;
+export type NumberKind = (typeof NUMBER_KINDS)[number];
+export const isNumberKind = (kind: string): kind is NumberKind =>
+  (NUMBER_KINDS as readonly string[]).includes(kind);
+export const isUnsigned = (ty: Ty) => ["u8", "u32", "usize"].includes(resolve(ty).kind);
+export const isNumber = (ty: Ty) => {
+  const { kind } = resolve(ty);
+  return kind === "int" || isNumberKind(kind);
+};
 
 // Makes two types the same, if they can be. An error goes with anything.
 export function unify(first: Ty, second: Ty): boolean {
@@ -53,7 +69,19 @@ export function unify(first: Ty, second: Ty): boolean {
   else if (a.kind === "int" && isNumber(b)) a.settled = b;
   else if (b.kind === "int" && isNumber(a)) b.settled = a;
   else if (a.kind === "named") return b.kind === "named" && a.name === b.name;
-  else if (a.kind === "ref") {
+  else if (a.kind === "result") return b.kind === "result" && unify(a.ok, b.ok);
+  else if (a.kind === "tuple") {
+    return (
+      b.kind === "tuple" &&
+      a.items.length === b.items.length &&
+      a.items.every((item, index) => {
+        const other = b.items[index];
+        return other !== undefined && unify(item, other);
+      })
+    );
+  } else if (a.kind === "array") {
+    return b.kind === "array" && a.length === b.length && unify(a.of, b.of);
+  } else if (a.kind === "ref") {
     return b.kind === "ref" && a.mutable === b.mutable && unify(a.to, b.to);
   } else return a.kind === b.kind;
   return true;
@@ -64,6 +92,11 @@ export function coerce(actual: Ty, wanted: Ty): boolean {
   const from = resolve(actual);
   const to = resolve(wanted);
   if (from.kind === "never") return true;
+  // A &String may be given where a &str is wanted.
+  if (from.kind === "ref" && to.kind === "ref" && !to.mutable) {
+    const inner = resolve(from.to);
+    if (inner.kind === "String" && resolve(to.to).kind === "str") return true;
+  }
   // A &mut may be given where a & is wanted.
   if (from.kind === "ref" && to.kind === "ref" && from.mutable && !to.mutable) {
     return unify(from.to, to.to);
@@ -72,13 +105,16 @@ export function coerce(actual: Ty, wanted: Ty): boolean {
 }
 
 // A type as Rust writes it, for after & and &mut.
-function inRust(ty: Ty): string {
+export function inRust(ty: Ty): string {
   const settled = resolve(ty);
   if (settled.kind === "named") return settled.name;
   if (settled.kind === "ref") {
     return `&${settled.mutable ? "mut " : ""}${inRust(settled.to)}`;
   }
   if (settled.kind === "unit") return "()";
+  if (settled.kind === "result") return `Result<${inRust(settled.ok)}, ParseIntError>`;
+  if (settled.kind === "tuple") return `(${settled.items.map(inRust).join(", ")})`;
+  if (settled.kind === "array") return `[${inRust(settled.of)}; ${settled.length}]`;
   return settled.kind === "int" || settled.kind === "open" ? "i32" : settled.kind;
 }
 
@@ -86,10 +122,15 @@ export function inWords(ty: Ty): string {
   const settled = resolve(ty);
   const { kind } = settled;
   if (settled.kind === "named") return `a ${settled.name}`;
+  if (settled.kind === "ref" && resolve(settled.to).kind === "str") return "a &str";
   if (settled.kind === "ref") return inRust(settled);
-  if (kind === "u32") return "a u32";
+  if (kind === "u8" || kind === "u32" || kind === "usize") return `a ${kind}`;
   if (kind === "i32") return "an i32";
   if (kind === "bool") return "true or false";
+  if (kind === "String") return "a String";
+  if (settled.kind === "tuple") return `a tuple ${inRust(settled)}`;
+  if (settled.kind === "array") return `an array ${inRust(settled)}`;
+  if (kind === "result") return "a Result, which may hold a number or a problem";
   if (kind === "int") return "a whole number";
   return "nothing";
 }
@@ -100,10 +141,30 @@ export function written(ty: Ty): RustType | null {
   if (settled.kind === "int") settled.settled = I32;
   const end = resolve(ty);
   if (end.kind === "named") return { kind: "named", name: end.name };
+  if (end.kind === "tuple") {
+    const items = end.items.map(written);
+    return items.every((item) => item !== null)
+      ? { kind: "tuple", items: items as RustType[] }
+      : null;
+  }
+  if (end.kind === "array") {
+    const of = written(end.of);
+    return of && { kind: "array", of, length: end.length };
+  }
+  if (end.kind === "result") {
+    const ok = written(end.ok);
+    return ok && { kind: "result", ok };
+  }
   if (end.kind === "ref") {
     const to = written(end.to);
     return to && { kind: "ref", mutable: end.mutable, to };
   }
   const { kind } = end;
-  return kind === "u32" || kind === "i32" || kind === "bool" || kind === "unit" ? { kind } : null;
+  return isNumberKind(kind) ||
+    kind === "bool" ||
+    kind === "unit" ||
+    kind === "String" ||
+    kind === "str"
+    ? { kind }
+    : null;
 }

@@ -435,6 +435,7 @@ button:focus-visible {
   padding: 4px 10px;
   cursor: grab;
   touch-action: none;
+  user-select: none;
 }
 
 .palette-block code,
@@ -507,7 +508,12 @@ button:focus-visible {
   color: var(--muted);
   cursor: grab;
   touch-action: none;
+  user-select: none; /* a drag moves the block, not a selection of its text */
   font-weight: 700;
+}
+
+.block-row {
+  cursor: pointer;
 }
 
 .block-running .block-handle {
@@ -633,4 +639,58 @@ button:focus-visible {
 .empty-gap {
   font-weight: 700;
   border-left: 6px solid var(--link);
+}
+
+/* What Ferro did, for a command with no drawing of its own. */
+.said {
+  font-weight: 700;
+  color: var(--link);
+}
+
+/* The level screen: one column of cards, which scrolls. */
+.level-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 760px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 3px 4px 4px;
+}
+
+.level-body > .button {
+  align-self: flex-start;
+}
+
+.level-cells {
+  display: flex;
+  gap: 6px;
+}
+
+.cell {
+  width: 18px;
+  height: 28px;
+  border-radius: 4px;
+  border: 2px solid var(--edge);
+}
+
+.cell.full {
+  background: #f2b233;
+  border-color: #b07a12;
+}
+
+.log {
+  margin: 0;
+  font-style: italic;
+}
+
+.win-back {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }

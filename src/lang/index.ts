@@ -1,14 +1,19 @@
 export { RUST_NAMES_VERSION } from "./check";
-export { rustSignature, rustType, wrapForRustc } from "./commands";
+export { command, rustSignature, rustType, wrapForRustc } from "./commands";
 export { run } from "./run";
+export { defaultValue, sameValue } from "./values";
 export { TICK_LIMIT } from "./types";
 export type {
   CommandSignature,
   Diagnostic,
+  Host,
   Item,
+  RunOptions,
   RunResult,
   RustType,
   Span,
   TraceArg,
+  Value,
   TraceEvent,
 } from "./types";
+export { IDEA_WORDS, ideasIn, type Idea } from "./ideas";

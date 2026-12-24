@@ -4,7 +4,9 @@
 // ordered list of error codes and lines must be the same three ways: what rustc
 // says, what the program expects and what our interpreter says. Our messages must
 // also be rustc's own words. In src/steps, including the drafts, each solution must compile with no errors
-// or warnings, and the first error of each mistake must agree the same ways.
+// or warnings, and the first error of each mistake must agree the same ways. Each
+// Playground exercise's answer must build with no warnings, run, and print what it says.
+import { execFile } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +15,7 @@ import { compile, diagnostics, errorsOf, findRustc, inParallel, load } from "./r
 const lang = await load("src/lang/index.ts");
 const { steps, drafts } = await load("src/steps/index.ts");
 const { commands } = await load("lang-corpus/commands.ts");
+const { exercises } = await load("src/steps/exercises.ts");
 
 const rustc = findRustc();
 if (rustc.problem) {
@@ -124,6 +127,36 @@ async function compareSteps(dir, samples) {
   return (await inParallel(checks, (check) => check())).flat();
 }
 
+function runProgram(binary) {
+  return new Promise((done) => {
+    execFile(binary, [], { encoding: "utf8", timeout: 10_000 }, (error, stdout, stderr) =>
+      done({ error, stdout, stderr }),
+    );
+  });
+}
+
+// An exercise's answer is a full program, so it is built as it is, and then run.
+async function compareExercise(dir, { answer, prints }, index) {
+  const name = `exercise ${index + 1}`;
+  const result = await compile(rustc, dir, answer);
+  const complaints = diagnostics(result.stderr)
+    .filter((d) => d.level === "error" || d.level === "warning")
+    .map((d) => `  rustc ${d.level}: ${d.message}`);
+  if (result.status !== 0) {
+    if (complaints.length === 0) complaints.push(result.stderr);
+    return [[name, ...complaints].join("\n")];
+  }
+  const ran = await runProgram(result.binary);
+  if (ran.error) complaints.push(`  it did not run to the end: ${ran.error.message}`);
+  else if (ran.stdout !== `${prints}\n`) {
+    complaints.push(
+      `  prints: ${JSON.stringify(ran.stdout)}`,
+      `  expected: ${JSON.stringify(`${prints}\n`)}`,
+    );
+  }
+  return complaints.length === 0 ? [] : [[name, ...complaints].join("\n")];
+}
+
 // Returns what went wrong, or nothing if every check passes.
 async function check(dir) {
   const empty = await compile(rustc, dir, "fn main() {}\n");
@@ -154,7 +187,7 @@ const programs = corpus();
 const mistakes = samples.flatMap(({ puzzle }) => puzzle.mistakes);
 const counts = [
   `Step solutions: ${samples.length}. Step mistakes: ${mistakes.length}.`,
-  `Corpus programs: ${programs.length}.`,
+  `Corpus programs: ${programs.length}. Playground exercises: ${exercises.length}.`,
 ].join("\n");
 const dir = mkdtempSync(join(tmpdir(), "verify-rust-"));
 let failure;
@@ -163,12 +196,16 @@ try {
   if (!failure) {
     const inSteps = await compareSteps(dir, samples);
     const inCorpus = await compareCorpus(dir, programs);
-    if (inSteps.length > 0 || inCorpus.length > 0) {
+    const inExercises = (
+      await inParallel(exercises, (exercise, index) => compareExercise(dir, exercise, index))
+    ).flat();
+    if (inSteps.length > 0 || inCorpus.length > 0 || inExercises.length > 0) {
       const summary = [
         `Step samples that disagree: ${inSteps.length}.`,
         `Corpus: ${inCorpus.length} of ${programs.length} programs disagree.`,
+        `Playground exercises that disagree: ${inExercises.length}.`,
       ];
-      failure = [...inSteps, ...inCorpus, ...summary].join("\n");
+      failure = [...inSteps, ...inCorpus, ...inExercises, ...summary].join("\n");
     }
   }
 } finally {

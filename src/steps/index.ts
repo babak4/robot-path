@@ -1,12 +1,48 @@
 import { step11 } from "./step-1-1";
+import { step12 } from "./step-1-2";
+import { step13 } from "./step-1-3";
+import { step14 } from "./step-1-4";
+import { step15 } from "./step-1-5";
+import { step16 } from "./step-1-6";
 import { step21 } from "./step-2-1";
+import { step22 } from "./step-2-2";
+import { step23 } from "./step-2-3";
+import { step24 } from "./step-2-4";
+import { step25 } from "./step-2-5";
+import { step26 } from "./step-2-6";
+import { step31 } from "./step-3-1";
+import { step32 } from "./step-3-2";
+import { step33 } from "./step-3-3";
+import { step34 } from "./step-3-4";
+import { step35 } from "./step-3-5";
+import { step36 } from "./step-3-6";
 import { step43 } from "./step-4-3";
 import type { Step } from "./types";
 
 export type { Puzzle, Step } from "./types";
 export { drafts } from "./drafts";
 
-export const steps: Step[] = [step11, step21, step43];
+export const steps: Step[] = [
+  step11,
+  step12,
+  step13,
+  step14,
+  step15,
+  step16,
+  step21,
+  step22,
+  step23,
+  step24,
+  step25,
+  step26,
+  step31,
+  step32,
+  step33,
+  step34,
+  step35,
+  step36,
+  step43,
+];
 
 export function nextStep(id: string): Step | null {
   const index = steps.findIndex((step) => step.id === id);

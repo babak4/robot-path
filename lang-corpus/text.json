@@ -1,0 +1,647 @@
+[
+  {
+    "name": "accepted: step 3.1",
+    "source": "let mut sign = String::from(\"FERRO\");\nsign.push_str(\"-7\");\nsend(&sign);",
+    "expect": []
+  },
+  {
+    "name": "accepted: written text sent",
+    "source": "send(\"FERRO-7\");",
+    "expect": []
+  },
+  {
+    "name": "accepted: a &str in a variable",
+    "source": "let sign = \"FERRO\";\nsend(sign);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a &str with its type",
+    "source": "let sign: &str = \"FERRO\";\nsend(sign);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a String with its type",
+    "source": "let sign: String = String::from(\"A\");\nsend(&sign);",
+    "expect": []
+  },
+  {
+    "name": "accepted: String::new and push_str",
+    "source": "let mut sign = String::new();\nsign.push_str(\"WREN\");\nsign.push_str(\"-CREW\");\nsend(&sign);",
+    "expect": []
+  },
+  {
+    "name": "accepted: String + &str",
+    "source": "let sign = String::from(\"WREN\") + \"-CREW\";\nsend(&sign);",
+    "expect": []
+  },
+  {
+    "name": "accepted: String + &String",
+    "source": "let a = String::from(\"WREN\");\nlet b = String::from(\"-CREW\");\nlet c = a + &b;\nsend(&c);\nsend(&b);",
+    "expect": []
+  },
+  {
+    "name": "accepted: to_string",
+    "source": "let sign = \"FERRO\".to_string();\nsend(&sign);",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone",
+    "source": "let a = String::from(\"A\");\nlet b = a.clone();\nsend(&a);\nsend(&b);",
+    "expect": []
+  },
+  {
+    "name": "accepted: len in bytes",
+    "source": "let sign = String::from(\"héllo\");\nlet n = sign.len();\nif n == 6 {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: len as u32",
+    "source": "let sign = \"FERRO\";\nwalk(sign.len() as u32);",
+    "expect": []
+  },
+  {
+    "name": "accepted: trim",
+    "source": "let signal = receive();\nlet signal = signal.trim();\nsend(signal);",
+    "expect": []
+  },
+  {
+    "name": "accepted: trim then len",
+    "source": "let signal = receive();\nlet n = signal.trim().len();\nwalk(n as u32);",
+    "expect": []
+  },
+  {
+    "name": "accepted: == with a &str",
+    "source": "let sign = String::from(\"A\");\nif sign == \"A\" {\n  send(&sign);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: != between two Strings",
+    "source": "let a = String::from(\"A\");\nlet b = String::from(\"B\");\nif a != b {\n  send(&a);\n  send(&b);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: == between two &str",
+    "source": "let a = \"A\";\nif a == \"B\" {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: == with a String on the right",
+    "source": "let a = String::from(\"A\");\nif \"A\" == a {\n  send(&a);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: escapes",
+    "source": "send(\"a \\\"quote\\\" and \\\\ and\\na new line\");",
+    "expect": []
+  },
+  {
+    "name": "accepted: text across lines",
+    "source": "send(\"two\nlines\");",
+    "expect": []
+  },
+  {
+    "name": "accepted: a String moved into a variable",
+    "source": "let a = String::from(\"A\");\nlet b = a;\nsend(&b);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a function that takes &str",
+    "source": "fn shout(words: &str) {\n  send(words);\n}\nlet a = String::from(\"A\");\nshout(&a);\nshout(\"B\");",
+    "expect": []
+  },
+  {
+    "name": "accepted: a function that gives a String",
+    "source": "fn sign() -> String {\n  String::from(\"FERRO\")\n}\nlet s = sign();\nsend(&s);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a function that takes a String",
+    "source": "fn keep(words: String) {\n  send(&words);\n}\nkeep(String::from(\"A\"));",
+    "expect": []
+  },
+  {
+    "name": "accepted: push_str with a &String",
+    "source": "let mut a = String::from(\"A\");\nlet b = String::from(\"B\");\na.push_str(&b);\nsend(&a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: emoji counted in bytes",
+    "source": "let s = \"🤖\";\nif s.len() == 4 {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: receive then push_str",
+    "source": "let mut signal = receive();\nsignal.push_str(\"!\");\nsend(&signal);",
+    "expect": []
+  },
+  {
+    "name": "accepted: String in a loop",
+    "source": "let mut s = String::new();\nfor _i in 0..3 {\n  s.push_str(\"a\");\n}\nsend(&s);",
+    "expect": []
+  },
+  {
+    "name": "E0308: written text where a String is wanted",
+    "source": "let mut sign: String = \"FERRO\";\nsign.push_str(\"-7\");\nsend(&sign);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str without mut",
+    "source": "let sign = String::from(\"FERRO\");\nsign.push_str(\"-7\");\nsend(&sign);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a String where a &str is wanted",
+    "source": "let mut sign = String::from(\"FERRO\");\nsign.push_str(\"-7\");\nsend(sign);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0369: two &str added",
+    "source": "let sign = \"FERRO\" + \"-7\";\nsend(sign);",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0369: two &str variables added",
+    "source": "let a = \"A\";\nlet b = \"B\";\nlet c = a + b;",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: a String used after it moved",
+    "source": "let a = String::from(\"A\");\nlet b = a;\nsend(&a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: a String used after +",
+    "source": "let a = String::from(\"A\");\nlet b = a + \"x\";\nsend(&a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: a String given to a function, then used",
+    "source": "fn keep(words: String) {\n  send(&words);\n}\nlet a = String::from(\"A\");\nkeep(a);\nsend(&a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0505: moved while trimmed",
+    "source": "let a = String::from(\" A \");\nlet t = a.trim();\nlet b = a;\nsend(t);",
+    "expect": [
+      {
+        "code": "E0505",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0502: push_str while borrowed",
+    "source": "let mut a = String::from(\"A\");\nlet t = a.trim();\na.push_str(\"B\");\nsend(t);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a number given to send",
+    "source": "send(7);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: text given to walk",
+    "source": "walk(\"two\");",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: a String where a u32 is wanted",
+    "source": "let a = String::from(\"A\");\nlet n: u32 = a;",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: len where a u32 is wanted",
+    "source": "let a = \"A\";\nwalk(a.len());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on a received String without mut",
+    "source": "let signal = receive();\nsignal.push_str(\"!\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: written text in a String function",
+    "source": "fn sign() -> String {\n  \"FERRO\"\n}\nlet s = sign();\nsend(&s);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "accepted: step 3.2",
+    "source": "let signal = receive();\nlet signal = signal.trim();\nlet signal: u32 = signal.parse().unwrap();\nwalk(signal);\nset_range(signal as u8);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse settled by a command",
+    "source": "let s = receive();\nlet n = s.parse().unwrap();\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse with ::<u32>",
+    "source": "let s = receive();\nlet n = s.trim().parse::<u32>().unwrap();\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse into a u8",
+    "source": "let s = \"5\";\nlet n: u8 = s.parse().unwrap();\nset_range(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse into an i32",
+    "source": "let n: i32 = \"-4\".parse().unwrap();\nset_offset(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse a written String variable",
+    "source": "let s = String::from(\"7\");\nlet n: usize = s.parse().unwrap();\nwalk(n as u32);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Result in a variable",
+    "source": "let s = receive();\nlet r = s.parse::<u32>();\nlet n = r.unwrap();\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: parse in a function",
+    "source": "fn number(text: &str) -> u32 {\n  text.trim().parse().unwrap()\n}\nwalk(number(\" 3 \"));",
+    "expect": []
+  },
+  {
+    "name": "E0308: parse without unwrap",
+    "source": "let signal = receive();\nlet signal = signal.trim();\nlet signal: u32 = signal.parse();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a u32 where a u8 is wanted, after parse",
+    "source": "let signal = receive();\nlet signal: u32 = signal.trim().parse().unwrap();\nset_range(signal);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: text where a number is wanted",
+    "source": "let signal = receive();\nlet signal = signal.trim();\nwalk(signal);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: parse given straight to a command",
+    "source": "let s = receive();\nwalk(s.parse());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0382: a Result unwrapped twice",
+    "source": "let s = receive();\nlet r = s.parse::<u32>();\nlet a = r.unwrap();\nlet b = r.unwrap();",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: parse into u8 given to walk",
+    "source": "let s = \"5\";\nlet n: u8 = s.parse().unwrap();\nwalk(n);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0369: a &str variable and written text",
+    "source": "let a = \"WREN\";\nlet b = a + \"-CREW\";\nsend(b);",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: written text and a &str variable",
+    "source": "let b = \"-CREW\";\nlet c = \"WREN\" + b;",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: a &str added to itself",
+    "source": "let s = \"ab\";\nlet t = s + s;",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: inside a function",
+    "source": "fn join(a: &str, b: &str) {\n  let c = a + b;\n}\njoin(\"a\", \"b\");",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: given straight to send",
+    "source": "send(\"FERRO\" + \"-7\");",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0369: after a trim",
+    "source": "let s = receive();\nlet t = s.trim() + \"!\";",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: on line 3",
+    "source": "walk(1);\nturn_left();\nlet sign = \"A\" + \"B\";",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0369: in an if",
+    "source": "let a = \"A\";\nif true {\n  let b = a + \"B\";\n}",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on a parameter",
+    "source": "fn shout(words: String) {\n  words.push_str(\"!\");\n  send(&words);\n}\nshout(String::from(\"hi\"));",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str after String::new",
+    "source": "let s = String::new();\ns.push_str(\"a\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str in a loop",
+    "source": "let s = String::new();\nfor _ in 0..3 {\n  s.push_str(\"a\");\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on a clone",
+    "source": "let a = String::from(\"A\");\nlet b = a.clone();\nb.push_str(\"B\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on a String moved into a variable",
+    "source": "let mut a = String::from(\"A\");\na.push_str(\"x\");\nlet b = a;\nb.push_str(\"B\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str in an if",
+    "source": "let s = String::from(\"A\");\nif s.len() > 0 {\n  s.push_str(\"B\");\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str on to_string",
+    "source": "let s = \"A\".to_string();\ns.push_str(\"B\");",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: push_str of another String",
+    "source": "let a = String::from(\"A\");\nlet b = String::from(\"B\");\na.push_str(&b);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0502: push_str of itself",
+    "source": "let mut s = String::from(\"a\");\ns.push_str(&s);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0502: push_str while a reference is kept",
+    "source": "let mut s = String::from(\"a\");\nlet r = &s;\ns.push_str(\"b\");\nsend(r);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "accepted: clone, then move",
+    "source": "let s = String::from(\"a\");\nlet t = s.clone();\nlet u = s;\nsend(&t);\nsend(&u);",
+    "expect": []
+  },
+  {
+    "name": "accepted: len, then move",
+    "source": "let s = String::from(\"a\");\nlet n = s.len();\nlet t = s;\nwalk(n as u32);\nsend(&t);",
+    "expect": []
+  },
+  {
+    "name": "E0382: len after a move",
+    "source": "let s = String::from(\"a\");\nlet t = s;\nlet n = s.len();",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: clone after a move",
+    "source": "let s = String::from(\"a\");\nlet t = s;\nlet u = s.clone();",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: compared after a move",
+    "source": "let s = String::from(\"a\");\nlet t = s;\nif s == \"a\" {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: moved in a loop",
+    "source": "let s = String::new();\nloop {\n  let t = s;\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: push_str after a move",
+    "source": "let mut s = String::new();\nlet t = s;\ns.push_str(\"a\");",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "accepted: a String moved back after a move",
+    "source": "let mut s = String::new();\nlet t = s;\ns = t;\nsend(&s);",
+    "expect": []
+  }
+]

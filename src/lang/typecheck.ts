@@ -6,7 +6,15 @@ import type {
   BlockExpr,
   BorrowExpr,
   CallExpr,
+  ArrayExpr,
+  CastExpr,
   Expr,
+  FieldExpr,
+  IndexExpr,
+  SetIndexExpr,
+  TupleExpr,
+  MethodExpr,
+  PathExpr,
   ForExpr,
   FunctionItem,
   IfExpr,
@@ -22,25 +30,34 @@ import type {
   Variable,
 } from "./ast";
 import { lacksLifetime } from "./check";
-import { count, wants } from "./commands";
+import { method } from "./methods";
+import { count, rustType, wants } from "./commands";
 import {
   BOOL,
   coerce,
   ERROR,
   I32,
+  inRust,
   inWords,
   isNumber,
+  isNumberKind,
+  isUnsigned,
   NEVER,
   newInt,
   resolve,
   U32,
+  STR,
+  STRING,
+  U8,
   unify,
+  USIZE,
   UNIT,
   written,
   type Ty,
 } from "./infer";
 import { Unsupported } from "./lexer";
 import { numbersTooBig, type Literal } from "./literals";
+import { typeMatch } from "./match";
 import type { CommandSignature, Diagnostic, RustType, Span } from "./types";
 
 // What a place wants. lead starts a sentence that the type ends.
@@ -67,6 +84,33 @@ function lastValue(expr: Expr): Span {
   return last.kind === "expr" ? last.expr.span : last.span;
 }
 
+// More words for a mix-up between String and &str, or a Result left unwrapped.
+function textAdvice(expr: Expr, actual: Ty, wanted: Ty): string {
+  const from = resolve(actual);
+  const to = resolve(wanted);
+  const isStr = (ty: Ty) => ty.kind === "ref" && !ty.mutable && resolve(ty.to).kind === "str";
+  if (to.kind === "String" && isStr(from)) {
+    return " Make a String from it, like this: String::from(...).";
+  }
+  if (isStr(to) && from.kind === "String" && expr.kind === "name") {
+    return ` Lend it with &, like this: &${expr.name}.`;
+  }
+  if (from.kind === "result") return " Add .unwrap() to get the number out.";
+  return "";
+}
+
+// Whether every part of a tuple or array is a number or a bool.
+function holdsOnlyCopies(ty: Ty): boolean {
+  const found = resolve(ty);
+  const part = (item: Ty) => {
+    const kind = resolve(item).kind;
+    return kind === "bool" || kind === "int" || kind === "error" || isNumberKind(kind);
+  };
+  if (found.kind === "tuple") return found.items.every(part);
+  if (found.kind === "array") return part(found.of);
+  return true;
+}
+
 // These pass what is wanted of them down to the values inside them.
 const passesOn = (expr: Expr) =>
   expr.kind === "block" || expr.kind === "if" || expr.kind === "loop";
@@ -91,6 +135,12 @@ class Checker {
   tainted = false;
   private readonly expressions: [Expr, Ty][] = [];
   private negations: { span: Span; ty: Ty }[] = [];
+  private parses: { expr: MethodExpr; ok: Ty; body: number }[] = [];
+  // Which body is being checked, and how many errors each body has, for parse.
+  bodyIndex = 0;
+  readonly bodyErrors: number[] = [];
+  private writtenByIndex: { variable: Variable; span: Span }[] = [];
+  private readonly lentVariables = new Set<Variable>();
   private loops: (Loop | null)[] = []; // null stands for the condition of a while
   // As in rustc: nothing after this point can be reached.
   private diverges = false;
@@ -115,12 +165,32 @@ class Checker {
     this.report("E0308", "mismatched types", plain, span);
   }
 
-  private fromRust(type: RustType): Ty {
+  // at is where to point if the checker cannot judge the type yet, such as a call of a
+  // command that gives a String.
+  private fromRust(type: RustType, at?: Span): Ty {
     if (type.kind === "named") return { kind: "named", name: type.name };
     if (type.kind === "ref") {
-      return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to) };
+      return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to, at) };
     }
-    return { u32: U32, i32: I32, bool: BOOL, unit: UNIT }[type.kind];
+    if (type.kind === "tuple") {
+      return { kind: "tuple", items: type.items.map((item) => this.fromRust(item, at)) };
+    }
+    if (type.kind === "array") {
+      return { kind: "array", of: this.fromRust(type.of, at), length: type.length };
+    }
+    const known = {
+      u8: U8,
+      u32: U32,
+      usize: USIZE,
+      i32: I32,
+      bool: BOOL,
+      unit: UNIT,
+      String: STRING,
+      str: { kind: "str" },
+    } as const;
+    if (type.kind in known) return known[type.kind as keyof typeof known];
+    const span = at ?? { start: 0, end: 0, line: 1 };
+    throw new Unsupported(span, `a command that takes or gives ${rustType(type)}`);
   }
 
   // Checks an expression. When something is wanted of it, says if it does not fit.
@@ -129,7 +199,8 @@ class Checker {
   check(expr: Expr, wanted: Wanted): Ty {
     const ty = this.typeOf(expr, wanted);
     if (wanted && !passesOn(expr) && !coerce(ty, wanted.ty)) {
-      this.mismatch(expr.span, wanted, ty);
+      const base = `${wanted.lead} ${inWords(wanted.ty)}, but this is ${inWords(ty)}.`;
+      this.mismatch(expr.span, wanted, ty, base + textAdvice(expr, ty, wanted.ty));
     }
     return ty;
   }
@@ -155,6 +226,12 @@ class Checker {
         return this.number(expr);
       case "bool":
         return BOOL;
+      case "string":
+        return STR;
+      case "path":
+        return this.path(expr);
+      case "method":
+        return this.method(expr);
       case "unit":
         return UNIT;
       case "name":
@@ -163,6 +240,29 @@ class Checker {
         return this.call(expr);
       case "unary":
         return this.unary(expr, wanted);
+      case "cast":
+        return this.cast(expr);
+      case "tuple":
+        return this.tuple(expr, wanted);
+      case "array":
+        return this.array(expr, wanted);
+      case "repeat": {
+        const elem = wanted && resolve(wanted.ty);
+        const of = elem?.kind === "array" ? elem.of : null;
+        const lead = "each item in this array must be";
+        const ty = this.check(expr.value, of && { ty: of, lead });
+        unify(this.number(expr.count), USIZE);
+        if (BigInt(expr.count.text) > 1000n) {
+          throw new Unsupported(expr.count.span, "an array of more than 1,000 items");
+        }
+        return { kind: "array", of: of ?? ty, length: Number(expr.count.text) };
+      }
+      case "field":
+        return this.field(expr);
+      case "index":
+        return this.index(expr);
+      case "setIndex":
+        return this.setIndex(expr);
       case "binary":
         return this.binary(expr);
       case "assign": {
@@ -213,6 +313,8 @@ class Checker {
       }
       case "for":
         return this.for(expr);
+      case "match":
+        return typeMatch(this.matchChecker(), expr, wanted);
       case "break":
       case "continue":
         return this.jump(expr);
@@ -221,12 +323,196 @@ class Checker {
     }
   }
 
+  private matchChecker() {
+    return {
+      typeOf: (expr: Expr, wanted: Wanted) => this.typeOf(expr, wanted),
+      report: (code: string, message: string, plain: string, span: Span) =>
+        this.report(code, message, plain, span),
+      mismatch: (span: Span, wanted: NonNullable<Wanted>, actual: Ty) =>
+        this.mismatch(span, wanted, actual),
+      bind: (variable: Variable, ty: Ty) => void this.variables.set(variable, ty),
+      diverges: { get: () => this.diverges, set: (value: boolean) => (this.diverges = value) },
+    };
+  }
+
   private number(expr: NumberExpr): Ty {
-    const suffix = /[iu]32$/.exec(expr.text)?.[0];
-    let ty = newInt();
-    if (suffix) ty = suffix === "u32" ? U32 : I32;
+    const suffix = /(u8|u32|usize|i32)$/.exec(expr.text)?.[0];
+    const suffixes: Record<string, Ty> = { u8: U8, u32: U32, usize: USIZE, i32: I32 };
+    const ty = (suffix && suffixes[suffix]) || newInt();
     this.literals.push({ expr, ty, negated: false, givenTo: null, excludedEnd: false });
     return ty;
+  }
+
+  private path({ name, args, span }: PathExpr): Ty {
+    if (name === "new" && args.length === 0) return STRING;
+    const [arg] = args;
+    if (name !== "from" || !arg || args.length > 1) {
+      throw new Unsupported(span, `String::${name} with ${count(args.length, "value")}`);
+    }
+    const ty = resolve(this.typeOf(arg, null));
+    if (ty.kind === "error") return STRING;
+    // String::from takes a &str, or a String, or other things that we do not know.
+    if (!coerce(ty, STR)) throw new Unsupported(arg.span, "String::from with this kind of value");
+    return STRING;
+  }
+
+  // The text a method works on: a String, a &str or a &String.
+  private text(ty: Ty): "String" | "str" | null {
+    const found = resolve(ty);
+    if (found.kind === "String") return "String";
+    if (found.kind !== "ref") return null;
+    const to = resolve(found.to);
+    return to.kind === "String" ? "String" : to.kind === "str" ? "str" : null;
+  }
+
+  private method(expr: MethodExpr): Ty {
+    const { receiver, name, args, span } = expr;
+    const found = method(name);
+    // A method that borrows text needs a value that lives on: a variable, written text,
+    // or the trim of one. unwrap takes its value whole.
+    const lives =
+      found?.receiver === "value" ||
+      receiver.kind === "name" ||
+      receiver.kind === "string" ||
+      (receiver.kind === "method" && receiver.name === "trim");
+    if (!found || !lives) {
+      throw new Unsupported(span, "a method on this value", "Put the value in a variable first.");
+    }
+    const ty = resolve(this.typeOf(receiver, null));
+    if (ty.kind === "error") return ERROR;
+    // rustc lends again what a &mut points to, which our checker does not copy.
+    if (ty.kind === "ref" && ty.mutable) throw new Unsupported(span, `.${name}() through a &mut`);
+    if (found.on === "result") {
+      if (ty.kind !== "result") throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
+      return ty.ok;
+    }
+    if (name === "len" && ty.kind === "array") return USIZE;
+    const text = this.text(ty);
+    if (!text) throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
+    // Through a reference, rustc says other things for a method that changes the text.
+    const owned = resolve(ty).kind === "String";
+    if ((found.receiver === "mutRef" || name === "clone") && !owned) {
+      throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
+    }
+    if (args.length !== found.params.length) {
+      throw new Unsupported(span, `.${name}() with ${count(args.length, "value")}`);
+    }
+    for (const arg of args) {
+      const given = resolve(this.typeOf(arg, null));
+      if (given.kind !== "error" && !coerce(given, STR)) {
+        throw new Unsupported(arg.span, `.${name}() with this kind of value`);
+      }
+    }
+    if (found.result === "Result" || found.result === "ok") {
+      // What parse gives is settled by what is wanted of it, or by parse::<u32>().
+      const ok: Ty = expr.turbofish
+        ? this.fromRust(expr.turbofish.type)
+        : { kind: "open", settled: null };
+      this.parses.push({ expr, ok, body: this.bodyIndex });
+      return { kind: "result", ok };
+    }
+    return { usize: USIZE, "&str": STR, String: STRING, unit: UNIT }[found.result];
+  }
+
+  // A tuple. Where a tuple of the same size is wanted, rustc checks each part.
+  private tuple({ items }: TupleExpr, wanted: Wanted): Ty {
+    const asked = wanted && resolve(wanted.ty);
+    if (asked?.kind === "tuple" && asked.items.length === items.length) {
+      const types = items.map((item, index) => {
+        const ty = asked.items[index] ?? ERROR;
+        this.check(item, { ty, lead: `part ${index} of this tuple must be` });
+        return ty;
+      });
+      return { kind: "tuple", items: types };
+    }
+    return { kind: "tuple", items: items.map((item) => this.check(item, null)) };
+  }
+
+  // Every item of an array has the kind of the first, or of the array that is wanted.
+  private array({ items }: ArrayExpr, wanted: Wanted): Ty {
+    const asked = wanted && resolve(wanted.ty);
+    let of: Ty | null = asked?.kind === "array" ? asked.of : null;
+    for (const item of items) {
+      const lead = "every item in an array must be the same kind. This one must be";
+      const ty = this.check(item, of && { ty: of, lead });
+      of ??= ty;
+    }
+    return { kind: "array", of: of ?? ERROR, length: items.length };
+  }
+
+  private field({ value, index, span }: FieldExpr): Ty {
+    const ty = resolve(this.typeOf(value, null));
+    if (ty.kind === "error") return ERROR;
+    const item = ty.kind === "tuple" ? ty.items[index] : undefined;
+    if (!item) throw new Unsupported(span, `.${index} on ${inWords(ty)}`);
+    return item;
+  }
+
+  // array[index] = value. rustc's errors for an array without mut, or one that is lent,
+  // have words of their own, which we have not copied.
+  private setIndex({ target, value, span }: SetIndexExpr): Ty {
+    const { index } = target;
+    if (index.kind !== "name" && index.kind !== "number") {
+      throw new Unsupported(index.span, "an index like this, when writing to an array");
+    }
+    const variable = target.value.variable;
+    if (variable && !variable.mutable) {
+      const advice = `Write let mut ${variable.name} where it is made.`;
+      throw new Unsupported(span, "writing by index to an array made without mut", advice);
+    }
+    const of = this.typeOf(target, null);
+    this.check(value, { ty: of, lead: "this item of the array must be" });
+    if (variable) this.writtenByIndex.push({ variable, span });
+    return UNIT;
+  }
+
+  private index({ value, index, span }: IndexExpr): Ty {
+    if (index.kind === "unary" && index.operator === "-") {
+      const last = `${value.name}[${value.name}.len() - 1]`;
+      const advice = `Rust counts from 0 and has no negative index. The last item is ${last}.`;
+      throw new Unsupported(index.span, "a negative index", advice);
+    }
+    const ty = resolve(this.typeOf(value, null));
+    const at = resolve(this.typeOf(index, null));
+    if (ty.kind === "error") return ERROR;
+    if (ty.kind !== "array") throw new Unsupported(span, `[] on ${inWords(ty)}`);
+    if (at.kind === "error") return ty.of;
+    if (at.kind === "int") unify(at, USIZE);
+    else if (at.kind !== "usize") {
+      if (!isNumberKind(at.kind))
+        throw new Unsupported(index.span, `an index that is ${inWords(at)}`);
+      // rustc's E0277. It names the items as it knows them at this point.
+      const of = resolve(ty.of);
+      const items = of.kind === "int" ? "{integer}" : inRust(of);
+      const message = `the type \`[${items}]\` cannot be indexed by \`${at.kind}\``;
+      const name = value.name;
+      const plain = `An array is read by a usize, but this index is ${inWords(at)}. Make it a usize, like this: ${name}[i as usize].`;
+      this.report("E0277", message, plain, index.span);
+    }
+    return ty.of;
+  }
+
+  // as between the number types. rustc gives a number written straight before as the
+  // type it is cast to, so 300 as u8 is too big for a u8.
+  private cast({ value, to, span }: CastExpr): Ty {
+    const target = this.fromRust(to.type);
+    // rustc passes the type on through - and ! to a number inside. We copy only -5 as i32.
+    if (value.kind === "unary") {
+      const signed =
+        value.operator === "-" && value.operand.kind === "number" && to.type.kind === "i32";
+      if (!signed) throw new Unsupported(span, "as after - or !");
+      unify(this.typeOf(value, null), target);
+      return target;
+    }
+    if (value.kind === "number") {
+      unify(this.number(value), target);
+      return target;
+    }
+    const ty = resolve(this.typeOf(value, null));
+    if (ty.kind !== "error" && !isNumber(ty)) {
+      throw new Unsupported(span, "as with a value that is not a whole number");
+    }
+    return target;
   }
 
   private unary({ operator, operand, span }: UnaryExpr, wanted: Wanted): Ty {
@@ -239,12 +525,12 @@ class Checker {
       throw new Unsupported(span, "! before something that is not true, false or a number");
     }
     const sign = { start: span.start, end: span.start + 1, line: span.line };
-    if (!isNumber(ty) || ty.kind === "u32") throw new Unsupported(sign, "a negative number");
+    if (!isNumber(ty) || isUnsigned(ty)) throw new Unsupported(sign, "a negative number");
     if (operand.kind === "number") {
       const literal = this.literals.at(-1);
       if (literal?.expr === operand) literal.negated = true;
     }
-    // It may yet turn out to be a u32, which cannot be negative.
+    // It may yet turn out to be unsigned, such as a u32, which cannot be negative.
     if (ty.kind === "int") this.negations.push({ span: sign, ty });
     return ty;
   }
@@ -271,6 +557,8 @@ class Checker {
       return BOOL;
     }
     const first = this.check(left, null);
+    const text = this.text(first);
+    if (text) return this.textOperator(expr, first, text);
     if (["+", "-", "*", "/", "%"].includes(operator)) {
       return this.sum(first, this.check(right, null), span);
     }
@@ -278,8 +566,49 @@ class Checker {
     return BOOL;
   }
 
+  // String + &str, and == or != between two texts.
+  private textOperator(expr: BinaryExpr, left: Ty, text: "String" | "str"): Ty {
+    const { operator, right, span } = expr;
+    const second = resolve(this.check(right, null));
+    if (second.kind === "error") return operator === "+" ? STRING : BOOL;
+    const owned = resolve(left).kind === "String";
+    if (operator === "+") {
+      if (owned && coerce(second, STR)) return STRING;
+      // rustc's E0369, for two pieces of written text or &str.
+      const isStr = (ty: Ty) => {
+        const found = resolve(ty);
+        return found.kind === "ref" && !found.mutable && resolve(found.to).kind === "str";
+      };
+      if (isStr(left) && isStr(second)) {
+        const sign = expr.sign;
+        const plain =
+          "Two pieces of &str cannot be added with +. Make the first one a String, like this: String::from(...) + ...";
+        this.report("E0369", "cannot add `&str` to `&str`", plain, sign);
+        return ERROR;
+      }
+      throw new Unsupported(span, "+ with these kinds of value");
+    }
+    if (operator === "==" || operator === "!=") {
+      // String and &str can be compared each way, but not a &String with a String.
+      const kind = (ty: Ty) => {
+        const found = resolve(ty);
+        if (found.kind === "String") return "String";
+        if (found.kind === "ref" && !found.mutable && resolve(found.to).kind === "str")
+          return "str";
+        return null;
+      };
+      const a = kind(left);
+      const b = kind(second);
+      if (a && b) return BOOL;
+    }
+    void text;
+    const advice =
+      operator === "*" ? "Rust cannot repeat text with *. Use push_str in a for loop." : undefined;
+    throw new Unsupported(span, `${operator} with these kinds of value`, advice);
+  }
+
   private compare(left: Ty, right: Expr, span: Span): void {
-    if (["u32", "i32", "bool"].includes(left.kind)) {
+    if (left.kind === "bool" || isNumberKind(left.kind)) {
       const lead = "both sides of a comparison must be the same kind. The right side must be";
       this.check(right, { ty: left, lead });
       return;
@@ -300,10 +629,10 @@ class Checker {
       if (target) this.errors.push(target.error);
       return ERROR;
     }
-    const called = this.called(target);
+    const called = this.called(target, expr.span);
     const { signature, params, result } = called;
     const given = expr.args.length;
-    const wrong: { span: Span; wanted: NonNullable<Wanted>; ty: Ty }[] = [];
+    const wrong: { arg: Expr; span: Span; wanted: NonNullable<Wanted>; ty: Ty }[] = [];
     expr.args.forEach((arg, index) => {
       const ty = params[index];
       const name = signature.params[index]?.name;
@@ -322,10 +651,17 @@ class Checker {
       const actual = this.typeOf(arg, wanted);
       const literal = this.literals.at(-1);
       if (literal?.expr === arg) literal.givenTo = expr.name;
-      if (!coerce(actual, ty)) wrong.push({ span: arg.span, wanted, ty: actual });
+      if (!coerce(actual, ty)) wrong.push({ arg, span: arg.span, wanted, ty: actual });
     });
 
     const [first] = wrong;
+    // With too many values and one of the wrong kind, rustc words the count otherwise.
+    if (given > params.length && first) {
+      throw new Unsupported(
+        expr.nameSpan,
+        "a call with too many or too few values, of the wrong kind",
+      );
+    }
     if (given !== params.length) {
       const gave = given === 0 ? "none" : count(given, "value");
       this.report(
@@ -342,12 +678,15 @@ class Checker {
         expr.nameSpan,
       );
     } else if (first) {
-      this.mismatch(first.span, first.wanted, first.ty);
+      const { wanted, ty } = first;
+      const plain = `${wanted.lead} ${inWords(wanted.ty)}, but this is ${inWords(ty)}.`;
+      this.mismatch(first.span, wanted, ty, plain + textAdvice(first.arg, ty, wanted.ty));
     }
     return result;
   }
 
   private borrow({ mutable, target, span }: BorrowExpr): Ty {
+    if (target.variable) this.lentVariables.add(target.variable);
     const to = this.typeOf(target, null);
     // rustc says no more about a value that it could not type.
     if (resolve(to).kind === "error") return ERROR;
@@ -355,13 +694,13 @@ class Checker {
     return { kind: "ref", mutable, to };
   }
 
-  private called(target: Exclude<Target, { kind: "unknown" }>): Called {
+  private called(target: Exclude<Target, { kind: "unknown" }>, at: Span): Called {
     if (target.kind === "command") {
       const { command } = target;
       return {
         signature: command,
-        params: command.params.map((param) => this.fromRust(param.type)),
-        result: this.fromRust(command.result),
+        params: command.params.map((param) => this.fromRust(param.type, at)),
+        result: this.fromRust(command.result, at),
       };
     }
     const { item } = target;
@@ -421,12 +760,39 @@ class Checker {
     // With no value, the type is what later lines make of it.
     let ty: Ty = declared ?? { kind: "open", settled: null };
     if (!value && !declared) this.untyped.push(variable);
+    if (!value && declared && resolve(declared).kind === "array") {
+      throw new Unsupported(statement.span, "an array with no value yet");
+    }
     if (value) ty = this.check(value, wanted);
     if (!declared && value && resolve(ty).kind === "never") {
       throw new Unsupported(statement.span, "a let whose value never arrives");
     }
     // rustc says nothing more about a variable whose value it could not type.
     this.variables.set(variable, resolve(ty).kind === "error" ? ERROR : (declared ?? ty));
+    if (statement.pattern) this.pattern(statement.pattern, declared ?? ty);
+  }
+
+  // let (x, y) = ..., which needs a tuple with as many parts as there are names.
+  private pattern({ variables, span }: { variables: Variable[]; span: Span }, whole: Ty): void {
+    const ty = resolve(whole);
+    const lost = () => variables.forEach((variable) => this.variables.set(variable, ERROR));
+    if (ty.kind === "error") return lost();
+    if (ty.kind === "open" || ty.kind === "int" || ty.kind === "never") {
+      throw new Unsupported(span, "a let with brackets for a value of unknown kind");
+    }
+    if (ty.kind === "tuple" && ty.items.length === variables.length) {
+      variables.forEach((variable, index) =>
+        this.variables.set(variable, ty.items[index] ?? ERROR),
+      );
+      return;
+    }
+    const names = variables.map(({ name }) => name).join(", ");
+    const plain =
+      ty.kind === "tuple"
+        ? `This value has ${count(ty.items.length, "part")}, but (${names}) takes ${variables.length}. Give one name for each part.`
+        : `(${names}) takes a tuple apart, but this value is ${inWords(ty)}.`;
+    this.report("E0308", "mismatched types", plain, span);
+    lost();
   }
 
   private if(expr: IfExpr, wanted: Wanted): Ty {
@@ -526,6 +892,12 @@ class Checker {
     const refuse = (): never => {
       throw new Unsupported(start.span, "a for over something that is not a range of numbers");
     };
+    if (!end && first.kind === "array") {
+      // for v in an array goes through its items, by value.
+      this.variables.set(variable, first.of);
+      this.body(body, false);
+      return UNIT;
+    }
     if (!end && first.kind !== "error") {
       this.notAnIterator(variable, start, first, refuse);
       this.variables.set(variable, { kind: "open", settled: null });
@@ -554,7 +926,7 @@ class Checker {
   private notAnIterator(variable: Variable, start: Expr, first: Ty, refuse: () => never): void {
     const kind = first.kind;
     let rust: string;
-    if (kind === "u32" || kind === "i32" || kind === "bool") rust = kind;
+    if (kind === "bool" || isNumberKind(kind)) rust = kind;
     else if (kind === "int" && start.kind === "number") rust = "{integer}";
     else return refuse();
     const name = variable.name;
@@ -663,8 +1035,26 @@ class Checker {
 
   // Settles what is left open, and writes the types into the tree.
   finish(): void {
+    for (const { variable, span } of this.writtenByIndex) {
+      if (this.lentVariables.has(variable)) {
+        throw new Unsupported(span, "writing by index to an array that is lent");
+      }
+    }
+    // rustc asks for the type when nothing settles it (E0284), in words we have not
+    // copied. We parse only whole numbers.
+    for (const { expr, ok, body } of this.parses) {
+      const kind = resolve(ok).kind;
+      // After another error in the same body rustc does not ask, and the program will
+      // not run.
+      if (!isNumberKind(kind) && (this.bodyErrors[body] ?? 0) > 0) continue;
+      if (!isNumberKind(kind)) {
+        const advice = "Write the type, like this: let number: u32 = text.parse().unwrap();";
+        throw new Unsupported(expr.span, "parse into this kind of value", advice);
+      }
+      expr.parsed = { kind };
+    }
     for (const { span, ty } of this.negations) {
-      if (resolve(ty).kind === "u32") throw new Unsupported(span, "a negative number");
+      if (isUnsigned(ty)) throw new Unsupported(span, "a negative number");
     }
     // The type of what a & points to may have been settled only later.
     for (const { ty, span } of this.lent) {
@@ -676,6 +1066,13 @@ class Checker {
       if (ty && resolve(ty).kind === "open") {
         const advice = `Write its type, like this: let ${variable.name}: u32;`;
         throw new Unsupported(variable.span, "a value whose kind cannot be told", advice);
+      }
+    }
+    // A tuple or an array holds only numbers and bools here, so that it is Copy.
+    for (const [expr, ty] of this.expressions) {
+      if (!holdsOnlyCopies(ty)) {
+        const advice = "Here a tuple or an array holds only numbers and true or false.";
+        throw new Unsupported(expr.span, "a tuple or an array of these", advice);
       }
     }
     for (const [variable, ty] of this.variables) variable.type = written(ty);
@@ -696,6 +1093,8 @@ export function typecheck(program: Program): Checked {
     const before = checker.errors.length;
     checker.tainted = false;
     check();
+    checker.bodyErrors[checker.bodyIndex] = checker.errors.length - before;
+    checker.bodyIndex += 1;
     if (checker.errors.length > before || checker.tainted) failed.add(body);
   };
   judge(program.body, () => checker.main(program.body));

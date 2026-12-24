@@ -1,5 +1,5 @@
 export { judge } from "./goal";
-export { simulate } from "./simulate";
+export { simulate, startWorld, type World } from "./simulate";
 export { mapFromText } from "./types";
 export type {
   Blocker,
@@ -11,5 +11,6 @@ export type {
   Outcome,
   Position,
   Robot,
+  Task,
   Tile,
 } from "./types";

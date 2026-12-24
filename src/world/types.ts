@@ -1,9 +1,12 @@
+import type { Value } from "../lang";
 // y grows south, x grows east.
 export type Facing = "north" | "east" | "south" | "west";
 export type Position = { x: number; y: number };
 export type Robot = Position & { facing: Facing };
-// Ferro can cross grass, path and sand.
-export type Tile = "grass" | "path" | "sand" | "rock" | "crystal" | "ship";
+// Ferro can cross grass, path, sand, tracks and dig marks (sand already dug). A cache (Bo's
+// buried supplies) and a radio mast stand in the way, as a rock does.
+export type Tile =
+  "grass" | "path" | "sand" | "tracks" | "dug" | "rock" | "crystal" | "ship" | "cache" | "mast";
 // tiles[y][x]. beacon is null on a map whose goal is not a place. crate and drone are
 // where they start, on maps that have them.
 export type MapSpec = {
@@ -12,9 +15,17 @@ export type MapSpec = {
   beacon: Position | null;
   crate?: Position;
   drone?: Position;
+  // What a command gives, in order, with the last one repeating, such as next_beep.
+  inputs?: Record<string, Value[]>; // any value, such as the text that receive gives
+  // A command that works only on this tile or beside it. Anywhere else it has a problem.
+  near?: Record<string, Position>;
+  // The words of a command's said line, such as "Ferro tunes to {0}." {0}, {1} and so on
+  // are what it was given, and {result} is what it gave back. A command with no words
+  // here has its own, such as "Ferro looks ahead: yes.", or says it was used.
+  says?: Record<string, string>;
 };
 
-export type Blocker = "rock" | "crystal" | "ship" | "crate" | "drone" | "edge";
+export type Blocker = "rock" | "crystal" | "ship" | "cache" | "mast" | "crate" | "drone" | "edge";
 // Where the crate is: on the ground, carried by Ferro, held by the drone, or null on a
 // map with no crate.
 export type CratePlace = "ground" | "robot" | "drone" | null;
@@ -30,21 +41,35 @@ export type Frame = {
   crate: CratePlace;
   action: "scanning" | null;
   problem: string | null;
+  // One short line about what the command did, such as "Ferro hears 2.", for a command
+  // with no drawing of its own. It shows under the map.
+  said: string | null;
+  args: Value[]; // what the command was given, so that a task can ask for a value
 };
 
 // tasks: every task's command must have worked at least once. missing says what is
 // left to do, and reads on after "Ferro still needs to ".
+// inOrder: each task must first work after the one before it. all: every goal at once.
+// args: what the command must be given, with null for anything. Task 5.2 widens these to
+// the other kinds of value.
+export type Task = { command: string; args?: (Value | null)[]; missing: string };
 export type Goal =
-  { kind: "reachBeacon" } | { kind: "tasks"; tasks: { command: string; missing: string }[] };
+  | { kind: "reachBeacon" }
+  | { kind: "tasks"; tasks: Task[]; inOrder?: true }
+  | { kind: "all"; goals: Goal[] };
 export type Outcome = { reached: true } | { reached: false; message: string };
 
 const TILES: Record<string, Tile> = {
   g: "grass",
   p: "path",
   d: "sand",
+  t: "tracks",
   r: "rock",
   c: "crystal",
   s: "ship",
+  h: "dug",
+  k: "cache",
+  m: "mast",
 };
 
 // Builds a map from one string for each row, north first, one letter for each tile.

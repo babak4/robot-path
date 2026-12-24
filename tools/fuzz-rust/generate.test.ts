@@ -18,6 +18,13 @@ describe("generate", () => {
     expect(programs(1, 200, ["values"]).join("\n")).not.toMatch(/\b(fn|if|while|for|loop)\b/);
   });
 
+  it("writes match only when asked", () => {
+    expect(programs(1, 200).join("\n")).not.toMatch(/\bmatch\b/);
+    const asked = programs(1, 200, [...FEATURES, "patterns"]).join("\n");
+    for (const part of ["match ", " => ", "_ => ", " | ", "..="])
+      expect(asked, part).toContain(part);
+  });
+
   it("refuses a feature it does not know", () => {
     expect(() => generate(seeded(1, 0), ["values", "lifetimes"])).toThrow("lifetimes");
   });
