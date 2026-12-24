@@ -22,6 +22,18 @@ const commands: CommandSignature[] = [
   },
 ];
 
+const crateItem = (id: number) => ({ type: "Crate", id });
+
+const twoCrates = `let crate_a = pick_up();
+let crate_b = pick_up();
+scan(&crate_a);
+scan(&crate_b);
+walk(1);
+turn_right();
+walk(1);
+give_to_drone(crate_a);
+give_to_drone(crate_b);`;
+
 export const step43: Step = {
   id: "4.3",
   subject: "Moves into functions",
@@ -80,5 +92,59 @@ export const step43: Step = {
       },
     ],
   },
-  remix: null, // M6 adds the remix.
+  remix: {
+    map: mapFromText(
+      ["gggggggg", "grgcgggg", "ggppggrg", "ggpppggg", "gggpgggg", "gcgggggg", "ggggggrg"],
+      { x: 2, y: 3, facing: "east" },
+      null,
+      {
+        crates: [
+          { x: 1, y: 3 },
+          { x: 2, y: 2 },
+        ],
+        drone: { x: 3, y: 5 },
+      },
+    ),
+    note:
+      "This time there are two crates beside Ferro, and pick_up() takes one at a time. " +
+      "The drone is round a corner. Scan both crates, and hand both over.",
+    commands,
+    starter: "let crate_a = pick_up();\nlet crate_b = pick_up();\n",
+    goal: {
+      kind: "tasks",
+      tasks: [
+        { command: "scan", args: [crateItem(1)], missing: "scan the first crate" },
+        { command: "scan", args: [crateItem(2)], missing: "scan the second crate" },
+        {
+          command: "give_to_drone",
+          args: [crateItem(1)],
+          missing: "give the first crate to the drone",
+        },
+        {
+          command: "give_to_drone",
+          args: [crateItem(2)],
+          missing: "give the second crate to the drone",
+        },
+      ],
+    },
+    solution: twoCrates,
+    mistakes: [
+      {
+        source: twoCrates.replace("scan(&crate_b);", "give_to_drone(crate_b);\nscan(&crate_b);"),
+        code: "E0382",
+        line: 5,
+      },
+      {
+        source: twoCrates.replace("give_to_drone(crate_b);", "give_to_drone(crate_a);"),
+        code: "E0382",
+        line: 9,
+      },
+      { source: twoCrates.replace("scan(&crate_a)", "scan(crate_a)"), code: "E0308", line: 3 },
+      {
+        source: twoCrates.replace("give_to_drone(crate_a)", "give_to_drone(&crate_a)"),
+        code: "E0308",
+        line: 8,
+      },
+    ],
+  },
 };

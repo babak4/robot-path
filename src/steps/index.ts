@@ -16,11 +16,27 @@ import { step33 } from "./step-3-3";
 import { step34 } from "./step-3-4";
 import { step35 } from "./step-3-5";
 import { step36 } from "./step-3-6";
+import { step41 } from "./step-4-1";
+import { step42 } from "./step-4-2";
 import { step43 } from "./step-4-3";
+import { step44 } from "./step-4-4";
+import { step45 } from "./step-4-5";
+import { step46 } from "./step-4-6";
+import { step51 } from "./step-5-1";
+import { step52 } from "./step-5-2";
+import { step53 } from "./step-5-3";
+import { step54 } from "./step-5-4";
+import { step55 } from "./step-5-5";
+import { step56 } from "./step-5-6";
+import { step61 } from "./step-6-1";
+import { step62 } from "./step-6-2";
+import { step63 } from "./step-6-3";
+import { step64 } from "./step-6-4";
+import { step65 } from "./step-6-5";
+import { step66 } from "./step-6-6";
 import type { Step } from "./types";
 
 export type { Puzzle, Step } from "./types";
-export { drafts } from "./drafts";
 
 export const steps: Step[] = [
   step11,
@@ -41,7 +57,24 @@ export const steps: Step[] = [
   step34,
   step35,
   step36,
+  step41,
+  step42,
   step43,
+  step44,
+  step45,
+  step46,
+  step51,
+  step52,
+  step53,
+  step54,
+  step55,
+  step56,
+  step61,
+  step62,
+  step63,
+  step64,
+  step65,
+  step66,
 ];
 
 export function nextStep(id: string): Step | null {

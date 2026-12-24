@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ideasIn } from "./ideas";
+import { ideasIn, type Idea } from "./ideas";
 
 describe("ideasIn", () => {
   it("finds the keywords", () => {
@@ -44,6 +44,23 @@ describe("ideasIn", () => {
     expect(has("let n = order[0] + grid[1][2];", "index")).toBe(true);
     // An array written out, its type and a for over it are not indexes.
     expect(has("let a: [u32; 2] = [1, 2];\nfor v in [3, 4] {\n  walk(v);\n}", "index")).toBe(false);
+  });
+  it("finds the shapes of levels 4 to 6", () => {
+    const has = (source: string, idea: Idea) => ideasIn(source).has(idea);
+    expect(has("let bay_b = bay_a;", "moveToVariable")).toBe(true);
+    expect(has("let bay_b: Crate = bay_a;", "moveToVariable")).toBe(true);
+    expect(has("bay_a = spare;", "moveToVariable")).toBe(true);
+    expect(has("let b = &a;\nlet c = true;\nlet d = f(a);", "moveToVariable")).toBe(false);
+    expect(has("let a = 1;\n{\n  walk(a);\n}", "innerBlock")).toBe(true);
+    expect(has("if true {\n  walk(1);\n}\nfn f() {}\nloop {}", "innerBlock")).toBe(false);
+    expect(has("fn show(tool: &Tool) {}", "refParam")).toBe(true);
+    expect(has("fn show<'a>(n: u32, tool: &'a Tool) {}", "refParam")).toBe(true);
+    expect(has("fn fix(tool: &mut Tool) {}\nfn f(t: Tool) -> &Tool {}", "refParam")).toBe(false);
+    expect(has("tie(&rope[2..]);", "slice")).toBe(true);
+    expect(has("tie(&rope[1..3]);", "slice")).toBe(true);
+    expect(has("for i in 0..2 {\n  tune(rope[i]);\n}", "slice")).toBe(false);
+    expect(has('list.push(String::from("Ferro"));', "Vec")).toBe(true);
+    expect(has('name.push_str("Ferro");', "Vec")).toBe(false);
   });
   it("finds nothing in text it cannot read", () => {
     expect(ideasIn("# go").size).toBe(0);

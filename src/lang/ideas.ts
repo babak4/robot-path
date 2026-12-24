@@ -103,13 +103,54 @@ function holdsComma(tokens: Token[], open: number): boolean {
   return false;
 }
 
-// The ideas that only some shapes of code show. The others in Idea are found here as
-// their language features arrive (M5 and M6); until then they are never found.
+// Whether a function with a parameter lent with &, such as (tool: &Tool), starts at open,
+// the ( after its name.
+function lendsParameter(tokens: Token[], open: number): boolean {
+  for (let i = open; i < tokens.length && tokens[i]?.text !== "{"; i += 1) {
+    if (tokens[i]?.text === "->") return false;
+    if (tokens[i]?.text !== ":" || tokens[i + 1]?.text !== "&") continue;
+    const after = tokens[i + 2]?.text.startsWith("'") ? i + 3 : i + 2;
+    if (tokens[after]?.text !== "mut") return true;
+  }
+  return false;
+}
+
+// Whether the [ at open holds a range, as in rope[..2].
+function holdsRange(tokens: Token[], open: number): boolean {
+  let depth = 0;
+  for (let i = open; i < tokens.length; i += 1) {
+    const text = tokens[i]?.text;
+    if (text === "[") depth += 1;
+    else if (text === "]") {
+      depth -= 1;
+      if (depth === 0) return false;
+    } else if (depth === 1 && (text === ".." || text === "..=")) return true;
+  }
+  return false;
+}
+
+// Before a { that is a block by itself: the start of the program, the end of a statement or
+// a block, or the = of a let.
+const BEFORE_BLOCK = new Set([undefined, ";", "{", "}", "="]);
+
+// The ideas that only some shapes of code show.
 function shapes(tokens: Token[], found: Set<Idea>): void {
   tokens.forEach((token, i) => {
     const next = tokens[i + 1];
     const after = tokens[i + 2];
     if (token.text === "." && next?.text === "clone") found.add("clone");
+    // A Vec from a command need not be named, but it is used as one.
+    if (token.text === "." && next?.text === "push") found.add("Vec");
+    if (token.text.startsWith("'")) found.add("lifetime");
+    if (token.text === "{" && BEFORE_BLOCK.has(tokens[i - 1]?.text)) found.add("innerBlock");
+    if (token.text === "fn" && lendsParameter(tokens, i + 2)) found.add("refParam");
+    if (token.text === "[" && endsValue(tokens[i - 1]) && holdsRange(tokens, i)) {
+      found.add("slice");
+    }
+    // One variable put in another, as in let bay_b = bay_a; and bay_a = spare;.
+    if (token.text === "=" && next?.kind === "word" && after?.text === ";") {
+      if (!isKeyword(next.text)) found.add("moveToVariable");
+    }
     // A tuple: (a, b) as a value, a pattern or a type, or a part such as .0.
     if (token.text === "(" && !endsValue(tokens[i - 1]) && holdsComma(tokens, i)) {
       found.add("tuple");
@@ -173,7 +214,7 @@ export const IDEA_WORDS: Record<Idea, string> = {
   slice: "a slice",
   struct: "a struct",
   impl: "an impl",
-  Vec: "a Vec",
+  Vec: "a Vec that grows, with push",
   lifetime: "a lifetime",
   moveToVariable: "a move into another variable",
 };

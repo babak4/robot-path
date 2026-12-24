@@ -1,4 +1,5 @@
 import type { Host, Item, TraceArg, TraceEvent } from "../lang";
+import { startLaunch } from "./launch";
 import type { Blocker, CratePlace, Facing, Frame, MapSpec, Position, Robot, Tile } from "./types";
 
 // Clockwise, so turning right moves one place on.
@@ -74,6 +75,7 @@ function handle(
   }
   if (command === "give_to_drone" && map.drone) {
     if (!beside(robot, map.drone)) return { crates, problem: "there was no drone beside Ferro" };
+    if (!map.crates) return null; // something that is not on the map, such as a map
     if (crates[index] !== "robot") return { crates, problem: "Ferro was not carrying the crate" };
     return { crates: moved(crates, index, "drone") };
   }
@@ -90,6 +92,31 @@ const SENSORS: Record<string, (tile: Tile | undefined) => boolean> = {
   tracks_ahead: (tile) => tile === "tracks",
 };
 
+const isItem = (value: TraceArg | null | undefined): value is Item =>
+  typeof value === "object" && value !== null && "id" in value;
+
+// An item in a sentence: "crate 2" on a map with several crates, and "the lamp" for the
+// only one.
+function itemWords({ inputs, answers }: MapSpec, { type, id }: Item): string {
+  const all = [
+    ...Object.values(inputs ?? {}).flat(),
+    ...Object.values(answers ?? {}).flatMap((given) => Object.values(given)),
+  ];
+  const several =
+    id > 1 || all.some((value) => isItem(value) && value.type === type && value.id > 1);
+  return several ? `${type.toLowerCase()} ${id}` : `the ${type.toLowerCase()}`;
+}
+
+const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+// Why a command had nothing to give for what it was given. A command that is not here
+// gives an Option, so it gives None.
+const NOT_THERE: Record<string, (key: string, taken: boolean) => string> = {
+  take_crate: (key, taken) =>
+    taken ? `bay ${key} was already empty` : `there was no crate in bay ${key}`,
+  read_log: (key) => `there was no log called "${key}"`,
+};
+
 // A command's said line from the map's words for it, or from fallback.
 function sayFor(
   map: MapSpec,
@@ -101,12 +128,12 @@ function sayFor(
   const words = map.says?.[command];
   if (words === undefined) return fallback;
   // A tuple or array shows its values with commas between, such as "4, 3".
-  const show = (value: TraceArg | null | undefined): string =>
-    typeof value === "object" && value !== null
-      ? "list" in value
-        ? value.list.map(show).join(", ")
-        : "the item"
-      : String(value ?? "nothing");
+  const show = (value: TraceArg | null | undefined): string => {
+    if (typeof value !== "object" || value === null) return String(value ?? "nothing");
+    if ("list" in value) return value.list.map(show).join(", ");
+    if ("option" in value) return value.option === null ? "it is not there" : "it is there";
+    return itemWords(map, value);
+  };
   return words.replace(/\{(\d+|result)\}/g, (_, key: string) =>
     show(key === "result" ? result : args[Number(key)]),
   );
@@ -117,6 +144,9 @@ export function startWorld(map: MapSpec): World {
   let robot = map.robot;
   let crates: CratePlace[] = (map.crates ?? []).map(() => "ground");
   const given: Record<string, number> = {}; // how many of each command's inputs are used
+  const answered = new Set<string>(); // the answers with an item, which are given once
+  const held = new Map<number, Item>(); // the crates taken from a bay and not dropped yet
+  const launch = map.launch && startLaunch(map.launch);
 
   const host: Host = ({ command, args, span, tick, holdings }) => {
     const addFrame = (
@@ -168,12 +198,53 @@ export function startWorld(map: MapSpec): World {
       const said = sayFor(map, command, args, seen, `Ferro looks ahead: ${seen ? "yes" : "no"}.`);
       addFrame(null, null, null, said);
       return seen;
+    } else if (command === "drop") {
+      const [item] = args;
+      if (isItem(item)) held.delete(item.id);
+      addFrame(
+        null,
+        null,
+        null,
+        isItem(item) ? `${capital(itemWords(map, item))} is dropped.` : null,
+      );
+    } else if (command === "close_bay") {
+      const [left] = held.values();
+      const problem = left ? `${itemWords(map, left)} was still in the bay` : null;
+      addFrame(null, null, problem, problem ? null : sayFor(map, command, args, null, null));
+    } else if (launch?.knows(command)) {
+      const { problem, value } = launch.play(command, args);
+      const said = sayFor(map, command, args, value, `Ferro uses ${command}.`);
+      addFrame(null, null, problem, problem ? null : said);
+      return value;
+    } else if (map.answers?.[command]) {
+      // An item can be taken only once.
+      const key = String(args[0]);
+      const place = `${command} ${key}`;
+      const taken = answered.has(place);
+      const answer = taken ? undefined : map.answers[command][key];
+      if (answer === undefined) {
+        const why = NOT_THERE[command];
+        if (why) {
+          addFrame(null, null, why(key, taken));
+          return command === "take_crate" ? { type: "Crate", id: 0 } : null;
+        }
+      }
+      const value = answer ?? { option: null };
+      const item = typeof value === "object" && "option" in value ? value.option : value;
+      if (isItem(item)) answered.add(place);
+      if (command === "take_crate" && isItem(item)) held.set(item.id, item);
+      addFrame(null, null, null, sayFor(map, command, args, value, `Ferro uses ${command}.`));
+      return value;
     } else if (map.inputs?.[command]) {
       // What the command gives, in order, with the last one repeating.
       const inputs = map.inputs[command];
       const used = given[command] ?? 0;
       given[command] = used + 1;
       const value = inputs[Math.min(used, inputs.length - 1)] ?? null;
+      if (isItem(value) && used >= inputs.length) {
+        addFrame(null, null, `there was nothing left for ${command} to take`);
+        return { ...value, id: 0 };
+      }
       const said = sayFor(
         map,
         command,
@@ -198,6 +269,8 @@ export function startWorld(map: MapSpec): World {
         // Any other command a step declares, such as tune or show_battery. The map has
         // nothing to draw for it, so its said line shows it was used.
         addFrame(null, null, null, sayFor(map, command, args, null, `Ferro uses ${command}.`));
+        // repair gives back what it was given.
+        if (command === "repair") return args[0] ?? null;
       }
     }
     return null;
