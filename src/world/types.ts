@@ -17,6 +17,10 @@ export type MapSpec = {
   inputs?: Record<string, (number | boolean)[]>;
   // A command that works only on this tile or beside it. Anywhere else it has a problem.
   near?: Record<string, Position>;
+  // The words of a command's said line, such as "Ferro tunes to {0}." {0}, {1} and so on
+  // are what it was given, and {result} is what it gave back. A command with no words
+  // here has its own, such as "Ferro looks ahead: yes.", or says it was used.
+  says?: Record<string, string>;
 };
 
 export type Blocker = "rock" | "crystal" | "ship" | "crate" | "drone" | "edge";

@@ -78,6 +78,30 @@ describe("what Ferro did, in words", () => {
       null,
     ]);
   });
+
+  it("plays a command that gives nothing back, with the map's words or its own", () => {
+    const given: CommandSignature[] = [
+      ...commands,
+      { name: "tune", params: [{ name: "frequency", type: u32 }], result: unit },
+      { name: "show_battery", params: [{ name: "level", type: u32 }], result: unit },
+    ];
+    const map = { ...tracks, says: { tune: "Ferro tunes to {0}.", next_beep: "Beep {result}." } };
+    const { world } = play(
+      "tune(97);\nshow_battery(3);\nnext_beep();",
+      { ...map, inputs: { next_beep: [4] } },
+      given,
+    );
+    expect(world.frames.map((frame) => frame.said)).toEqual([
+      "Ferro tunes to 97.",
+      "Ferro uses show_battery.",
+      "Beep 4.",
+    ]);
+    expect(world.frames.map((frame) => frame.robot)).toEqual([
+      tracks.robot,
+      tracks.robot,
+      tracks.robot,
+    ]);
+  });
 });
 
 describe("a command that works only in one place", () => {
