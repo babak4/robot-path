@@ -59,7 +59,8 @@ export const step34: Step = {
   successText: "Ferro has listened on every frequency. One of them is a recording.",
   pythonNote:
     "An array is like a Python list that cannot grow, and every value must have the same type. " +
-    "An index must be a usize, and there are no negative indexes. A wrong index stops the program.",
+    "An index is a usize, the type Rust uses for positions, so it is never below zero. " +
+    "There are no negative indexes, and an index past the end stops the program.",
   mode: "typed",
   needs: ["index"],
   hint:
