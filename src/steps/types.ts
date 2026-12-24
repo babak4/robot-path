@@ -1,5 +1,5 @@
 import type { BlockTemplate } from "../blocks";
-import type { CommandSignature } from "../lang";
+import type { CommandSignature, Idea } from "../lang";
 import type { Goal, MapSpec } from "../world";
 
 export type Puzzle = {
@@ -27,4 +27,5 @@ export type Step = {
   hint: string; // the single paid hint
   puzzle: Puzzle;
   remix: Puzzle | null; // changed puzzle for winning a cell back; null if unscored
+  needs?: Idea[]; // the step's own ideas, which are part of its goal
 };

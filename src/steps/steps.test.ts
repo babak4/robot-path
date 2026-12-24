@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromSource, toSource, valuesFrom } from "../blocks";
-import { run } from "../lang";
+import { ideasIn, run } from "../lang";
 import { judge, simulate } from "../world";
 import { drafts, nextStep, steps } from "./index";
 
@@ -18,6 +18,13 @@ describe.each([...steps, ...drafts])("step $id", (step) => {
 });
 
 describe.each([...steps, ...drafts])("step $id", (step) => {
+  it("uses its own ideas in its solution and remix", () => {
+    for (const puzzle of [step.puzzle, step.remix ?? step.puzzle]) {
+      const used = ideasIn(puzzle.solution);
+      for (const idea of step.needs ?? []) expect(used.has(idea), idea).toBe(true);
+    }
+  });
+
   it("has the data its editor needs, on the puzzle and the remix", () => {
     for (const puzzle of [step.puzzle, step.remix ?? step.puzzle]) {
       expect(puzzle.blocks !== undefined).toBe(step.mode === "blocks");

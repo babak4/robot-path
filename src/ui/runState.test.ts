@@ -199,3 +199,35 @@ describe("a step with a crate", () => {
     expect(showing(state, crates.map).outcome).toEqual({ reached: true });
   });
 });
+
+describe("a step's own ideas", () => {
+  const outcomeOf = (source: string, needs: Parameters<typeof attempt>[2]) => {
+    const tried = attempt(source, puzzle, needs);
+    return tried.kind === "program" ? tried.outcome : null;
+  };
+
+  it("is reached when the solution uses them", () => {
+    expect(outcomeOf(puzzle.solution, ["let"])).toEqual({
+      reached: false,
+      message: "Ferro got there. This step also asks for a variable made with let.",
+    });
+    const withLet = "let far = 6;\nwalk(2);\nturn_left();\nwalk(far);";
+    expect(outcomeOf(withLet, ["let"])).toEqual({ reached: true });
+  });
+
+  it("names what is left in a goal of tasks", () => {
+    const tasks = step43.puzzle;
+    const tried = attempt(tasks.solution, tasks, ["mutRef"]);
+    expect(tried.kind === "program" && tried.outcome).toEqual({
+      reached: false,
+      message: "Ferro did every task. This step also asks for a borrow that can change, with &mut.",
+    });
+  });
+
+  it("says nothing of ideas when the goal is not met", () => {
+    expect(outcomeOf("walk(2);", ["for"])).toEqual({
+      reached: false,
+      message: "Ferro followed every line. The beacon is 6 tiles away.",
+    });
+  });
+});

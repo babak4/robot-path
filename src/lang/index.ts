@@ -12,3 +12,4 @@ export type {
   TraceArg,
   TraceEvent,
 } from "./types";
+export { IDEA_WORDS, ideasIn, type Idea } from "./ideas";

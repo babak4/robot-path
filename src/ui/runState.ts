@@ -1,5 +1,5 @@
 // What the screen is showing of a run. No timers and no page, so it can be tested alone.
-import { run, type Diagnostic, type RunResult } from "../lang";
+import { IDEA_WORDS, ideasIn, run, type Diagnostic, type Idea, type RunResult } from "../lang";
 import { lineGroups, type LineGroup } from "../render/playback";
 import type { Puzzle } from "../steps";
 import {
@@ -46,11 +46,20 @@ export type Showing = {
 
 export const idle: PlaybackState = { attempt: null, shown: 0, target: 0, from: 0 };
 
-export function attempt(source: string, puzzle: Puzzle): Attempt {
+// needs: the step's own ideas. They are part of the goal, so a run that gets there
+// without one has not reached it, and is told what is left to use.
+export function attempt(source: string, puzzle: Puzzle, needs: Idea[] = []): Attempt {
   const result = run(source, puzzle.commands);
   if (result.kind !== "trace") return { kind: "rejected", result };
   const frames = simulate(puzzle.map, result.events);
-  const outcome = judge(puzzle.map, puzzle.goal, frames, result.stopped);
+  const judged = judge(puzzle.map, puzzle.goal, frames, result.stopped);
+  const used = ideasIn(source);
+  const missing = needs.find((idea) => !used.has(idea));
+  const there = puzzle.goal.kind === "reachBeacon" ? "Ferro got there." : "Ferro did every task.";
+  const outcome: Outcome =
+    judged.reached && missing
+      ? { reached: false, message: `${there} This step also asks for ${IDEA_WORDS[missing]}.` }
+      : judged;
   return { kind: "program", frames, groups: lineGroups(frames), outcome };
 }
 

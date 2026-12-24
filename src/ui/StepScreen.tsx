@@ -28,7 +28,7 @@ export function StepScreen(props: Props) {
   const { step, next, onNext, status, hintBought, hintOffered, onHint, onSolved, summary } = props;
   const { remix, onRemix } = props;
   const puzzle = (remix && step.remix) || step.puzzle;
-  const { showing, attempt, sliding, run, nextLine, reset } = usePlayback(puzzle);
+  const { showing, attempt, sliding, run, nextLine, reset } = usePlayback(puzzle, step.needs);
   const source = useRef(puzzle.starter);
   // A gap or slot left empty stops Run and Next line, and the focus goes to it.
   const [empty, setEmpty] = useState<string | null>(null);
