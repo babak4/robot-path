@@ -30,6 +30,19 @@ describe("ideasIn", () => {
     // In a loop's body, a name made before the loop.
     expect(shadow("let n = 1;\nfor i in 0..2 {\n  let n = i;\n}")).toBe(true);
   });
+  it("finds a tuple and an index", () => {
+    const has = (source: string, idea: "tuple" | "index") => ideasIn(source).has(idea);
+    expect(has("let (x, y) = locate();", "tuple")).toBe(true);
+    expect(has("let target = (x + 2, y - 1);", "tuple")).toBe(true);
+    expect(has("fn locate() -> (i32, i32) { (0, 0) }", "tuple")).toBe(true);
+    expect(has("send(target.0);", "tuple")).toBe(true);
+    // Calls and brackets in a sum are not tuples.
+    expect(has("walk((1 + 2) * 3);\nturn(a, b);\nfn f(a: u32, b: u32) {}", "tuple")).toBe(false);
+    expect(has("tune(frequencies[i]);", "index")).toBe(true);
+    expect(has("let n = order[0] + grid[1][2];", "index")).toBe(true);
+    // An array written out, its type and a for over it are not indexes.
+    expect(has("let a: [u32; 2] = [1, 2];\nfor v in [3, 4] {\n  walk(v);\n}", "index")).toBe(false);
+  });
   it("finds nothing in text it cannot read", () => {
     expect(ideasIn("# go").size).toBe(0);
   });
