@@ -1,6 +1,6 @@
 // What the level screen needs to know, worked out from the progress and the steps in the
 // game. It works for any number of steps in a level, so it holds while steps are added.
-import { isBlocked, levelOf, recordOf, replayWinsCell, type Progress } from "../progress";
+import { isBlocked, isOpen, levelOf, recordOf, replayWinsCell, type Progress } from "../progress";
 import type { Step } from "../steps";
 
 // The "Go to step" list holds steps by id, and level screens by this.
@@ -8,6 +8,13 @@ export const levelPlace = (level: number) => `level-${level}`;
 export function placeLevel(place: string): number | null {
   const found = /^level-(\d)$/.exec(place);
   return found ? Number(found[1]) : null;
+}
+
+// The first open step not yet solved, so a reload carries on where the player was.
+export function startingStep(progress: Progress, allIds: string[]): string | undefined {
+  return (
+    allIds.find((id) => isOpen(progress, id, allIds) && !recordOf(progress, id).solved) ?? allIds[0]
+  );
 }
 
 // The last step of its level in the game, after which the level screen comes.

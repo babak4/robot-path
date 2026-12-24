@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { emptyProgress, solve, useHint, type Progress } from "../progress";
+import { emptyProgress, fromData, solve, useHint, type Progress } from "../progress";
 import { steps } from "../steps";
-import { endsLevel, levelPlace, nextLevelStart, placeLevel, winBackSteps } from "./levelEnd";
+import {
+  endsLevel,
+  levelPlace,
+  nextLevelStart,
+  placeLevel,
+  startingStep,
+  winBackSteps,
+} from "./levelEnd";
 import { levelSummary } from "./levelSummary";
 
 // Levels of six, as Task 5.4 will build them. These tests do not need the steps in the game.
@@ -79,5 +86,23 @@ describe("a level as the level screen tells it", () => {
     expect(progress.levels[2]).toMatchObject({ passed: true, earned: 8, spent: 1 });
     expect(progress.bonus).toBe(0);
     expect(summaryOf(progress, 2)).toContain("1 cell from your bonus made up the 9");
+  });
+});
+
+describe("startingStep", () => {
+  it("opens a save from before M4, with only 1.1 and 4.3 solved, at the first open step", () => {
+    const done = { solved: true, hintUsed: false, wonBack: false };
+    const restored = fromData({
+      version: 1,
+      steps: { "1.1": done, "4.3": done },
+      bonus: 0,
+      levels: {},
+    });
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) return;
+    const allIds = steps.map((step) => step.id);
+    const start = startingStep(restored.progress, allIds);
+    expect(start).toBe(allIds[allIds.indexOf("1.1") + 1]);
+    expect(start).toBe("1.2");
   });
 });
