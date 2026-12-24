@@ -56,8 +56,7 @@ test("solves the step with Run, then shows one way to write it", async ({ page }
   await expect(messages(page)).toContainText("You reached the beacon");
   await expect(messages(page)).toContainText("One way to write it");
   await expect(messages(page).locator("pre")).toHaveText(solution);
-  await expect(messages(page)).toContainText("That is the last step built so far.");
-  await expect(page.getByRole("button", { name: "Next step" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Next step" })).toBeVisible();
   await expect(editor(page).locator(".cm-line")).toHaveText(solution.split("\n"));
 });
 
