@@ -29,7 +29,7 @@ function blockerAt(map: MapSpec, crate: CratePlace, at: Position): Blocker | nul
   if (same(map.drone, at)) return "drone";
   const tile = map.tiles[at.y]?.[at.x];
   if (tile === undefined) return "edge";
-  return tile === "grass" || tile === "path" ? null : tile;
+  return tile === "grass" || tile === "path" || tile === "sand" ? null : tile;
 }
 
 function turned(robot: Robot, quarterTurns: number): Robot {

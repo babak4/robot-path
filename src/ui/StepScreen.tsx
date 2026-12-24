@@ -1,8 +1,9 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { MapView } from "../render/MapView";
 import type { Step } from "../steps";
-import { Editor } from "./Editor";
+import { CodeInput } from "./CodeInput";
+import { emptyPart } from "./emptyGap";
 import { Messages } from "./Messages";
 import { HintButton } from "./Hint";
 import { Tick } from "./Tick";
@@ -29,7 +30,23 @@ export function StepScreen(props: Props) {
   const puzzle = (remix && step.remix) || step.puzzle;
   const { showing, attempt, sliding, run, nextLine, reset } = usePlayback(puzzle);
   const source = useRef(puzzle.starter);
-  const runSource = () => run(source.current);
+  // A gap or slot left empty stops Run and Next line, and the focus goes to it.
+  const [empty, setEmpty] = useState<string | null>(null);
+  const ready = () => {
+    const found = emptyPart(puzzle, source.current);
+    setEmpty(found?.message ?? null);
+    if (!found) return true;
+    reset();
+    const inputs = [...document.querySelectorAll<HTMLInputElement>(found.selector)];
+    (inputs.find((input) => input.value.trim() === "") ?? inputs[0])?.focus();
+    return false;
+  };
+  const runSource = () => {
+    if (ready()) run(source.current);
+  };
+  const runNextLine = () => {
+    if (ready()) nextLine(source.current);
+  };
   const reached = showing.outcome?.reached === true;
   const solved = useRef(onSolved);
   solved.current = onSolved;
@@ -91,8 +108,9 @@ export function StepScreen(props: Props) {
                 </p>
               </div>
             )}
-            <Editor
-              starter={puzzle.starter}
+            <CodeInput
+              step={step}
+              puzzle={puzzle}
               attempt={attempt}
               marks={{
                 line: showing.line,
@@ -101,10 +119,16 @@ export function StepScreen(props: Props) {
               }}
               onChange={(text) => {
                 source.current = text;
+                setEmpty(null);
                 reset();
               }}
               onRun={runSource}
             />
+            {empty && (
+              <p class="card empty-gap" role="alert">
+                {empty}
+              </p>
+            )}
             <Messages
               showing={showing}
               solution={puzzle.solution}
@@ -119,7 +143,7 @@ export function StepScreen(props: Props) {
             <button type="button" class="button button-run" onClick={runSource}>
               Run
             </button>
-            <button type="button" class="button" onClick={() => nextLine(source.current)}>
+            <button type="button" class="button" onClick={runNextLine}>
               Next line
             </button>
             <HintButton offered={hintOffered && !remix} onBuy={onHint} />

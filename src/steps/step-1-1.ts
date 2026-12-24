@@ -1,6 +1,12 @@
 import { moves } from "../blocks";
 import { mapFromText } from "../world";
-import type { Step } from "./types";
+import type { Puzzle, Step } from "./types";
+
+const commands: Puzzle["commands"] = [
+  { name: "walk", params: [{ name: "tiles", type: { kind: "u32" } }], result: { kind: "unit" } },
+  { name: "turn_left", params: [], result: { kind: "unit" } },
+  { name: "turn_right", params: [], result: { kind: "unit" } },
+];
 
 export const step11: Step = {
   id: "1.1",
@@ -25,15 +31,7 @@ export const step11: Step = {
       { x: 1, y: 2, facing: "south" },
       { x: 7, y: 4 },
     ),
-    commands: [
-      {
-        name: "walk",
-        params: [{ name: "tiles", type: { kind: "u32" } }],
-        result: { kind: "unit" },
-      },
-      { name: "turn_left", params: [], result: { kind: "unit" } },
-      { name: "turn_right", params: [], result: { kind: "unit" } },
-    ],
+    commands,
     starter: "",
     goal: { kind: "reachBeacon" },
     solution: "walk(2);\nturn_left();\nwalk(6);",
@@ -44,5 +42,21 @@ export const step11: Step = {
       { source: "walk();\nturn_left();\nwalk(6);", code: "E0061", line: 1 },
     ],
   },
-  remix: null, // M5 adds the remix.
+  remix: {
+    map: mapFromText(
+      ["ggcggggg", "gppppggr", "ggggpggg", "grggpggg", "ggggpgcg", "ggggpggg", "gcgggggg"],
+      { x: 1, y: 1, facing: "east" },
+      { x: 4, y: 5 },
+    ),
+    commands,
+    starter: "",
+    goal: { kind: "reachBeacon" },
+    solution: "walk(3);\nturn_right();\nwalk(4);",
+    mistakes: [
+      { source: "walk(3)\nturn_right();\nwalk(4);", code: null, line: 1 },
+      { source: "walk(3);\nturn_right()\nwalk(4);", code: null, line: 2 },
+      { source: "walk();\nturn_right();\nwalk(4);", code: "E0061", line: 1 },
+    ],
+    blocks: moves,
+  },
 };

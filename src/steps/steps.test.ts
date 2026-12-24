@@ -52,8 +52,8 @@ describe("steps", () => {
     expect(steps[0]?.id).toBe("1.1");
   });
 
-  it("has step 4.3 after 1.1, and keeps drafts out of the game", () => {
-    expect(steps.map((step) => step.id)).toEqual(["1.1", "4.3"]);
+  it("has 2.1 and 4.3 after 1.1, and keeps drafts out of the game", () => {
+    expect(steps.map((step) => step.id)).toEqual(["1.1", "2.1", "4.3"]);
     for (const draft of drafts) expect(steps).not.toContain(draft);
   });
 

@@ -407,3 +407,230 @@ button:focus-visible {
 .summary {
   font-weight: 700;
 }
+
+/* Blocks: a palette above, the program below. Each block shows its real Rust. */
+.blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.palette-block,
+.block-row {
+  font-family: var(--code-font);
+  font-size: 16px;
+}
+
+.palette-block {
+  border: 2px solid var(--link);
+  border-radius: 8px;
+  background: #e8f4fa;
+  padding: 4px 10px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.palette-block code,
+.block-code {
+  font-family: var(--code-font);
+}
+
+.program,
+.block-body,
+.gap-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.program {
+  max-height: 230px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.program-empty {
+  color: var(--muted);
+  padding: 6px 4px;
+}
+
+.block-body {
+  margin-left: 2ch;
+  min-height: 6px;
+  border-left: 3px solid #c7d6e6;
+}
+
+.block-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 4px;
+  border-radius: 6px;
+}
+
+.block.chosen > div > .block-row {
+  background: #eef3fa;
+}
+
+.block-running > div > .block-row {
+  background: #d5ebf5;
+}
+
+.block-error > div > .block-row {
+  background: #ffe1dd;
+}
+
+.block-error > div > .block-row .block-code {
+  text-decoration: underline wavy #c43f38;
+  text-underline-offset: 5px;
+}
+
+.block-unsupported > div > .block-row .block-code {
+  text-decoration: underline dotted var(--muted);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 5px;
+}
+
+.block-handle,
+.block-handle-space {
+  width: 22px;
+  flex: none;
+  text-align: center;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  font-weight: 700;
+}
+
+.block-running .block-handle {
+  color: var(--link);
+}
+
+.block-flag {
+  font-family: var(--body-font, inherit);
+  font-size: 14px;
+  font-weight: 700;
+  color: #8f2a24;
+}
+
+.block-slot,
+.gap-input {
+  font-family: var(--code-font);
+  font-size: 16px;
+  border: 2px dashed var(--muted);
+  border-radius: 6px;
+  padding: 1px 4px;
+  background: #fff;
+}
+
+.block-toggle {
+  font-family: var(--code-font);
+  font-size: 16px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.block-toggle:hover {
+  border-color: var(--muted);
+}
+
+/* Off is shown by a line through it, not only by colour. */
+.block-toggle.off {
+  color: #8a97ab;
+  text-decoration: line-through;
+  border-color: #c7d6e6;
+}
+
+.block-buttons {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.block-buttons button {
+  border: none;
+  background: none;
+  font-size: 16px;
+  padding: 0 6px;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.block-buttons button:hover {
+  color: var(--link);
+}
+
+.blocks :focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 1px;
+}
+
+/* Gaps: the code as text, with a box in each gap. */
+.gaps {
+  padding: 10px 12px;
+}
+
+.gap-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-family: var(--code-font);
+  font-size: 16px;
+  white-space: pre;
+  border-radius: 6px;
+}
+
+.gap-line code {
+  font-family: var(--code-font);
+}
+
+.gap-running {
+  background: #d5ebf5;
+}
+
+.gap-error {
+  background: #ffe1dd;
+}
+
+.gap-marker {
+  width: 14px;
+  color: var(--link);
+  font-weight: 700;
+}
+
+.gap-error .gap-marker {
+  color: #8f2a24;
+}
+
+.gap-number {
+  width: 2ch;
+  text-align: right;
+  color: #5f738f;
+}
+
+.gap-bad {
+  border-style: solid;
+  border-color: #c43f38;
+  text-decoration: underline wavy #c43f38;
+}
+
+.gap-input:focus-visible {
+  outline: 3px solid var(--link);
+}
+
+.empty-gap {
+  font-weight: 700;
+  border-left: 6px solid var(--link);
+}
