@@ -119,6 +119,36 @@ describe("another way to do what a goal says is accepted", () => {
       "5.2",
       "let mut lamp = take_lamp();\nfor _ in 0..3 {\n  charge(&mut lamp);\n}\nread_by(&lamp);\nread_by(&lamp);",
     ],
+    [
+      "6.1, with a function that takes the ship",
+      "6.1",
+      "struct Ship {\n  fuel: u32,\n  closed: bool,\n}\nfn show(ship: &Ship) {\n  set_doors(ship.closed);\n  set_fuel(ship.fuel);\n}\nshow(&Ship { fuel: 90, closed: true });",
+    ],
+    [
+      "6.2, with new and Self",
+      "6.2",
+      "struct Ship {\n  fuel: u32,\n}\nimpl Ship {\n  fn new(fuel: u32) -> Self {\n    Self { fuel }\n  }\n  fn refuel(&mut self, n: u32) {\n    self.fuel += n;\n  }\n}\nlet mut ship = Ship::new(40);\nship.refuel(50);\nshow_fuel(ship.fuel);\nstart_engines(ship.fuel);",
+    ],
+    [
+      "6.3, by index",
+      "6.3",
+      'let mut list = crew_list();\nlist.push("Ferro".to_string());\nfor i in 0..list.len() {\n  board(&list[i]);\n}\nclose_hatch(list.len());',
+    ],
+    [
+      "6.4, in a function",
+      "6.4",
+      'fn prepare(part: Option<Part>) {\n  match part {\n    Some(part) => fit(part),\n    None => use_spare(),\n  }\n}\nprepare(find_part("coil"));\nprepare(find_part("valve"));',
+    ],
+    [
+      "6.5, with return",
+      "6.5",
+      "fn longer<'a>(a: &'a str, b: &'a str) -> &'a str {\n  if a.len() >= b.len() {\n    return a;\n  }\n  b\n}\nlet coast = read_log(\"coast\");\nlet ridge = read_log(\"ridge\");\nlet best = longer(&ridge, &coast);\nbroadcast(best);",
+    ],
+    [
+      "6.6, with unwrap and the fuel in one go",
+      "6.6",
+      'let coil = find_part("coil");\nif coil.is_some() {\n  fit(coil.unwrap());\n} else {\n  use_spare();\n}\nlet fuel = read_fuel();\nif fuel < 100 {\n  add_fuel(100 - fuel);\n}\nfor name in crew_list() {\n  board(&name);\n}\nclose_hatch();\nlaunch();',
+    ],
   ])("%s", (_, id, source) => {
     expect(outcome(id, source)).toEqual({ reached: true });
   });

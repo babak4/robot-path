@@ -12,7 +12,7 @@ const cave = (rows: string[], robot: MapSpec["robot"]): MapSpec => ({
   inputs: { take_rope: [{ list: [1, 2, 3, 4, 5, 6] }] },
   says: {
     take_rope: "Ferro takes a rope with knots {result}.",
-    tie: "A helper ties on with knots {0}.",
+    tie: "A helper ties on. Knots: {0}.",
   },
 });
 
