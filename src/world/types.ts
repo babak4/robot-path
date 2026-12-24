@@ -1,4 +1,4 @@
-import type { TraceArg } from "../lang";
+import type { Value } from "../lang";
 // y grows south, x grows east.
 export type Facing = "north" | "east" | "south" | "west";
 export type Position = { x: number; y: number };
@@ -38,7 +38,7 @@ export type Frame = {
   // One short line about what the command did, such as "Ferro hears 2.", for a command
   // with no drawing of its own. It shows under the map.
   said: string | null;
-  args: TraceArg[]; // what the command was given, so that a task can ask for a value
+  args: Value[]; // what the command was given, so that a task can ask for a value
 };
 
 // tasks: every task's command must have worked at least once. missing says what is
@@ -46,7 +46,7 @@ export type Frame = {
 // inOrder: each task must first work after the one before it. all: every goal at once.
 // args: what the command must be given, with null for anything. Task 5.2 widens these to
 // the other kinds of value.
-export type Task = { command: string; args?: (TraceArg | null)[]; missing: string };
+export type Task = { command: string; args?: (Value | null)[]; missing: string };
 export type Goal =
   | { kind: "reachBeacon" }
   | { kind: "tasks"; tasks: Task[]; inOrder?: true }

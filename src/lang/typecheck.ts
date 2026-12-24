@@ -6,6 +6,7 @@ import type {
   BlockExpr,
   BorrowExpr,
   CallExpr,
+  CastExpr,
   Expr,
   ForExpr,
   FunctionItem,
@@ -22,7 +23,7 @@ import type {
   Variable,
 } from "./ast";
 import { lacksLifetime } from "./check";
-import { count, wants } from "./commands";
+import { count, rustType, wants } from "./commands";
 import {
   BOOL,
   coerce,
@@ -30,11 +31,15 @@ import {
   I32,
   inWords,
   isNumber,
+  isNumberKind,
+  isUnsigned,
   NEVER,
   newInt,
   resolve,
   U32,
+  U8,
   unify,
+  USIZE,
   UNIT,
   written,
   type Ty,
@@ -115,12 +120,17 @@ class Checker {
     this.report("E0308", "mismatched types", plain, span);
   }
 
-  private fromRust(type: RustType): Ty {
+  // at is where to point if the checker cannot judge the type yet, such as a call of a
+  // command that gives a String.
+  private fromRust(type: RustType, at?: Span): Ty {
     if (type.kind === "named") return { kind: "named", name: type.name };
     if (type.kind === "ref") {
-      return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to) };
+      return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to, at) };
     }
-    return { u32: U32, i32: I32, bool: BOOL, unit: UNIT }[type.kind];
+    const known = { u8: U8, u32: U32, usize: USIZE, i32: I32, bool: BOOL, unit: UNIT } as const;
+    if (type.kind in known) return known[type.kind as keyof typeof known];
+    const span = at ?? { start: 0, end: 0, line: 1 };
+    throw new Unsupported(span, `a command that takes or gives ${rustType(type)}`);
   }
 
   // Checks an expression. When something is wanted of it, says if it does not fit.
@@ -163,6 +173,8 @@ class Checker {
         return this.call(expr);
       case "unary":
         return this.unary(expr, wanted);
+      case "cast":
+        return this.cast(expr);
       case "binary":
         return this.binary(expr);
       case "assign": {
@@ -222,11 +234,26 @@ class Checker {
   }
 
   private number(expr: NumberExpr): Ty {
-    const suffix = /[iu]32$/.exec(expr.text)?.[0];
-    let ty = newInt();
-    if (suffix) ty = suffix === "u32" ? U32 : I32;
+    const suffix = /(u8|u32|usize|i32)$/.exec(expr.text)?.[0];
+    const suffixes: Record<string, Ty> = { u8: U8, u32: U32, usize: USIZE, i32: I32 };
+    const ty = (suffix && suffixes[suffix]) || newInt();
     this.literals.push({ expr, ty, negated: false, givenTo: null, excludedEnd: false });
     return ty;
+  }
+
+  // as between the number types. rustc gives a number written straight before as the
+  // type it is cast to, so 300 as u8 is too big for a u8.
+  private cast({ value, to, span }: CastExpr): Ty {
+    const target = this.fromRust(to.type);
+    if (value.kind === "number") {
+      unify(this.number(value), target);
+      return target;
+    }
+    const ty = resolve(this.typeOf(value, null));
+    if (ty.kind !== "error" && !isNumber(ty)) {
+      throw new Unsupported(span, "as with a value that is not a whole number");
+    }
+    return target;
   }
 
   private unary({ operator, operand, span }: UnaryExpr, wanted: Wanted): Ty {
@@ -239,12 +266,12 @@ class Checker {
       throw new Unsupported(span, "! before something that is not true, false or a number");
     }
     const sign = { start: span.start, end: span.start + 1, line: span.line };
-    if (!isNumber(ty) || ty.kind === "u32") throw new Unsupported(sign, "a negative number");
+    if (!isNumber(ty) || isUnsigned(ty)) throw new Unsupported(sign, "a negative number");
     if (operand.kind === "number") {
       const literal = this.literals.at(-1);
       if (literal?.expr === operand) literal.negated = true;
     }
-    // It may yet turn out to be a u32, which cannot be negative.
+    // It may yet turn out to be unsigned, such as a u32, which cannot be negative.
     if (ty.kind === "int") this.negations.push({ span: sign, ty });
     return ty;
   }
@@ -279,7 +306,7 @@ class Checker {
   }
 
   private compare(left: Ty, right: Expr, span: Span): void {
-    if (["u32", "i32", "bool"].includes(left.kind)) {
+    if (left.kind === "bool" || isNumberKind(left.kind)) {
       const lead = "both sides of a comparison must be the same kind. The right side must be";
       this.check(right, { ty: left, lead });
       return;
@@ -300,7 +327,7 @@ class Checker {
       if (target) this.errors.push(target.error);
       return ERROR;
     }
-    const called = this.called(target);
+    const called = this.called(target, expr.span);
     const { signature, params, result } = called;
     const given = expr.args.length;
     const wrong: { span: Span; wanted: NonNullable<Wanted>; ty: Ty }[] = [];
@@ -355,13 +382,13 @@ class Checker {
     return { kind: "ref", mutable, to };
   }
 
-  private called(target: Exclude<Target, { kind: "unknown" }>): Called {
+  private called(target: Exclude<Target, { kind: "unknown" }>, at: Span): Called {
     if (target.kind === "command") {
       const { command } = target;
       return {
         signature: command,
-        params: command.params.map((param) => this.fromRust(param.type)),
-        result: this.fromRust(command.result),
+        params: command.params.map((param) => this.fromRust(param.type, at)),
+        result: this.fromRust(command.result, at),
       };
     }
     const { item } = target;
@@ -554,7 +581,7 @@ class Checker {
   private notAnIterator(variable: Variable, start: Expr, first: Ty, refuse: () => never): void {
     const kind = first.kind;
     let rust: string;
-    if (kind === "u32" || kind === "i32" || kind === "bool") rust = kind;
+    if (kind === "bool" || isNumberKind(kind)) rust = kind;
     else if (kind === "int" && start.kind === "number") rust = "{integer}";
     else return refuse();
     const name = variable.name;
@@ -664,7 +691,7 @@ class Checker {
   // Settles what is left open, and writes the types into the tree.
   finish(): void {
     for (const { span, ty } of this.negations) {
-      if (resolve(ty).kind === "u32") throw new Unsupported(span, "a negative number");
+      if (isUnsigned(ty)) throw new Unsupported(span, "a negative number");
     }
     // The type of what a & points to may have been settled only later.
     for (const { ty, span } of this.lent) {

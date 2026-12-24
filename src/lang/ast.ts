@@ -45,6 +45,8 @@ export type CallExpr = Node & {
   target: Target | null; // null until check.ts
 };
 export type UnaryExpr = Node & { kind: "unary"; operator: "-" | "!"; operand: Expr };
+// value as u8. to is a number type.
+export type CastExpr = Node & { kind: "cast"; value: Expr; to: TypeNode };
 export type BinaryExpr = Node & {
   kind: "binary";
   operator: BinaryOperator;
@@ -95,6 +97,7 @@ export type Expr =
   | NameExpr
   | CallExpr
   | UnaryExpr
+  | CastExpr
   | BinaryExpr
   | AssignExpr
   | BorrowExpr
@@ -156,6 +159,8 @@ export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
       return expr.args.forEach(visit);
     case "unary":
       return visit(expr.operand);
+    case "cast":
+      return visit(expr.value);
     case "binary":
       visit(expr.left);
       return visit(expr.right);

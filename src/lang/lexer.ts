@@ -26,7 +26,7 @@ const DIRECTION_MARK = /[\u{202A}-\u{202E}\u{2066}-\u{2069}]/u;
 
 // The text of a whole number, without its separators and suffix.
 export function digits(text: string): string {
-  return text.replace(/[iu]32$/, "").replaceAll("_", "");
+  return text.replace(/(u8|u32|usize|i32)$/, "").replaceAll("_", "");
 }
 
 function matchAt(pattern: RegExp, source: string, start: number): string | undefined {
@@ -87,7 +87,7 @@ export function lex(source: string): Token[] {
       const text = word ?? number ?? sign ?? char;
       const end = at + text.length;
       if (number !== undefined) {
-        if (!/^\d[\d_]*([iu]32)?$/.test(number))
+        if (!/^\d[\d_]*(u8|u32|usize|i32)?$/.test(number))
           refuse(end, "a number that is not a plain whole number");
         if (BigInt(digits(number)) > LARGEST_LITERAL) refuse(end, "a number that is far too long");
       } else if (word === undefined && !PUNCTUATION.includes(char)) {
