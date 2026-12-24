@@ -46,6 +46,9 @@ class Variable {
   readonly moves: { point: Move; at: At }[] = [];
   // Where the variable was found moved, by block, in order.
   readonly uses = new Map<number, number[]>();
+  // The blocks of touches and of uses, each list in the order of flow.blocks.
+  touchedIn: number[] | null = null;
+  readonly usedIn: number[] = [];
   // Where its moves start among the bits for the moves of all variables.
   offset = 0;
   // The walks that have been counted against the limit for this variable.
@@ -247,13 +250,16 @@ export class Moves {
     return this.sites(variable, this.reached(variable, "any", use.block, span), true, span);
   }
 
-  // Remembers a place where the variable was found moved.
+  // Remembers a place where the variable was found moved. The places are noted in the
+  // order of flow.blocks, and in the order of each block.
   note(local: Local, { block, index }: At): void {
-    const { uses } = this.of(local);
+    const { uses, usedIn } = this.of(local);
     const list = uses.get(block);
-    // The places are noted in the order of each block.
     if (list) list.push(index);
-    else uses.set(block, [index]);
+    else {
+      uses.set(block, [index]);
+      usedIn.push(block);
+    }
   }
 
   // Whether the only way to a use leads from one of the places noted, with nothing done
@@ -262,20 +268,43 @@ export class Moves {
   follows(local: Local, use: At): boolean {
     const variable = this.of(local);
     if (variable.uses.size === 0) return false;
-    let { block, index } = use;
-    for (;;) {
-      const touches = variable.touches.get(block) ?? [];
-      const touch = touches[lastBefore(touches, index, (item) => item.index)];
-      const noted = variable.uses.get(block) ?? [];
-      const seen = noted[lastBefore(noted, index, (item) => item)];
-      // A move that is itself a place noted is looked at before it is noted.
-      if (seen !== undefined && (!touch || seen > touch.index)) return true;
-      if (touch) return false;
-      const [from, ...others] = this.flow.previous(block);
-      // Every block that can be reached leads back to the first, so this ends.
-      if (from === undefined || others.length > 0) return false;
-      block = from;
-      index = this.flow.points(from).length;
+    const here = this.last(variable, use.block, use.index);
+    if (here !== null) return here;
+    const above = this.above(variable, use.block);
+    return above !== null && this.last(variable, above, this.flow.points(above).length) === true;
+  }
+
+  // Whether the last thing before a place in its block, if anything, is one of the places
+  // noted and not something done to the variable.
+  private last(variable: Variable, block: number, index: number): boolean | null {
+    const touches = variable.touches.get(block) ?? [];
+    const touch = touches[lastBefore(touches, index, (item) => item.index)];
+    const noted = variable.uses.get(block) ?? [];
+    const seen = noted[lastBefore(noted, index, (item) => item)];
+    // A move that is itself a place noted is looked at before it is noted.
+    if (seen !== undefined && (!touch || seen > touch.index)) return true;
+    return touch ? false : null;
+  }
+
+  // The nearest block that has a touch or a place noted, going back from a block for as
+  // long as there is one way in. A variable is moved in one block and used thousands of
+  // blocks on, so this looks through the variable's own blocks, not the ones between.
+  private above(variable: Variable, block: number): number | null {
+    const { flow } = this;
+    const rank = (of: number) => flow.rank(of);
+    const top = rank(flow.onlyWayFrom(block));
+    variable.touchedIn ??= [...variable.touches.keys()].sort((a, b) => rank(a) - rank(b));
+    let nearest: number | null = null;
+    for (const list of [variable.touchedIn, variable.usedIn]) {
+      for (let i = lastBefore(list, rank(block), rank); i >= 0; i--) {
+        const other = list[i] ?? 0;
+        if (rank(other) < top) break;
+        // One that does not dominate the block is on another way, out of a branch.
+        if (!flow.blockDominates(other, block)) continue;
+        if (nearest === null || rank(other) > rank(nearest)) nearest = other;
+        break;
+      }
     }
+    return nearest;
   }
 }

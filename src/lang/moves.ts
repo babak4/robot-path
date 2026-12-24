@@ -131,8 +131,9 @@ function writesByVariable(flow: Flow): Writes {
 // instructions that give it one, given here, and on where the ifs and loops around those
 // are.
 function emptyWords(flow: Flow, given: Given, use: At, span: Span, choices: Choice[]): string {
-  const before = flow.leadingTo(use.block);
-  const reaching = given.filter(({ block }) => flow.joined(block, use.block) || before.has(block));
+  const reaching = given.filter(
+    ({ block }) => flow.joined(block, use.block) || flow.leads(block, use.block),
+  );
   const places = new Set(given.map(({ point }) => range(point.span)));
   const marked = choices.some(({ first, second, onlyFirst, onlySecond }) => {
     const inFirst = assigns(first, places);

@@ -39,6 +39,7 @@ export class Flow {
   private readonly closest: number[];
   private readonly under: number[][]; // the blocks that each block is the closest to
   private heads: number[] | null = null; // the start of the outermost loop around each
+  private readonly tops: number[] = []; // see onlyWayFrom
 
   constructor(readonly graph: Graph) {
     this.blocks = order(graph);
@@ -73,7 +74,8 @@ export class Flow {
     return this.rank(block) * 0x100000 + index;
   }
 
-  private rank(block: number): number {
+  // Its place in blocks.
+  rank(block: number): number {
     return this.ranks[block] ?? 0;
   }
 
@@ -143,17 +145,17 @@ export class Flow {
     return this.blockDominates(first.block, second.block);
   }
 
-  // The blocks from whose end some path leads to the start of this one.
-  leadingTo(block: number): Set<number> {
-    const found = new Set<number>();
-    const stack = [block];
-    for (let at = stack.pop(); at !== undefined; at = stack.pop()) {
-      for (const from of this.previous(at)) {
-        if (!found.has(from)) stack.push(from);
-        found.add(from);
+  // The first of the run of blocks that ends with this one, where each is the only way to
+  // the next.
+  onlyWayFrom(block: number): number {
+    if (this.tops.length === 0) {
+      // The only way to a block comes before it in blocks.
+      for (const at of this.blocks) {
+        const [from, ...others] = this.previous(at);
+        this.tops[at] = from === undefined || others.length > 0 ? at : (this.tops[from] ?? at);
       }
     }
-    return found;
+    return this.tops[block] ?? block;
   }
 
   // Whether two blocks are one to rustc, which joins a block to the only one that leads
