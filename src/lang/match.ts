@@ -90,7 +90,9 @@ export function parseArms(read: ArmReader): MatchArm[] {
     read.expect("=>");
     const blockLike = BLOCK_LIKE.has(read.peek()?.text ?? "");
     const body = read.body();
-    if (!read.take(",") && read.peek()?.text !== "}" && !blockLike) read.refuse(read.next());
+    if (!read.take(",") && read.peek()?.text !== "}" && !blockLike) {
+      read.refuse(read.next(), "an arm with no comma after it", "Put a comma after each arm.");
+    }
     const first = patterns[0]?.span ?? token.span;
     arms.push({ patterns, body, span: through(first, body.span) });
   }

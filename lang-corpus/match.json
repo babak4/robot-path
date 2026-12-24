@@ -614,5 +614,154 @@
         "line": 1
       }
     ]
+  },
+  {
+    "name": "accepted: let with no value, given in every arm",
+    "source": "let n: u32 = 1;\nlet d: u32;\nmatch n {\n  1 => d = 2,\n  _ => d = 3,\n}\nwalk(d);",
+    "expect": []
+  },
+  {
+    "name": "E0381: let with no value, given in one arm",
+    "source": "let n: u32 = 1;\nlet d: u32;\nmatch n {\n  1 => d = 2,\n  _ => {}\n}\nwalk(d);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0381: let with no value, given in no arm",
+    "source": "let n: u32 = 1;\nlet d: u32;\nmatch n {\n  1 => turn_left(),\n  _ => {}\n}\nwalk(d);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "accepted: match as an if condition",
+    "source": "let n: u32 = 1;\nif match n { 1 => true, _ => false } {\n  walk(1);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: match in a while condition",
+    "source": "let mut n: u32 = 0;\nwhile match n { 3 => false, _ => true } {\n  n += 1;\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: every arm returns",
+    "source": "fn f(n: u32) -> u32 {\n  match n {\n    0 => return 1,\n    _ => return 2,\n  }\n}\nwalk(f(0));",
+    "expect": []
+  },
+  {
+    "name": "accepted: every arm breaks",
+    "source": "loop {\n  let n: u32 = 1;\n  match n {\n    1 => break,\n    _ => break,\n  }\n}\nwalk(1);",
+    "expect": []
+  },
+  {
+    "name": "E0499: two mutable loans in one arm",
+    "source": "let n: u32 = 1;\nlet mut c = pick_up();\nmatch n {\n  1 => {\n    let a = &mut c;\n    let b = &mut c;\n    repair(a);\n    repair(b);\n  }\n  _ => {}\n}",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0502: a loan across the match",
+    "source": "let n: u32 = 1;\nlet mut c = pick_up();\nlet r = &c;\nmatch n {\n  1 => repair(&mut c),\n  _ => {}\n}\nscan(r);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "accepted: count in an arm",
+    "source": "let mut count: u32 = 0;\nfor i in 0..5 {\n  match i % 2 {\n    0 => count += 1,\n    _ => {}\n  }\n}\nwalk(count);",
+    "expect": []
+  },
+  {
+    "name": "E0384: assign to immutable in an arm",
+    "source": "let count: u32 = 0;\nlet n: u32 = 1;\nmatch n {\n  1 => count = 1,\n  _ => {}\n}\nwalk(count);",
+    "expect": [
+      {
+        "code": "E0384",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0425: match with an unknown name in the value",
+    "source": "match beeps {\n  1 => walk(1),\n  _ => {}\n}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: binding used after its arm",
+    "source": "let n: u32 = 1;\nmatch n {\n  m => walk(m),\n}\nwalk(m);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "accepted: match in a function on a parameter, bool",
+    "source": "fn go(right: bool) {\n  match right {\n    true => turn_right(),\n    false => turn_left(),\n  }\n}\ngo(true);\ngo(false);",
+    "expect": []
+  },
+  {
+    "name": "E0004: nested exhaustive inner, non-exhaustive outer",
+    "source": "let n: u32 = 1;\nmatch n {\n  1 => match n > 0 {\n    true => walk(1),\n    false => {}\n  },\n}",
+    "expect": [
+      {
+        "code": "E0004",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "accepted: match value used in a sum",
+    "source": "let n: u32 = 1;\nlet d = 1 + match n {\n  1 => 2,\n  _ => 3,\n};\nwalk(d);",
+    "expect": []
+  },
+  {
+    "name": "accepted: arms give i32 and u32 later settles",
+    "source": "let n: u32 = 1;\nlet d = match n {\n  1 => 2,\n  _ => 3,\n};\nwalk(d);",
+    "expect": []
+  },
+  {
+    "name": "accepted: match on a negative literal",
+    "source": "let x = -3;\nmatch x {\n  -3 => walk(1),\n  _ => {}\n}",
+    "expect": []
+  },
+  {
+    "name": "E0308: E0004 and an E0308 in a function",
+    "source": "fn f(n: u32) -> u32 {\n  true\n}\nlet n: u32 = 1;\nmatch n {\n  1 => walk(f(1)),\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      },
+      {
+        "code": "E0004",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "accepted: give in arm inside loop and break",
+    "source": "let c = pick_up();\nloop {\n  let n: u32 = 1;\n  match n {\n    1 => {\n      give(c);\n      break;\n    }\n    _ => {}\n  }\n}",
+    "expect": []
   }
 ]
