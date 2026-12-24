@@ -383,5 +383,89 @@
         "line": 3
       }
     ]
+  },
+  {
+    "name": "unconditional_panic: index 3 of a repeated array",
+    "source": "let f = [0; 3];\ntune(f[3]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: an array with its type",
+    "source": "let f: [u32; 2] = [5, 6];\nlet x = f[2];\ntune(x);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: on line 4",
+    "source": "walk(1);\nturn_left();\nlet open = [true, false];\nif open[5] {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: in a sum",
+    "source": "let f = [1, 2, 3];\nwalk(f[0] + f[3]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: a usize index written",
+    "source": "let f = [1, 2];\ntune(f[2usize]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: index 1 of 1",
+    "source": "let f = [9];\ntune(f[1]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: two of them",
+    "source": "let f = [1, 2];\ntune(f[2]);\ntune(f[7]);",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      },
+      {
+        "code": "unconditional_panic",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "unconditional_panic: in a while condition",
+    "source": "let f = [1, 2];\nwhile f[4] > 0 {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "unconditional_panic",
+        "line": 2
+      }
+    ]
   }
 ]
