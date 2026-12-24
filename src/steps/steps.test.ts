@@ -78,6 +78,8 @@ describe("steps", () => {
   it("has the steps in order, and keeps drafts out of the game", () => {
     expect(steps.map((step) => step.id)).toEqual([
       "1.1",
+      "1.2",
+      "1.3",
       "2.1",
       "2.2",
       "2.3",
