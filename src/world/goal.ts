@@ -7,6 +7,8 @@ const BLOCKERS: Record<Blocker, string> = {
   rock: "a rock",
   crystal: "a crystal",
   ship: "the ship",
+  crate: "the crate",
+  drone: "the drone",
   edge: "the edge of the map",
 };
 
@@ -15,6 +17,9 @@ function whatHappened(frames: Frame[], stopped: Stopped): string {
     return `Ferro stopped after ${TICK_LIMIT.toLocaleString("en-GB")} instructions.`;
   }
   if (frames.every((frame) => frame.command === null)) return "Ferro did not move.";
+
+  const troubled = frames.find((frame) => frame.problem);
+  if (troubled) return `On line ${troubled.line}, ${troubled.problem}.`;
 
   const blocked = [...frames].reverse().find((frame) => frame.blockedBy);
   if (blocked?.blockedBy) {
@@ -25,9 +30,24 @@ function whatHappened(frames: Frame[], stopped: Stopped): string {
 }
 
 export function judge(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stopped): Outcome {
-  // reachBeacon is the only kind of goal so far. It asks where the robot ends.
+  if (goal.kind === "tasks") {
+    const left = goal.tasks.filter(
+      (task) => !frames.some((frame) => frame.command === task.command && !frame.problem),
+    );
+    const [first] = left;
+    if (!first) return { reached: true };
+    return {
+      reached: false,
+      message: `${whatHappened(frames, stopped)} Ferro still needs to ${first.missing}.`,
+    };
+  }
+
+  // A goal of reaching the beacon asks where the robot ends.
+  const { beacon } = map;
+  // The step's data pairs this goal with a map that has a beacon, so this is our bug.
+  if (!beacon) throw new Error("The goal is to reach the beacon, but the map has none.");
   const robot = frames.at(-1)?.robot ?? map.robot;
-  const away = Math.abs(map.beacon.x - robot.x) + Math.abs(map.beacon.y - robot.y);
+  const away = Math.abs(beacon.x - robot.x) + Math.abs(beacon.y - robot.y);
   if (away === 0) return { reached: true };
 
   const distance = `The beacon is ${away} ${away === 1 ? "tile" : "tiles"} away.`;

@@ -3,7 +3,7 @@
 // Each sample is built as src/lang wraps it. For each program in lang-corpus/, the
 // ordered list of error codes and lines must be the same three ways: what rustc
 // says, what the program expects and what our interpreter says. Our messages must
-// also be rustc's own words. In src/steps, each solution must compile with no errors
+// also be rustc's own words. In src/steps, including the drafts, each solution must compile with no errors
 // or warnings, and the first error of each mistake must agree the same ways.
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { compile, diagnostics, errorsOf, findRustc, inParallel, load } from "./rustc.mjs";
 
 const lang = await load("src/lang/index.ts");
-const { steps } = await load("src/steps/index.ts");
+const { steps, drafts } = await load("src/steps/index.ts");
 const { commands } = await load("lang-corpus/commands.ts");
 
 const rustc = findRustc();
@@ -88,7 +88,7 @@ function compareLists(name, lists) {
 }
 
 function puzzles() {
-  return steps.flatMap(({ id, puzzle, remix }) => [
+  return [...steps, ...drafts].flatMap(({ id, puzzle, remix }) => [
     { name: `step ${id}`, puzzle },
     ...(remix ? [{ name: `step ${id} remix`, puzzle: remix }] : []),
   ]);

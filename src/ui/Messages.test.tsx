@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest";
 import { run } from "../lang";
 import type { Step } from "../steps";
 import { step11 as step } from "../steps/step-1-1";
+import { step43 } from "../steps/step-4-3";
 import { Messages } from "./Messages";
 import type { Showing } from "./runState";
 
 const nothing: Showing = {
   robot: step.puzzle.map.robot,
+  crate: null,
+  scanning: false,
   line: null,
   diagnostics: [],
   unsupported: null,
@@ -19,6 +22,7 @@ const html = (showing: Partial<Showing>, next: Step | null = null) =>
     <Messages
       showing={{ ...nothing, ...showing }}
       solution={step.puzzle.solution}
+      success={step.successText}
       next={next}
       onNext={() => {}}
     />,
@@ -48,6 +52,32 @@ describe("Messages", () => {
     expect(html({ diagnostics: errorsFor("walk(4294967296);") })).toContain(
       "error: literal out of range for `u32`",
     );
+  });
+
+  it("puts the plain words after their label, as the PRD shows", () => {
+    const source = "let crate_a = pick_up();\ngive_to_drone(crate_a);\nscan(&crate_a);";
+    const result = run(source, step43.puzzle.commands);
+    if (result.kind !== "error") throw new Error("expected an error");
+    const text = html({ diagnostics: result.diagnostics });
+    expect(text).toContain("error[E0382]: borrow of moved value: `crate_a`");
+    expect(text).toContain(
+      "<strong>In plain words:</strong> you gave crate_a to the drone on line 2, " +
+        "so the robot no longer has it on line 3.",
+    );
+  });
+
+  it("uses the step's own words on success", () => {
+    const text = render(
+      <Messages
+        showing={{ ...nothing, outcome: { reached: true } }}
+        solution={step43.puzzle.solution}
+        success={step43.successText}
+        next={null}
+        onNext={() => {}}
+      />,
+    );
+    expect(text).toContain(`<p>${step43.successText}</p>`);
+    expect(text).not.toContain("beacon");
   });
 
   it("lists every error", () => {

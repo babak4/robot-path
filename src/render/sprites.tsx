@@ -426,3 +426,103 @@ export function RobotSprite({ facing }: { facing: Facing }) {
     </>
   );
 }
+
+const CRATE: Paint = { left: "#c98748", right: "#a0652f", top: "#e9b06f" };
+const CRATE_STRAPS = ["#f3d9a4", "#d9b67c"] as const;
+const DRONE: Paint = { left: "#8d6bea", right: "#6a4ac2", top: "#b79bff" };
+const ROTOR = "#e4edf8";
+const DRONE_SHADOW = "#c9a86e";
+
+// A wooden crate with two straps. Drawn from the middle of its base.
+export function Crate() {
+  return (
+    <>
+      <Block
+        faces={[
+          "-20.8,-10.4 0,0 0,-24 -20.8,-34.4",
+          "20.8,-10.4 0,0 0,-24 20.8,-34.4",
+          "0,-44.8 20.8,-34.4 0,-24 -20.8,-34.4",
+        ]}
+        paint={CRATE}
+      />
+      <polygon points="-12.8,-6.4 -8,-4 -8,-28 -12.8,-30.4" fill={CRATE_STRAPS[0]} />
+      <polygon points="12.8,-6.4 8,-4 8,-28 12.8,-30.4" fill={CRATE_STRAPS[1]} />
+    </>
+  );
+}
+
+// A crate on the ground. Drawn from the middle of the tile it stands on.
+export function GroundCrate() {
+  return (
+    <>
+      <ellipse rx="24" ry="12" fill={SHADOW} fill-opacity="0.35" />
+      <g transform="translate(0 6)">
+        <Crate />
+      </g>
+    </>
+  );
+}
+
+// Ferro's claw holds the crate at its side. Drawn from the middle of Ferro's tile.
+export function CarriedCrate() {
+  return (
+    <g data-part="carried-crate" transform="translate(-30 -14) scale(0.62)">
+      <Crate />
+    </g>
+  );
+}
+
+const ROTORS: [number, number][] = [
+  [0, -86],
+  [32, -70],
+  [-32, -70],
+  [0, -54],
+];
+
+// A cargo drone, as in style C, holding the crate under it when it has been given one.
+// Drawn from the middle of the tile it hovers over.
+export function Drone({ holding }: { holding: boolean }) {
+  return (
+    <>
+      <ellipse rx="24" ry="12" fill={DRONE_SHADOW} />
+      {holding && (
+        <g data-part="held-crate" transform="translate(0 -3.6)">
+          <Crate />
+        </g>
+      )}
+      <Block
+        faces={[
+          "-22.4,-48 0,-36.8 0,-54.8 -22.4,-66",
+          "22.4,-48 0,-36.8 0,-54.8 22.4,-66",
+          "0,-77.2 22.4,-66 0,-54.8 -22.4,-66",
+        ]}
+        paint={DRONE}
+      />
+      {ROTORS.map(([x, y]) => (
+        <>
+          <ellipse cx={x} cy={y} rx="16" ry="6" fill={ROTOR} />
+          <ellipse cx={x} cy={y} rx="3" ry="3" fill={NAVY_DARK} />
+        </>
+      ))}
+      <circle cx="-11.2" cy="-51.4" r="5" fill={WHITE} />
+      <circle cx="-11.2" cy="-51.4" r="2.4" fill={NAVY_DARK} />
+    </>
+  );
+}
+
+// Ferro's scanner at work: a ring of light round its tile, drawn from the middle of it.
+// The dashes mean it is not shown by colour alone.
+export function ScanRing() {
+  return (
+    <ellipse
+      data-part="scan-ring"
+      rx="38"
+      ry="19"
+      fill={GLOW}
+      fill-opacity="0.25"
+      stroke={CRYSTAL_DARK}
+      stroke-width="3"
+      stroke-dasharray="6 4"
+    />
+  );
+}

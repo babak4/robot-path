@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { run } from "../lang";
 import { judge, simulate } from "../world";
-import { nextStep, steps } from "./index";
+import { drafts, nextStep, steps } from "./index";
 
 // npm run verify:rust checks the same samples against the real rustc.
-const puzzles = steps.flatMap((step) =>
+const puzzles = [...steps, ...drafts].flatMap((step) =>
   [step.puzzle, step.remix].flatMap((puzzle, index) =>
     puzzle ? [{ name: index === 0 ? step.id : `${step.id} remix`, puzzle }] : [],
   ),
 );
 
-describe.each(steps)("step $id", (step) => {
+describe.each([...steps, ...drafts])("step $id", (step) => {
   it("links to the Rust documentation", () => {
     expect(step.docsUrl).toMatch(/^https:\/\/doc\.rust-lang\.org\//);
   });
@@ -39,6 +39,11 @@ describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
 describe("steps", () => {
   it("has step 1.1 first", () => {
     expect(steps[0]?.id).toBe("1.1");
+  });
+
+  it("has step 4.3 after 1.1, and keeps drafts out of the game", () => {
+    expect(steps.map((step) => step.id)).toEqual(["1.1", "4.3"]);
+    for (const draft of drafts) expect(steps).not.toContain(draft);
   });
 
   it("gives the next step, or null after the last one or for an unknown id", () => {

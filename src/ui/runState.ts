@@ -2,7 +2,15 @@
 import { run, type Diagnostic, type RunResult } from "../lang";
 import { lineGroups, type LineGroup } from "../render/playback";
 import type { Puzzle } from "../steps";
-import { judge, simulate, type Frame, type MapSpec, type Outcome, type Robot } from "../world";
+import {
+  judge,
+  simulate,
+  type CratePlace,
+  type Frame,
+  type MapSpec,
+  type Outcome,
+  type Robot,
+} from "../world";
 
 type Rejected = Extract<RunResult, { kind: "error" | "unsupported" }>;
 
@@ -28,6 +36,8 @@ export type PlaybackAction =
 
 export type Showing = {
   robot: Robot;
+  crate: CratePlace;
+  scanning: boolean; // only while the scan's own frame is on screen
   line: number | null; // the line being played
   diagnostics: Diagnostic[];
   unsupported: Omit<Extract<RunResult, { kind: "unsupported" }>, "kind"> | null;
@@ -78,6 +88,8 @@ export function playbackReducer(state: PlaybackState, action: PlaybackAction): P
 export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): Showing {
   const nothing: Showing = {
     robot: map.robot,
+    crate: map.crate ? "ground" : null,
+    scanning: false,
     line: null,
     diagnostics: [],
     unsupported: null,
@@ -92,9 +104,12 @@ export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): 
   }
   // Until a press has shown a frame, the line it is about to play is the current one.
   const line = attempt.frames[Math.max(shown - 1, from)]?.line ?? null;
+  const frame = attempt.frames[shown - 1];
   return {
     ...nothing,
-    robot: attempt.frames[shown - 1]?.robot ?? map.robot,
+    robot: frame?.robot ?? map.robot,
+    crate: frame ? frame.crate : nothing.crate,
+    scanning: frame?.action === "scanning",
     line,
     outcome: shown === attempt.frames.length ? attempt.outcome : null,
   };

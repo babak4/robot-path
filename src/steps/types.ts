@@ -17,6 +17,7 @@ export type Step = {
   docsUrl: string; // shown beside the subject
   briefing: string;
   goalText: string; // shown under the map
+  successText: string; // shown when the step is solved, such as "You reached the beacon."
   pythonNote: string;
   mode: "blocks" | "gaps" | "typed" | "terminal";
   hint: string; // the single paid hint

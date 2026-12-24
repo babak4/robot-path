@@ -30,7 +30,14 @@ export function StepScreen({ step, next, onNext }: Props) {
       </header>
       <main class="body">
         <section class="map" aria-label="Map">
-          <MapView map={puzzle.map} robot={showing.robot} sliding={sliding} reached={reached} />
+          <MapView
+            map={puzzle.map}
+            robot={showing.robot}
+            sliding={sliding}
+            reached={reached}
+            crate={showing.crate}
+            scanning={showing.scanning}
+          />
           <p class={reached ? "done" : undefined}>
             {reached && (
               <>
@@ -63,7 +70,13 @@ export function StepScreen({ step, next, onNext }: Props) {
               }}
               onRun={runSource}
             />
-            <Messages showing={showing} solution={puzzle.solution} next={next} onNext={onNext} />
+            <Messages
+              showing={showing}
+              solution={puzzle.solution}
+              success={step.successText}
+              next={next}
+              onNext={onNext}
+            />
           </div>
           <div class="controls">
             <button type="button" class="button button-run" onClick={runSource}>

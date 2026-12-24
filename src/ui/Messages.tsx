@@ -12,11 +12,12 @@ function rustLine({ code, message }: Diagnostic): string {
 type Props = {
   showing: Showing;
   solution: string;
+  success: string; // what the player did, for the success card
   next: Step | null;
   onNext: (id: string) => void;
 };
 
-function content({ showing, solution, next, onNext }: Props) {
+function content({ showing, solution, success, next, onNext }: Props) {
   const { diagnostics, unsupported, outcome } = showing;
   if (diagnostics.length > 0) {
     return (
@@ -25,7 +26,9 @@ function content({ showing, solution, next, onNext }: Props) {
         {diagnostics.map((diagnostic) => (
           <div key={`${diagnostic.span.start}-${diagnostic.message}`}>
             <p class="rust-line">{rustLine(diagnostic)}</p>
-            <p>{diagnostic.plain}</p>
+            <p>
+              <strong>In plain words:</strong> {diagnostic.plain}
+            </p>
           </div>
         ))}
       </div>
@@ -57,7 +60,7 @@ function content({ showing, solution, next, onNext }: Props) {
         <Tick />
         Step complete
       </h2>
-      <p>You reached the beacon.</p>
+      <p>{success}</p>
       <h3>One way to write it</h3>
       <pre>{solution}</pre>
       {next ? (

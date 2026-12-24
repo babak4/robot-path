@@ -1,10 +1,12 @@
 import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import { step11 } from "../steps/step-1-1";
+import { step43 } from "../steps/step-4-3";
 import { mapFromText, type Facing, type MapSpec, type Robot } from "../world";
 import { describeMap, MapView } from "./MapView";
 
 const { map } = step11.puzzle;
+const beacon = map.beacon ?? { x: 0, y: 0 };
 const facings: Facing[] = ["north", "east", "south", "west"];
 
 function draw(spec: MapSpec, robot: Robot = spec.robot, reached?: boolean): string {
@@ -101,7 +103,7 @@ describe("describeMap", () => {
   });
 
   it("says when Ferro has reached the beacon", () => {
-    expect(describeMap(map, { ...map.beacon, facing: "east" }, true)).toBe(
+    expect(describeMap(map, { ...beacon, facing: "east" }, true)).toBe(
       "Map: Ferro is at column 8, row 5, facing east. The beacon is at column 8, row 5." +
         " Ferro has reached the beacon.",
     );
@@ -109,7 +111,7 @@ describe("describeMap", () => {
 });
 
 describe("MapView when the beacon is reached", () => {
-  const there: Robot = { ...map.beacon, facing: "east" };
+  const there: Robot = { ...beacon, facing: "east" };
 
   it("shows no sign of success unless told to", () => {
     for (const svg of [draw(map, there), draw(map, there, false)]) {
@@ -271,5 +273,38 @@ describe("MapView", () => {
 
   it("outlines the antenna tip, so it shows against the red of the ship", () => {
     expect(robotShapes("south")).toMatch(/<circle[^>]*fill="#ee5d4c" stroke="#1c273c"/);
+  });
+});
+
+describe("MapView with a crate and a drone", () => {
+  const crates = step43.puzzle.map;
+
+  it("draws the crate on the ground and the drone, and describes them", () => {
+    const svg = draw(crates);
+    expect(svg).toContain('data-object="crate"');
+    expect(svg).toContain('data-object="drone"');
+    expect(svg).not.toContain("held-crate");
+    expect(describeMap(crates, crates.robot)).toBe(
+      "Map: Ferro is at column 2, row 4, facing east. The crate is at column 1, row 4. " +
+        "The drone is at column 6, row 4.",
+    );
+  });
+
+  it("moves the crate to Ferro, then to the drone", () => {
+    const carried = render(<MapView map={crates} robot={crates.robot} crate="robot" />);
+    expect(carried).toContain("carried-crate");
+    expect(carried).not.toContain('data-object="crate"');
+    const given = render(<MapView map={crates} robot={crates.robot} crate="drone" />);
+    expect(given).toContain("held-crate");
+    expect(given).not.toContain("carried-crate");
+    expect(describeMap(crates, crates.robot, false, "drone")).toContain(
+      "The drone is at column 6, row 4, holding the crate.",
+    );
+  });
+
+  it("shows the scan with a dashed ring", () => {
+    const svg = render(<MapView map={crates} robot={crates.robot} crate="robot" scanning />);
+    expect(svg).toContain("scan-ring");
+    expect(svg).toContain("stroke-dasharray");
   });
 });

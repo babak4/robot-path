@@ -10,6 +10,7 @@ export const step11: Step = {
     "Follow the path to it. To give Ferro an instruction, call a function: write its name, " +
     "then brackets, then a semicolon. You can use walk(tiles), turn_left() and turn_right().",
   goalText: "Walk along the path to the beacon.",
+  successText: "You reached the beacon.",
   pythonNote:
     "Calling a function looks the same as in Python. The difference is the semicolon, " +
     "which ends each instruction. Python uses the end of the line instead.",

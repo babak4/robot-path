@@ -1,5 +1,5 @@
 import type { TraceEvent } from "../lang";
-import type { Blocker, Facing, Frame, MapSpec, Position, Robot } from "./types";
+import type { Blocker, CratePlace, Facing, Frame, MapSpec, Position, Robot } from "./types";
 
 // Clockwise, so turning right moves one place on.
 const FACINGS: Facing[] = ["north", "east", "south", "west"];
@@ -17,8 +17,17 @@ function ahead({ x, y, facing }: Robot): Position {
   return { x: x + move.x, y: y + move.y };
 }
 
-function blockerAt(map: MapSpec, { x, y }: Position): Blocker | null {
-  const tile = map.tiles[y]?.[x];
+const same = (a: Position | undefined, b: Position) => a?.x === b.x && a.y === b.y;
+
+// One of the four tiles that share a side with Ferro's.
+function beside(robot: Position, place: Position | undefined): boolean {
+  return place !== undefined && Math.abs(robot.x - place.x) + Math.abs(robot.y - place.y) === 1;
+}
+
+function blockerAt(map: MapSpec, crate: CratePlace, at: Position): Blocker | null {
+  if (crate === "ground" && same(map.crate, at)) return "crate";
+  if (same(map.drone, at)) return "drone";
+  const tile = map.tiles[at.y]?.[at.x];
   if (tile === undefined) return "edge";
   return tile === "grass" || tile === "path" ? null : tile;
 }
@@ -28,17 +37,54 @@ function turned(robot: Robot, quarterTurns: number): Robot {
   return { ...robot, facing: FACINGS[index] ?? robot.facing };
 }
 
+// Commands whose work the map does not show yet. Each gives one frame, with Ferro still.
+const IN_PLACE = new Set(["take_lamp", "read", "charge", "pack"]);
+
+const NO_CRATE = "there was no crate beside Ferro";
+
+// What the crate commands do. Each gives where the crate is afterwards, or a problem.
+function handle(
+  command: string,
+  map: MapSpec,
+  robot: Robot,
+  crate: CratePlace,
+): { crate: CratePlace; action?: "scanning"; problem?: string } | null {
+  if (command === "pick_up") {
+    if (crate === "ground" && beside(robot, map.crate)) return { crate: "robot" };
+    return {
+      crate,
+      problem: crate === "robot" ? "Ferro was already carrying the crate" : NO_CRATE,
+    };
+  }
+  if (command === "scan") {
+    if (crate === "robot" || (crate === "ground" && beside(robot, map.crate))) {
+      return { crate, action: "scanning" };
+    }
+    return { crate, problem: NO_CRATE };
+  }
+  if (command === "give_to_drone") {
+    if (!beside(robot, map.drone)) return { crate, problem: "there was no drone beside Ferro" };
+    if (crate !== "robot") return { crate, problem: "Ferro was not carrying the crate" };
+    return { crate: "drone" };
+  }
+  return null;
+}
+
 // Every event gives at least one frame: one for each tile entered or turn made, or one
-// with the robot unchanged for a line that ran without a command.
+// with the robot unchanged for a line that ran without a command or a crate command.
 export function simulate(map: MapSpec, events: TraceEvent[]): Frame[] {
   const frames: Frame[] = [];
   let robot = map.robot;
+  let crate: CratePlace = map.crate ? "ground" : null;
 
   for (const { command, args, span, tick } of events) {
-    const addFrame = (blockedBy: Blocker | null = null) =>
-      frames.push({ robot, line: span.line, tick, command, blockedBy });
+    const addFrame = (
+      blockedBy: Blocker | null = null,
+      action: "scanning" | null = null,
+      problem: string | null = null,
+    ) => frames.push({ robot, line: span.line, tick, command, blockedBy, crate, action, problem });
 
-    if (command === null) {
+    if (command === null || IN_PLACE.has(command)) {
       addFrame();
     } else if (command === "walk") {
       const tiles = args[0];
@@ -48,7 +94,7 @@ export function simulate(map: MapSpec, events: TraceEvent[]): Frame[] {
       if (tiles === 0) addFrame();
       for (let walked = 0; walked < tiles; walked++) {
         const next = ahead(robot);
-        const blocker = blockerAt(map, next);
+        const blocker = blockerAt(map, crate, next);
         if (blocker) {
           addFrame(blocker);
           break;
@@ -57,6 +103,12 @@ export function simulate(map: MapSpec, events: TraceEvent[]): Frame[] {
         addFrame();
       }
     } else {
+      const handled = handle(command, map, robot, crate);
+      if (handled) {
+        crate = handled.crate;
+        addFrame(null, handled.action ?? null, handled.problem ?? null);
+        continue;
+      }
       const quarterTurns = QUARTER_TURNS[command];
       // The interpreter only lets known commands through, so this is our bug.
       if (quarterTurns === undefined) throw new Error(`Unknown robot command: ${command}`);

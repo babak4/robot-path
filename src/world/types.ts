@@ -3,20 +3,38 @@ export type Facing = "north" | "east" | "south" | "west";
 export type Position = { x: number; y: number };
 export type Robot = Position & { facing: Facing };
 export type Tile = "grass" | "path" | "rock" | "crystal" | "ship";
-export type MapSpec = { tiles: Tile[][]; robot: Robot; beacon: Position }; // tiles[y][x]
+// tiles[y][x]. beacon is null on a map whose goal is not a place. crate and drone are
+// where they start, on maps that have them.
+export type MapSpec = {
+  tiles: Tile[][];
+  robot: Robot;
+  beacon: Position | null;
+  crate?: Position;
+  drone?: Position;
+};
 
-export type Blocker = "rock" | "crystal" | "ship" | "edge";
+export type Blocker = "rock" | "crystal" | "ship" | "crate" | "drone" | "edge";
+// Where the crate is: on the ground, carried by Ferro, held by the drone, or null on a
+// map with no crate.
+export type CratePlace = "ground" | "robot" | "drone" | null;
 // What the map looks like after one move, turn or line. line and tick are those of the
-// instruction. blockedBy is set on the frame where a walk could not go further.
+// instruction. blockedBy is set on the frame where a walk could not go further. problem
+// says why a command did not work, such as "there was no crate beside Ferro".
 export type Frame = {
   robot: Robot;
   line: number;
   tick: number;
   command: string | null; // null: a line that ran without a command
   blockedBy: Blocker | null;
+  crate: CratePlace;
+  action: "scanning" | null;
+  problem: string | null;
 };
 
-export type Goal = { kind: "reachBeacon" };
+// tasks: every task's command must have worked at least once. missing says what is
+// left to do, and reads on after "Ferro still needs to ".
+export type Goal =
+  { kind: "reachBeacon" } | { kind: "tasks"; tasks: { command: string; missing: string }[] };
 export type Outcome = { reached: true } | { reached: false; message: string };
 
 const TILES: Record<string, Tile> = {
@@ -28,7 +46,12 @@ const TILES: Record<string, Tile> = {
 };
 
 // Builds a map from one string for each row, north first, one letter for each tile.
-export function mapFromText(rows: string[], robot: Robot, beacon: Position): MapSpec {
+export function mapFromText(
+  rows: string[],
+  robot: Robot,
+  beacon: Position | null,
+  things: { crate?: Position; drone?: Position } = {},
+): MapSpec {
   const width = rows[0]?.length;
   const tiles = rows.map((row, y) => {
     if (row.length !== width) {
@@ -40,5 +63,5 @@ export function mapFromText(rows: string[], robot: Robot, beacon: Position): Map
       return tile;
     });
   });
-  return { tiles, robot, beacon };
+  return { tiles, robot, beacon, ...things };
 }
