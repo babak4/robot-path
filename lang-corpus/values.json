@@ -1914,5 +1914,39 @@
         "line": 2
       }
     ]
+  },
+  {
+    "name": "an if with no block round it, whose kind is settled inside it",
+    "source": "let count;count=if true{let b:i32=count;\n}else{};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "an if with no block round it, settled inside, with a missing semicolon",
+    "source": "let count;count=if true{let b:i32=count\n}else{\n};",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "an if in a block, whose parts give different kinds after the first settles it",
+    "source": "let count;count={if true{let b:i32=count; 5\n}else{\n}};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
   }
 ]

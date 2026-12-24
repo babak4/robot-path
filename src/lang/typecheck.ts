@@ -81,6 +81,8 @@ class Checker {
   readonly errors: Diagnostic[] = [];
   readonly literals: Literal[] = [];
   private readonly variables = new Map<Variable, Ty>();
+  // Ifs that end a block whose kind was open when it began. See if().
+  private readonly openBlockTails = new Set<IfExpr>();
   // Made by a let with no value and no type, so that later lines must tell their type.
   private readonly untyped: Variable[] = [];
   private readonly lent: { ty: Ty; span: Span }[] = []; // what each & points to
@@ -389,6 +391,9 @@ class Checker {
     let ty = UNIT;
     if (block.cutShort) ty = ERROR;
     else if (block.tail) {
+      if (block.tail.kind === "if" && wanted && resolve(wanted.ty).kind === "open") {
+        this.openBlockTails.add(block.tail);
+      }
       ty = this.check(block.tail, wanted);
       const { tail } = block;
       if (wanted && isChanging(wanted.ty) && (tail.kind === "if" || tail.kind === "block")) {
@@ -424,7 +429,8 @@ class Checker {
     this.variables.set(variable, resolve(ty).kind === "error" ? ERROR : (declared ?? ty));
   }
 
-  private if({ condition: test, then, otherwise, span }: IfExpr, wanted: Wanted): Ty {
+  private if(expr: IfExpr, wanted: Wanted): Ty {
+    const { condition: test, then, otherwise, span } = expr;
     const tested = this.check(test, condition("the condition of an if must be"));
     // rustc says no more about an if whose condition it could not type.
     const lost = resolve(tested).kind === "error";
@@ -436,6 +442,7 @@ class Checker {
     }
     // A type that nothing has settled yet asks nothing of the two parts, as in rustc.
     const asked = wanted && resolve(wanted.ty).kind !== "open" ? wanted : null;
+    const opened = wanted !== null && asked === null;
     this.diverges = false;
     const first = this.check(then, asked);
     const firstDiverges = this.diverges;
@@ -448,6 +455,11 @@ class Checker {
       : this.either(first, second, lastValue(otherwise));
     if (lost) return ERROR;
     if (wanted && !asked && !coerce(result, wanted.ty)) {
+      // The kind was open when the if began, so a line inside it settled it. When the if
+      // ends a block, rustc then reports a part of it, by rules we have not copied.
+      if (opened && this.openBlockTails.has(expr)) {
+        throw new Unsupported(span, "an if and else that settle the kind of value they must give");
+      }
       this.mismatch(span, wanted, result);
       return ERROR;
     }

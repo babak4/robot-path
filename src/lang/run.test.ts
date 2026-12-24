@@ -1020,3 +1020,21 @@ describe("how long checking takes", () => {
     expect(milliseconds(source)).toBeLessThan(2000);
   });
 });
+
+describe("an if that ends a block and settles the block's own kind", () => {
+  // rustc then reports a part of the if, by rules we have not copied. The fuzzer found the
+  // first one, with seed 507. rustc puts its second E0308 on the else, on line 2.
+  it.each([
+    "let count;count={if 0{let b:i32=count\n}else{}}",
+    "let count;count={if true{let b:i32=count;\n}else{}};",
+    "let count;count={if true{count = 1;\n}else{\n}};",
+    "let n;\nn = {if true {\n    n = 1;\n    false\n} else {\n    true\n}};",
+  ])("%j is unsupported", (source) => {
+    expect(run(source, corpusCommands).kind).toBe("unsupported");
+  });
+
+  it("still judges an if with no block round it", () => {
+    const result = run("let count;count=if true{let b:i32=count;\n}else{};", corpusCommands);
+    expect(result.kind === "error" && result.diagnostics.map((d) => d.span.line)).toEqual([1]);
+  });
+});
