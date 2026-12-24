@@ -253,6 +253,27 @@ class Lowering {
         if (expr.operator === "-" && expr.operand.kind !== "number") this.cut();
         return this.assign(to, span);
       }
+      case "tuple":
+      case "array": {
+        const values = expr.items.map((item) => this.operand(item));
+        values.forEach((value, index) => this.use(value, expr.items[index]?.span ?? span));
+        return this.assign(to, span);
+      }
+      case "repeat":
+        this.use(this.operand(expr.value), expr.value.span);
+        return this.assign(to, span);
+      case "field":
+        this.use(this.operand(expr.value), expr.value.span);
+        return this.assign(to, span);
+      case "index": {
+        const array = this.operand(expr.value);
+        const index = this.operand(expr.index);
+        this.use(index, expr.index.span);
+        // rustc checks the index before it reads the item.
+        this.cut();
+        this.use(array, expr.value.span);
+        return this.assign(to, span);
+      }
       case "cast":
         // A cast never stops the program: it keeps the lowest bits.
         this.use(this.operand(expr.value), expr.value.span);
@@ -557,6 +578,12 @@ class Lowering {
           if (local.ref) this.add({ kind: "use", from: local, stored: true, span: local.span });
         } else if (local.ref) this.add({ kind: "storageStart", local, span: local.span });
         scope.push(local);
+        // let (x, y) = ... copies each part, as every part is a number or a bool.
+        for (const variable of statement.pattern?.variables ?? []) {
+          const part = this.variable(variable, "let");
+          this.add({ kind: "copy", from: local, to: part, span: variable.span });
+          scope.push(part);
+        }
       }
       if (tail) this.lower(tail, to);
       else this.assign(to, braces);

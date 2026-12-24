@@ -242,8 +242,31 @@ class Parser {
     return { name: token.text, span: token.span, mutable, type: null };
   }
 
+  // let (x, y) = ..., with 2 or 3 plain names.
+  private letPattern(first: Span): LetStatement {
+    const open = this.next();
+    const variables: Variable[] = [];
+    while (!this.take(")")) {
+      const name = this.next();
+      if (!isName(name) || name.text === "_") this.refuse(name, "this in a let with brackets");
+      variables.push(this.variable(name, false));
+      if (!this.take(",") && !this.is(")")) this.refuse(this.peek() ?? name);
+    }
+    const span = this.spanFrom(open.span);
+    if (variables.length < 2 || variables.length > 3)
+      this.refuse(open, "a let with brackets like this");
+    const whole = variables.map(({ name }) => name).join(", ");
+    const variable: Variable = { name: `(${whole})`, span, mutable: false, type: null };
+    const annotation = this.take(":") ? this.typeNode() : null;
+    if (!this.take("=")) this.refuse(this.peek() ?? open);
+    const value = this.expression(false);
+    const pattern = { variables, span };
+    return { kind: "let", variable, pattern, annotation, value, span: this.spanFrom(first) };
+  }
+
   private letStatement(): LetStatement {
     const first = this.next().span;
+    if (this.is("(")) return this.letPattern(first);
     const mutable = this.take("mut") !== undefined;
     const variable = this.variable(this.name(), mutable);
     const annotation = this.take(":") ? this.typeNode() : null;
@@ -267,8 +290,22 @@ class Parser {
     if (text === "String") return { kind: "String" };
     if (this.types.includes(text)) return { kind: "named", name: text };
     if (text === "(") {
-      this.expect(")");
-      return { kind: "unit" };
+      if (this.take(")")) return { kind: "unit" };
+      const items: RustType[] = [];
+      while (!this.take(")")) {
+        items.push(this.nested(token.span, () => this.typeNode().type));
+        if (!this.take(",") && !this.is(")")) this.refuse(this.peek() ?? token);
+      }
+      if (items.length < 2 || items.length > 3) this.refuse(token, "a tuple of this size");
+      return { kind: "tuple", items };
+    }
+    if (text === "[") {
+      const of = this.nested(token.span, () => this.typeNode().type);
+      this.expect(";");
+      const length = this.next();
+      if (length.kind !== "number" || !/^\d+$/.test(length.text)) this.refuse(length);
+      this.expect("]");
+      return { kind: "array", of, length: Number(length.text) };
     }
     if (text === "&") {
       const mutable = this.take("mut") !== undefined;
@@ -481,13 +518,36 @@ class Parser {
   // What follows a value can change what it means, and M2 has none of those.
   private postfix(noStruct: boolean): Expr {
     let expr = this.primary();
-    while (
-      this.is(".") &&
-      this.peek(1)?.kind === "word" &&
-      ["(", "::"].includes(this.peek(2)?.text ?? "")
-    ) {
+    for (;;) {
+      const after = this.peek(1);
+      if (this.is(".") && after?.kind === "number" && /^[0-9]$/.test(after.text)) {
+        // value.0, after a name, a call or another .0
+        if (!["name", "call", "field"].includes(expr.kind)) break;
+        this.next();
+        this.next();
+        const span = this.spanFrom(expr.span);
+        expr = this.node({
+          kind: "field",
+          value: expr,
+          index: Number(after.text),
+          token: after.span,
+          span,
+          type: null,
+        });
+        continue;
+      }
+      if (this.is("[") && expr.kind === "name") {
+        const open = this.next();
+        const index = this.nested(open.span, () => this.expression(false));
+        this.expect("]");
+        const span = this.spanFrom(expr.span);
+        expr = this.node({ kind: "index", value: expr, index, span, type: null });
+        continue;
+      }
+      const isMethod =
+        this.is(".") && after?.kind === "word" && ["(", "::"].includes(this.peek(2)?.text ?? "");
       // A dot after a name, with a method we do not know, has its own advice below.
-      if (expr.kind === "name" && !method(this.peek(1)?.text ?? "")) break;
+      if (!isMethod || (expr.kind === "name" && !method(after.text))) break;
       expr = this.method(expr);
     }
     const next = this.peek();
@@ -530,6 +590,7 @@ class Parser {
       return this.node({ ...leaf, kind: "bool", value: text === "true" });
     }
     if (text === "(") return this.bracketed(span);
+    if (text === "[") return this.arrayLiteral(span);
     if (text === "return") {
       // rustc reads this value afresh, even in a condition: "name {" makes a struct.
       const value = startsExpression(this.peek())
@@ -556,6 +617,16 @@ class Parser {
     }
     // Brackets are read afresh, so "name {" means what it usually does.
     const inner = this.nested(open, () => this.expression(false));
+    if (this.take(",")) {
+      const items = [inner];
+      while (!this.take(")")) {
+        items.push(this.nested(open, () => this.expression(false)));
+        if (!this.take(",") && !this.is(")")) this.refuse(this.peek() ?? this.next());
+      }
+      if (items.length > 3)
+        this.refuse(this.tokens[this.at - 1] ?? this.next(), "a tuple of more than 3");
+      return this.node({ kind: "tuple", items, span: this.spanFrom(open), type: null });
+    }
     this.expect(")");
     inner.span = this.spanFrom(open);
     return inner;
@@ -573,6 +644,38 @@ class Parser {
       span: this.spanFrom(name.span),
       type: null,
     });
+  }
+
+  // [a, b, c] or [value; count], after the "[".
+  private arrayLiteral(open: Span): Expr {
+    if (this.is("]")) this.refuse(this.next(), "an empty array");
+    const first = this.nested(open, () => this.expression(false));
+    if (this.take(";")) {
+      const count = this.next();
+      if (count.kind !== "number" || !/^\d+$/.test(count.text)) this.refuse(count);
+      this.expect("]");
+      const countExpr = this.node({
+        kind: "number",
+        text: count.text,
+        token: count.span,
+        span: count.span,
+        type: null,
+      });
+      return this.node({
+        kind: "repeat",
+        value: first,
+        count: countExpr,
+        span: this.spanFrom(open),
+        type: null,
+      });
+    }
+    const items = [first];
+    while (this.take(",")) {
+      if (this.is("]")) break;
+      items.push(this.nested(open, () => this.expression(false)));
+    }
+    this.expect("]");
+    return this.node({ kind: "array", items, span: this.spanFrom(open), type: null });
   }
 
   // String::from(...) or String::new(), from the word String on.

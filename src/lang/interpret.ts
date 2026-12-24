@@ -141,9 +141,13 @@ class Interpreter {
         yield this.instruction(statement.expr);
         continue;
       }
-      const { value, variable, span } = statement;
+      const { value, variable, span, pattern } = statement;
       if (value) this.variables.set(variable, yield this.ticked(span, this.value(value)));
       else this.end(this.begin(span));
+      if (pattern) {
+        const parts = listOf(this.read(variable));
+        pattern.variables.forEach((part, index) => this.variables.set(part, parts[index] ?? null));
+      }
     }
     return tail ? yield this.instruction(tail) : null;
   }
@@ -169,6 +173,25 @@ class Interpreter {
         return yield this.call(expr);
       case "unary":
         return yield this.unary(expr);
+      case "tuple":
+      case "array": {
+        const list: TraceValue[] = [];
+        for (const item of expr.items) list.push((yield this.value(item)) ?? { list: [] });
+        return { list };
+      }
+      case "repeat": {
+        const value = (yield this.value(expr.value)) ?? { list: [] };
+        return { list: Array.from({ length: Number(expr.count.text) }, () => value) };
+      }
+      case "field":
+        return listOf(yield this.value(expr.value))[expr.index] ?? null;
+      case "index": {
+        const list = listOf(this.read(expr.value.variable));
+        const at = Number(yield this.value(expr.index));
+        // Rust stops the program at an index past the end.
+        if (at >= list.length) throw PANIC;
+        return list[at] ?? null;
+      }
       case "cast": {
         const value = Number(yield this.value(expr.value));
         return cast(value, numberType(expr.to.type) ?? "i32", expr.span);
@@ -277,6 +300,9 @@ class Interpreter {
       if (given.option === null) throw PANIC;
       return given.option;
     }
+    if (name === "len" && typeof given === "object" && given !== null && "list" in given) {
+      return given.list.length;
+    }
     const text = String(given);
     if (name === "parse")
       return { option: parseNumber(text, numberType(parsed ?? null) ?? "i32", span) };
@@ -340,6 +366,12 @@ class Interpreter {
   *program({ body }: Program): Work {
     return yield this.block(body);
   }
+}
+
+// The parts of a tuple or an array.
+function listOf(value: Value): TraceValue[] {
+  if (typeof value === "object" && value !== null && "list" in value) return value.list;
+  throw new Error("A tuple or an array was expected.");
 }
 
 // Works through the generators. What one of them throws is thrown into the one that

@@ -6,8 +6,12 @@ import type {
   BlockExpr,
   BorrowExpr,
   CallExpr,
+  ArrayExpr,
   CastExpr,
   Expr,
+  FieldExpr,
+  IndexExpr,
+  TupleExpr,
   MethodExpr,
   PathExpr,
   ForExpr,
@@ -32,6 +36,7 @@ import {
   coerce,
   ERROR,
   I32,
+  inRust,
   inWords,
   isNumber,
   isNumberKind,
@@ -75,6 +80,18 @@ function lastValue(expr: Expr): Span {
   const last = expr.statements.at(-1);
   if (!last) return expr.braces;
   return last.kind === "expr" ? last.expr.span : last.span;
+}
+
+// Whether every part of a tuple or array is a number or a bool.
+function holdsOnlyCopies(ty: Ty): boolean {
+  const found = resolve(ty);
+  const part = (item: Ty) => {
+    const kind = resolve(item).kind;
+    return kind === "bool" || kind === "int" || kind === "error" || isNumberKind(kind);
+  };
+  if (found.kind === "tuple") return found.items.every(part);
+  if (found.kind === "array") return part(found.of);
+  return true;
 }
 
 // These pass what is wanted of them down to the values inside them.
@@ -132,6 +149,12 @@ class Checker {
     if (type.kind === "named") return { kind: "named", name: type.name };
     if (type.kind === "ref") {
       return { kind: "ref", mutable: type.mutable, to: this.fromRust(type.to, at) };
+    }
+    if (type.kind === "tuple") {
+      return { kind: "tuple", items: type.items.map((item) => this.fromRust(item, at)) };
+    }
+    if (type.kind === "array") {
+      return { kind: "array", of: this.fromRust(type.of, at), length: type.length };
     }
     const known = {
       u8: U8,
@@ -196,6 +219,25 @@ class Checker {
         return this.unary(expr, wanted);
       case "cast":
         return this.cast(expr);
+      case "tuple":
+        return this.tuple(expr, wanted);
+      case "array":
+        return this.array(expr, wanted);
+      case "repeat": {
+        const elem = wanted && resolve(wanted.ty);
+        const of = elem?.kind === "array" ? elem.of : null;
+        const lead = "each item in this array must be";
+        const ty = this.check(expr.value, of && { ty: of, lead });
+        unify(this.number(expr.count), USIZE);
+        if (BigInt(expr.count.text) > 1000n) {
+          throw new Unsupported(expr.count.span, "an array of more than 1,000 items");
+        }
+        return { kind: "array", of: of ?? ty, length: Number(expr.count.text) };
+      }
+      case "field":
+        return this.field(expr);
+      case "index":
+        return this.index(expr);
       case "binary":
         return this.binary(expr);
       case "assign": {
@@ -303,6 +345,7 @@ class Checker {
       if (ty.kind !== "result") throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
       return ty.ok;
     }
+    if (name === "len" && ty.kind === "array") return USIZE;
     const text = this.text(ty);
     if (!text) throw new Unsupported(span, `.${name}() on ${inWords(ty)}`);
     // Through a reference, rustc says other things for a method that changes the text.
@@ -328,6 +371,61 @@ class Checker {
       return { kind: "result", ok };
     }
     return { usize: USIZE, "&str": STR, String: STRING, unit: UNIT }[found.result];
+  }
+
+  // A tuple. Where a tuple of the same size is wanted, rustc checks each part.
+  private tuple({ items }: TupleExpr, wanted: Wanted): Ty {
+    const asked = wanted && resolve(wanted.ty);
+    if (asked?.kind === "tuple" && asked.items.length === items.length) {
+      const types = items.map((item, index) => {
+        const ty = asked.items[index] ?? ERROR;
+        this.check(item, { ty, lead: `part ${index} of this tuple must be` });
+        return ty;
+      });
+      return { kind: "tuple", items: types };
+    }
+    return { kind: "tuple", items: items.map((item) => this.check(item, null)) };
+  }
+
+  // Every item of an array has the kind of the first, or of the array that is wanted.
+  private array({ items }: ArrayExpr, wanted: Wanted): Ty {
+    const asked = wanted && resolve(wanted.ty);
+    let of: Ty | null = asked?.kind === "array" ? asked.of : null;
+    for (const item of items) {
+      const lead = "every item in an array must be the same kind. This one must be";
+      const ty = this.check(item, of && { ty: of, lead });
+      of ??= ty;
+    }
+    return { kind: "array", of: of ?? ERROR, length: items.length };
+  }
+
+  private field({ value, index, span }: FieldExpr): Ty {
+    const ty = resolve(this.typeOf(value, null));
+    if (ty.kind === "error") return ERROR;
+    const item = ty.kind === "tuple" ? ty.items[index] : undefined;
+    if (!item) throw new Unsupported(span, `.${index} on ${inWords(ty)}`);
+    return item;
+  }
+
+  private index({ value, index, span }: IndexExpr): Ty {
+    const ty = resolve(this.typeOf(value, null));
+    const at = resolve(this.typeOf(index, null));
+    if (ty.kind === "error") return ERROR;
+    if (ty.kind !== "array") throw new Unsupported(span, `[] on ${inWords(ty)}`);
+    if (at.kind === "error") return ty.of;
+    if (at.kind === "int") unify(at, USIZE);
+    else if (at.kind !== "usize") {
+      if (!isNumberKind(at.kind))
+        throw new Unsupported(index.span, `an index that is ${inWords(at)}`);
+      // rustc's E0277. It names the items as it knows them at this point.
+      const of = resolve(ty.of);
+      const items = of.kind === "int" ? "{integer}" : inRust(of);
+      const message = `the type \`[${items}]\` cannot be indexed by \`${at.kind}\``;
+      const name = value.name;
+      const plain = `An array is read by a usize, but this index is ${inWords(at)}. Make it a usize, like this: ${name}[i as usize].`;
+      this.report("E0277", message, plain, index.span);
+    }
+    return ty.of;
   }
 
   // as between the number types. rustc gives a number written straight before as the
@@ -584,6 +682,30 @@ class Checker {
     }
     // rustc says nothing more about a variable whose value it could not type.
     this.variables.set(variable, resolve(ty).kind === "error" ? ERROR : (declared ?? ty));
+    if (statement.pattern) this.pattern(statement.pattern, declared ?? ty);
+  }
+
+  // let (x, y) = ..., which needs a tuple with as many parts as there are names.
+  private pattern({ variables, span }: { variables: Variable[]; span: Span }, whole: Ty): void {
+    const ty = resolve(whole);
+    const lost = () => variables.forEach((variable) => this.variables.set(variable, ERROR));
+    if (ty.kind === "error") return lost();
+    if (ty.kind === "open" || ty.kind === "int" || ty.kind === "never") {
+      throw new Unsupported(span, "a let with brackets for a value of unknown kind");
+    }
+    if (ty.kind === "tuple" && ty.items.length === variables.length) {
+      variables.forEach((variable, index) =>
+        this.variables.set(variable, ty.items[index] ?? ERROR),
+      );
+      return;
+    }
+    const names = variables.map(({ name }) => name).join(", ");
+    const plain =
+      ty.kind === "tuple"
+        ? `This value has ${count(ty.items.length, "part")}, but (${names}) takes ${variables.length}. Give one name for each part.`
+        : `(${names}) takes a tuple apart, but this value is ${inWords(ty)}.`;
+    this.report("E0308", "mismatched types", plain, span);
+    lost();
   }
 
   private if(expr: IfExpr, wanted: Wanted): Ty {
@@ -846,6 +968,10 @@ class Checker {
         const advice = `Write its type, like this: let ${variable.name}: u32;`;
         throw new Unsupported(variable.span, "a value whose kind cannot be told", advice);
       }
+    }
+    // A tuple or an array holds only numbers and bools here, so that it is Copy.
+    for (const [expr, ty] of this.expressions) {
+      if (!holdsOnlyCopies(ty)) throw new Unsupported(expr.span, "a tuple or an array of these");
     }
     for (const [variable, ty] of this.variables) variable.type = written(ty);
     for (const [expr, ty] of this.expressions) expr.type = written(ty);

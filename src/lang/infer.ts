@@ -14,6 +14,8 @@ export type Ty =
   | { kind: "named"; name: string }
   | { kind: "ref"; mutable: boolean; to: Ty }
   | { kind: "result"; ok: Ty } // from .parse()
+  | { kind: "tuple"; items: Ty[] }
+  | { kind: "array"; of: Ty; length: number }
   | IntVar
   | Open;
 
@@ -68,7 +70,18 @@ export function unify(first: Ty, second: Ty): boolean {
   else if (b.kind === "int" && isNumber(a)) b.settled = a;
   else if (a.kind === "named") return b.kind === "named" && a.name === b.name;
   else if (a.kind === "result") return b.kind === "result" && unify(a.ok, b.ok);
-  else if (a.kind === "ref") {
+  else if (a.kind === "tuple") {
+    return (
+      b.kind === "tuple" &&
+      a.items.length === b.items.length &&
+      a.items.every((item, index) => {
+        const other = b.items[index];
+        return other !== undefined && unify(item, other);
+      })
+    );
+  } else if (a.kind === "array") {
+    return b.kind === "array" && a.length === b.length && unify(a.of, b.of);
+  } else if (a.kind === "ref") {
     return b.kind === "ref" && a.mutable === b.mutable && unify(a.to, b.to);
   } else return a.kind === b.kind;
   return true;
@@ -92,7 +105,7 @@ export function coerce(actual: Ty, wanted: Ty): boolean {
 }
 
 // A type as Rust writes it, for after & and &mut.
-function inRust(ty: Ty): string {
+export function inRust(ty: Ty): string {
   const settled = resolve(ty);
   if (settled.kind === "named") return settled.name;
   if (settled.kind === "ref") {
@@ -100,6 +113,8 @@ function inRust(ty: Ty): string {
   }
   if (settled.kind === "unit") return "()";
   if (settled.kind === "result") return `Result<${inRust(settled.ok)}, ParseIntError>`;
+  if (settled.kind === "tuple") return `(${settled.items.map(inRust).join(", ")})`;
+  if (settled.kind === "array") return `[${inRust(settled.of)}; ${settled.length}]`;
   return settled.kind === "int" || settled.kind === "open" ? "i32" : settled.kind;
 }
 
@@ -113,6 +128,8 @@ export function inWords(ty: Ty): string {
   if (kind === "i32") return "an i32";
   if (kind === "bool") return "true or false";
   if (kind === "String") return "a String";
+  if (settled.kind === "tuple") return `a tuple ${inRust(settled)}`;
+  if (settled.kind === "array") return `an array ${inRust(settled)}`;
   if (kind === "result") return "a Result, which may hold a number or a problem";
   if (kind === "int") return "a whole number";
   return "nothing";
@@ -124,6 +141,16 @@ export function written(ty: Ty): RustType | null {
   if (settled.kind === "int") settled.settled = I32;
   const end = resolve(ty);
   if (end.kind === "named") return { kind: "named", name: end.name };
+  if (end.kind === "tuple") {
+    const items = end.items.map(written);
+    return items.every((item) => item !== null)
+      ? { kind: "tuple", items: items as RustType[] }
+      : null;
+  }
+  if (end.kind === "array") {
+    const of = written(end.of);
+    return of && { kind: "array", of, length: end.length };
+  }
   if (end.kind === "result") {
     const ok = written(end.ok);
     return ok && { kind: "result", ok };
