@@ -1,0 +1,154 @@
+// Who owns each item while a program runs, and who has borrowed it. The interpreter tells
+// this what happens, and at the end it writes the holdings into every event.
+import type { Variable } from "./ast";
+import type { Holding, Item, RustType, TraceEvent, Value } from "./types";
+
+// The place of an event in the list. A program can use a value before the event of its
+// instruction is there, so the tick says which event was meant.
+type Moment = { index: number; tick: number | null };
+
+type Borrow = {
+  item: Item;
+  name: string;
+  mutable: boolean;
+  from: Moment;
+  last: Moment; // the last use, which is where a borrow ends in Rust
+};
+type Change = { item: Item; owner: string | null; given: boolean; at: Moment };
+
+const keyOf = (item: Item) => `${item.type} ${item.id}`;
+
+// The items in a value. A tuple, an array, a Vec and an Option can hold some.
+function itemsIn(value: Value | null): Item[] {
+  if (typeof value !== "object" || value === null) return [];
+  if ("list" in value) return value.list.flatMap(itemsIn);
+  if ("option" in value) return itemsIn(value.option);
+  return "id" in value ? [value] : [];
+}
+
+// How a value of this type borrows what is in it, or null if it owns it.
+export function borrowKind(type: RustType | null): "shared" | "mutable" | null {
+  if (type?.kind === "option") return borrowKind(type.of);
+  if (type?.kind !== "ref") return null;
+  return type.mutable ? "mutable" : "shared";
+}
+
+export class Holdings {
+  private readonly changes: Change[] = [];
+  private readonly borrows: Borrow[] = [];
+  // The borrows that each variable of the function that is running holds.
+  private held = new Map<Variable, Borrow[]>();
+  private within: string | null = null; // that function, or null in the main program
+
+  constructor(private readonly events: TraceEvent[]) {}
+
+  // The event that is being worked on, or the one just finished.
+  private during = (tick: number | null): Moment => ({ index: this.events.length, tick });
+  private after = (): Moment => ({ index: this.events.length - 1, tick: null });
+
+  // Runs in a function of the player's. leave() needs what enter() gives.
+  enter(name: string) {
+    const outside = { held: this.held, within: this.within };
+    this.held = new Map();
+    this.within = name;
+    return outside;
+  }
+
+  leave({ held, within }: { held: Map<Variable, Borrow[]>; within: string | null }): void {
+    this.held = held;
+    this.within = within;
+  }
+
+  // A variable is given a value. tick is that of the instruction still being worked on, or
+  // null when it has ended.
+  set(variable: Variable, value: Value | null, tick: number | null): void {
+    const items = itemsIn(value);
+    const at = tick === null ? this.after() : this.during(tick);
+    const name = this.within === null ? variable.name : `${variable.name} in ${this.within}`;
+    const kind = borrowKind(variable.type);
+    if (kind === null) {
+      for (const item of items) this.changes.push({ item, owner: name, given: false, at });
+      return;
+    }
+    const made = items.map((item) => {
+      return { item, name, mutable: kind === "mutable", from: at, last: at };
+    });
+    this.borrows.push(...made);
+    this.held.set(variable, made);
+  }
+
+  // A variable is read.
+  use(variable: Variable, tick: number | null): void {
+    for (const borrow of this.held.get(variable) ?? []) borrow.last = this.during(tick);
+  }
+
+  // A command is given a value to keep, or is lent one for as long as it runs.
+  pass(value: Value | null, type: RustType, to: string, tick: number): void {
+    const at = this.during(tick);
+    const kind = borrowKind(type);
+    for (const item of itemsIn(value)) {
+      if (kind === null) this.changes.push({ item, owner: to, given: true, at });
+      else {
+        this.borrows.push({ item, name: to, mutable: kind === "mutable", from: at, last: at });
+      }
+    }
+  }
+
+  // An item comes to its end.
+  drop(value: Value | null, tick: number): void {
+    const at = this.during(tick);
+    for (const item of itemsIn(value)) this.changes.push({ item, owner: null, given: false, at });
+  }
+
+  private indexOf({ index, tick }: Moment): number {
+    const there = tick === null || this.events[index]?.tick === tick;
+    return Math.min(Math.max(there ? index : index - 1, 0), this.events.length - 1);
+  }
+
+  // Writes what was held into every event, once the program has ended.
+  finish(): void {
+    const starting = new Map<number, (() => void)[]>();
+    const plan = (index: number, work: () => void) => {
+      const list = starting.get(index);
+      if (list) list.push(work);
+      else starting.set(index, [work]);
+    };
+    const owners = new Map<string, Change>();
+    const lent = new Map<string, Set<Borrow>>();
+    for (const change of this.changes) {
+      plan(this.indexOf(change.at), () => {
+        const key = keyOf(change.item);
+        if (change.owner === null) owners.delete(key);
+        else owners.set(key, change);
+      });
+    }
+    for (const borrow of this.borrows) {
+      const key = keyOf(borrow.item);
+      const start = this.indexOf(borrow.from);
+      const end = Math.max(this.indexOf(borrow.last), start);
+      plan(start, () => lent.set(key, (lent.get(key) ?? new Set()).add(borrow)));
+      plan(end + 1, () => lent.get(key)?.delete(borrow));
+    }
+    let now: Holding[] = [];
+    this.events.forEach((event, index) => {
+      const work = starting.get(index);
+      if (work) {
+        for (const step of work) step();
+        now = [...owners].map(([key, { item, owner, given }]) => ({
+          item,
+          owner: owner ?? "",
+          given,
+          borrowedBy: inUse([...(lent.get(key) ?? [])]),
+        }));
+      }
+      event.holdings.push(...now);
+    });
+  }
+}
+
+// A &mut that has been lent on waits until that borrow ends, so only the newest is shown.
+function inUse(borrows: Borrow[]): Holding["borrowedBy"] {
+  const from = borrows.map(({ mutable }) => mutable).lastIndexOf(true);
+  const active = from === borrows.length - 1 ? borrows.slice(-1) : borrows.slice(from + 1);
+  return active.map(({ name, mutable }) => ({ name, mutable }));
+}

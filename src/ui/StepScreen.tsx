@@ -1,11 +1,14 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { MapView } from "../render/MapView";
+import { commandTypes } from "../lang";
+import { levelOf } from "../progress";
 import type { Step } from "../steps";
 import { CodeInput } from "./CodeInput";
 import { emptyPart } from "./emptyGap";
 import { Messages } from "./Messages";
 import { HintButton } from "./Hint";
+import { Holdings } from "./Holdings";
 import { Tick } from "./Tick";
 import { usePlayback } from "./usePlayback";
 
@@ -23,6 +26,10 @@ type Props = {
   onRemix: (() => void) | null; // offered while that would win a cell back
   onSeeLevel?: (() => void) | null; // after the level's last step, once it is settled
 };
+
+// Ownership is taught from level 4 on, by the items that the commands give.
+const showsHoldings = (id: string, { commands }: Step["puzzle"]) =>
+  levelOf(id) >= 4 && commandTypes(commands).length > 0;
 
 // Give this a key of the step's id, so that a new step starts fresh.
 export function StepScreen(props: Props) {
@@ -69,14 +76,18 @@ export function StepScreen(props: Props) {
       </header>
       <main class="body">
         <section class="map" aria-label="Map">
-          <MapView
-            map={puzzle.map}
-            robot={showing.robot}
-            sliding={sliding}
-            reached={reached}
-            crate={showing.crate}
-            scanning={showing.scanning}
-          />
+          <div class="picture">
+            <MapView
+              map={puzzle.map}
+              robot={showing.robot}
+              sliding={sliding}
+              reached={reached}
+              crates={showing.crates}
+              holdings={showing.holdings}
+              scanning={showing.scanning}
+            />
+            {showsHoldings(step.id, puzzle) && <Holdings holdings={showing.holdings} />}
+          </div>
           <p class={reached ? "done" : undefined}>
             {reached && (
               <>

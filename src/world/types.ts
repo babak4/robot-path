@@ -1,4 +1,4 @@
-import type { Value } from "../lang";
+import type { Holding, Value } from "../lang";
 // y grows south, x grows east.
 export type Facing = "north" | "east" | "south" | "west";
 export type Position = { x: number; y: number };
@@ -7,13 +7,13 @@ export type Robot = Position & { facing: Facing };
 // buried supplies) and a radio mast stand in the way, as a rock does.
 export type Tile =
   "grass" | "path" | "sand" | "tracks" | "dug" | "rock" | "crystal" | "ship" | "cache" | "mast";
-// tiles[y][x]. beacon is null on a map whose goal is not a place. crate and drone are
-// where they start, on maps that have them.
+// tiles[y][x]. beacon is null on a map whose goal is not a place. crates and drone are
+// where they start, on maps that have them. pick_up gives the crates the ids 1, 2 and so on.
 export type MapSpec = {
   tiles: Tile[][];
   robot: Robot;
   beacon: Position | null;
-  crate?: Position;
+  crates?: Position[];
   drone?: Position;
   // What a command gives, in order, with the last one repeating, such as next_beep.
   inputs?: Record<string, Value[]>; // any value, such as the text that receive gives
@@ -26,9 +26,8 @@ export type MapSpec = {
 };
 
 export type Blocker = "rock" | "crystal" | "ship" | "cache" | "mast" | "crate" | "drone" | "edge";
-// Where the crate is: on the ground, carried by Ferro, held by the drone, or null on a
-// map with no crate.
-export type CratePlace = "ground" | "robot" | "drone" | null;
+// Where a crate of the map is: on the ground, carried by Ferro or held by the drone.
+export type CratePlace = "ground" | "robot" | "drone";
 // What the map looks like after one move, turn or line. line and tick are those of the
 // instruction. blockedBy is set on the frame where a walk could not go further. problem
 // says why a command did not work, such as "there was no crate beside Ferro".
@@ -38,7 +37,9 @@ export type Frame = {
   tick: number;
   command: string | null; // null: a line that ran without a command
   blockedBy: Blocker | null;
-  crate: CratePlace;
+  crates: CratePlace[]; // in the order of the map's crates
+  // Who owns each item in the player's program, and who has borrowed it.
+  holdings: Holding[];
   action: "scanning" | null;
   problem: string | null;
   // One short line about what the command did, such as "Ferro hears 2.", for a command
@@ -77,7 +78,7 @@ export function mapFromText(
   rows: string[],
   robot: Robot,
   beacon: Position | null,
-  things: { crate?: Position; drone?: Position } = {},
+  things: { crates?: Position[]; drone?: Position } = {},
 ): MapSpec {
   const width = rows[0]?.length;
   const tiles = rows.map((row, y) => {

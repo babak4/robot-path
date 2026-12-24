@@ -9,7 +9,8 @@ import type { Showing } from "./runState";
 
 const nothing: Showing = {
   robot: step.puzzle.map.robot,
-  crate: null,
+  crates: [],
+  holdings: [],
   scanning: false,
   line: null,
   diagnostics: [],

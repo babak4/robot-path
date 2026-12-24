@@ -347,20 +347,49 @@ describe("MapView with a crate and a drone", () => {
   });
 
   it("moves the crate to Ferro, then to the drone", () => {
-    const carried = render(<MapView map={crates} robot={crates.robot} crate="robot" />);
+    const carried = render(<MapView map={crates} robot={crates.robot} crates={["robot"]} />);
     expect(carried).toContain("carried-crate");
     expect(carried).not.toContain('data-object="crate"');
-    const given = render(<MapView map={crates} robot={crates.robot} crate="drone" />);
+    const given = render(<MapView map={crates} robot={crates.robot} crates={["drone"]} />);
     expect(given).toContain("held-crate");
     expect(given).not.toContain("carried-crate");
-    expect(describeMap(crates, crates.robot, false, "drone")).toContain(
+    expect(describeMap(crates, crates.robot, false, ["drone"])).toContain(
       "The drone is at column 6, row 4, holding the crate.",
     );
   });
 
   it("shows the scan with a dashed ring", () => {
-    const svg = render(<MapView map={crates} robot={crates.robot} crate="robot" scanning />);
+    const svg = render(<MapView map={crates} robot={crates.robot} crates={["robot"]} scanning />);
     expect(svg).toContain("scan-ring");
     expect(svg).toContain("stroke-dasharray");
+  });
+});
+
+describe("MapView with things that are held and lent", () => {
+  const map = { ...step11.puzzle.map, beacon: null };
+  const lamp = { type: "Lamp", id: 1 };
+  const lent = (mutable: boolean) => [
+    { item: lamp, owner: "lamp", given: false, borrowedBy: [{ name: "helper", mutable }] },
+  ];
+
+  it("draws a dotted tether for & and a solid one for &mut", () => {
+    const looking = render(<MapView map={map} robot={map.robot} holdings={lent(false)} />);
+    expect(looking).toContain('data-part="tether" data-mutable="false"');
+    expect(looking).toContain('stroke-dasharray="0.5 9"');
+    const changing = render(<MapView map={map} robot={map.robot} holdings={lent(true)} />);
+    expect(changing).toContain('data-part="tether" data-mutable="true"');
+    expect(changing).not.toContain('stroke-dasharray="0.5 9"');
+  });
+
+  it("says who holds what in its description", () => {
+    expect(describeMap(map, map.robot, false, [], lent(true))).toContain(
+      "Lamp belongs to lamp, and is borrowed by helper, changing.",
+    );
+  });
+
+  it("does not draw what has been given away", () => {
+    const given = [{ item: lamp, owner: "the pack", given: true, borrowedBy: [] }];
+    const svg = render(<MapView map={map} robot={map.robot} holdings={given} />);
+    expect(svg).not.toContain("held-item");
   });
 });

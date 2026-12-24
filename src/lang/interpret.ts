@@ -28,6 +28,7 @@ import {
   type UnaryExpr,
   type Variable,
 } from "./ast";
+import { borrowKind, Holdings } from "./holdings";
 import { digits } from "./lexer";
 import { patternMatches } from "./match";
 import {
@@ -63,6 +64,7 @@ class Interpreter {
   private tick: Tick | null = null;
   private variables = new Map<Variable, Value>();
   private items = 0;
+  private readonly holdings = new Holdings(this.events);
 
   constructor(private readonly host: Host | undefined) {}
 
@@ -78,7 +80,8 @@ class Interpreter {
     // The type checker lets no call happen outside an instruction, so this is our bug.
     if (!tick) throw new Error("Something happened outside any tick.");
     tick.recorded = true;
-    const event = { tick: tick.number, command, args, span };
+    if (command === "drop") this.holdings.drop(args[0] ?? null, tick.number);
+    const event = { tick: tick.number, command, args, span, holdings: [] };
     const answer = this.host?.(event) ?? null;
     const result = type.kind === "unit" ? null : (answer ?? this.made(type));
     this.events.push({ ...event, result });
@@ -128,7 +131,14 @@ class Interpreter {
     const value = variable ? this.variables.get(variable) : undefined;
     // The checks refuse a name with no value, so this is our bug.
     if (value === undefined) throw new Error("A variable was read before it had a value.");
+    if (variable) this.holdings.use(variable, this.tick?.number ?? null);
     return value;
+  }
+
+  // Gives a variable its value. during: the instruction is still being worked on.
+  private set(variable: Variable, value: Value, during = false): void {
+    this.variables.set(variable, value);
+    this.holdings.set(variable, value, during ? (this.tick?.number ?? null) : null);
   }
 
   // An instruction or a last value. An if, a loop or a block is not a tick itself.
@@ -143,11 +153,11 @@ class Interpreter {
         continue;
       }
       const { value, variable, span, pattern } = statement;
-      if (value) this.variables.set(variable, yield this.ticked(span, this.value(value)));
+      if (value) this.set(variable, yield this.ticked(span, this.value(value)));
       else this.end(this.begin(span));
       if (pattern) {
         const parts = listOf(this.read(variable));
-        pattern.variables.forEach((part, index) => this.variables.set(part, parts[index] ?? null));
+        pattern.variables.forEach((part, index) => this.set(part, parts[index] ?? null));
       }
     }
     return tail ? yield this.instruction(tail) : null;
@@ -193,7 +203,7 @@ class Interpreter {
         const list = listOf(this.read(variable));
         if (at >= list.length) throw PANIC;
         if (variable)
-          this.variables.set(variable, { list: list.map((item, i) => (i === at ? given : item)) });
+          this.set(variable, { list: list.map((item, i) => (i === at ? given : item)) }, true);
         return null;
       }
       case "index": {
@@ -236,7 +246,7 @@ class Interpreter {
         // The checks refuse a match that leaves out a value.
         if (!arm) throw new Error("No arm of a match took the value.");
         const [first] = arm.patterns;
-        if (first?.kind === "bind") this.variables.set(first.variable, value);
+        if (first?.kind === "bind") this.set(first.variable, value);
         return yield this.instruction(arm.body);
       }
       case "break":
@@ -286,7 +296,7 @@ class Interpreter {
         this.end(around);
       }
       if (next > last) return null;
-      this.variables.set(variable, items ? (items[next] ?? null) : next);
+      this.set(variable, items ? (items[next] ?? null) : next);
       next += 1;
       if (!(yield this.pass(body))) return null;
     }
@@ -296,14 +306,22 @@ class Interpreter {
     const values: Value[] = [];
     for (const arg of args) values.push(yield this.value(arg));
     if (target?.kind === "command") {
+      const { command } = target;
+      // A value named by its own variable shows that variable, and not the command too.
+      command.params.forEach(({ type, givenTo }, index) => {
+        if (borrowKind(type) !== null && args[index]?.kind === "name") return;
+        this.holdings.pass(values[index] ?? null, type, givenTo ?? name, this.tick?.number ?? 0);
+      });
       // No command takes (), so every value is one a trace can hold.
-      return this.record(name, values as TraceValue[], span, target.command.result);
+      return this.record(name, values as TraceValue[], span, command.result);
     }
     // The checks refuse a call of anything else.
     if (target?.kind !== "function") throw new Error(`There is no function called ${name}.`);
     const caller = this.variables;
-    this.variables = new Map(
-      target.item.params.map(({ variable }, index) => [variable, values[index] ?? null]),
+    const outside = this.holdings.enter(name);
+    this.variables = new Map();
+    target.item.params.forEach(({ variable }, index) =>
+      this.set(variable, values[index] ?? null, true),
     );
     try {
       return yield this.block(target.item.body);
@@ -312,6 +330,7 @@ class Interpreter {
       throw signal;
     } finally {
       this.variables = caller;
+      this.holdings.leave(outside);
     }
   }
 
@@ -378,7 +397,7 @@ class Interpreter {
     const { variable } = target;
     if (!variable) throw new Error(`There is no variable called ${target.name}.`);
     if (operator === "=") {
-      this.variables.set(variable, given);
+      this.set(variable, given, true);
       return null;
     }
     const sign = operator.slice(0, 1) as Sum;
@@ -386,6 +405,12 @@ class Interpreter {
     const now = Number(this.read(variable));
     this.variables.set(variable, sum(sign, now, Number(given), type, span));
     return null;
+  }
+
+  // Once the program has ended, for whatever reason.
+  finish(): TraceEvent[] {
+    this.holdings.finish();
+    return this.events;
   }
 
   *program({ body }: Program): Work {
@@ -437,10 +462,10 @@ export function interpret(
   try {
     drive(interpreter.program(program));
   } catch (signal) {
-    if (signal === TICKS_USED_UP) return { events: interpreter.events, stopped: "tickLimit" };
-    if (signal === PANIC) return { events: interpreter.events, stopped: "panic" };
+    if (signal === TICKS_USED_UP) return { events: interpreter.finish(), stopped: "tickLimit" };
+    if (signal === PANIC) return { events: interpreter.finish(), stopped: "panic" };
     // A return in the main program ends it.
     if (!(signal instanceof Return)) throw signal;
   }
-  return { events: interpreter.events, stopped: "finished" };
+  return { events: interpreter.finish(), stopped: "finished" };
 }

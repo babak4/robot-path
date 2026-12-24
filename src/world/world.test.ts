@@ -88,7 +88,8 @@ describe("simulate", () => {
         tick: 1,
         command: "walk",
         blockedBy: null,
-        crate: null,
+        crates: [],
+        holdings: [],
         action: null,
         problem: null,
         said: null,
@@ -122,7 +123,8 @@ describe("simulate", () => {
           tick: 1,
           command: "walk",
           blockedBy: "edge",
-          crate: null,
+          crates: [],
+          holdings: [],
           action: null,
           problem: null,
           said: null,
@@ -161,7 +163,8 @@ describe("simulate", () => {
         tick: 1,
         command: "walk",
         blockedBy: null,
-        crate: null,
+        crates: [],
+        holdings: [],
         action: null,
         problem: null,
         said: null,
@@ -180,7 +183,8 @@ describe("simulate", () => {
         tick: 1,
         command: "walk",
         blockedBy: "rock",
-        crate: null,
+        crates: [],
+        holdings: [],
         action: null,
         problem: null,
         said: null,
@@ -192,7 +196,8 @@ describe("simulate", () => {
         tick: 2,
         command: "turn_right",
         blockedBy: null,
-        crate: null,
+        crates: [],
+        holdings: [],
         action: null,
         problem: null,
         said: null,
@@ -204,7 +209,8 @@ describe("simulate", () => {
         tick: 3,
         command: "walk",
         blockedBy: null,
-        crate: null,
+        crates: [],
+        holdings: [],
         action: null,
         problem: null,
         said: null,
@@ -225,7 +231,7 @@ describe("simulate", () => {
 
   it("makes one frame with the robot unchanged for a line without a command", () => {
     const span = { start: 0, end: 7, line: 2 };
-    const idle = { tick: 4, command: null, args: [], result: null, span };
+    const idle = { tick: 4, command: null, args: [], result: null, holdings: [], span };
     expect(simulate(row("gg"), [idle])).toEqual([
       {
         robot: { x: 0, y: 0, facing: "east" },
@@ -233,7 +239,8 @@ describe("simulate", () => {
         tick: 4,
         command: null,
         blockedBy: null,
-        crate: null,
+        crates: [],
+        holdings: [],
         action: null,
         problem: null,
         said: null,
@@ -244,7 +251,7 @@ describe("simulate", () => {
 
   it("plays any other command a step declares in place, and says it was used", () => {
     const span = { start: 0, end: 0, line: 1 };
-    const other = { tick: 1, command: "jump", args: [], result: null, span };
+    const other = { tick: 1, command: "jump", args: [], result: null, holdings: [], span };
     const [frame] = simulate(row("g"), [other]);
     expect(frame?.said).toBe("Ferro uses jump.");
     expect(frame?.problem).toBeNull();
@@ -258,8 +265,8 @@ describe("simulate", () => {
       says: { receive: "Ferro hears '{result}'.", locate: "Ferro is at ({result})." },
     };
     const world = startWorld(map);
-    expect(world.host({ tick: 1, command: "receive", args: [], span })).toBe(" 97 ");
-    expect(world.host({ tick: 2, command: "locate", args: [], span })).toEqual({
+    expect(world.host({ tick: 1, command: "receive", args: [], holdings: [], span })).toBe(" 97 ");
+    expect(world.host({ tick: 2, command: "locate", args: [], holdings: [], span })).toEqual({
       list: [4, 3],
     });
     expect(world.frames.map((frame) => frame.said)).toEqual([
@@ -270,7 +277,7 @@ describe("simulate", () => {
 
   it("throws on a walk with no number of tiles, and does not stand still", () => {
     const span = { start: 0, end: 7, line: 1 };
-    const walk = { tick: 1, command: "walk", args: [], result: null, span };
+    const walk = { tick: 1, command: "walk", args: [], result: null, holdings: [], span };
     expect(() => simulate(row("gg"), [walk])).toThrow("walk");
   });
 });
@@ -341,7 +348,7 @@ describe("judge", () => {
 
   it("says that the robot did not move when only lines without commands ran", () => {
     const span = { start: 0, end: 7, line: 1 };
-    const idle = { tick: 1, command: null, args: [], result: null, span };
+    const idle = { tick: 1, command: null, args: [], result: null, holdings: [], span };
     const map = row("gggg");
     expect(judge(map, goal, simulate(map, [idle]), "finished")).toEqual(
       missed("Ferro did not move. The beacon is 3 tiles away."),
@@ -391,7 +398,7 @@ describe("crates and the drone", () => {
   ];
   // Ferro at the west end, the crate west of it, the drone three tiles east.
   const map = mapFromText(["gggggg"], { x: 1, y: 0, facing: "east" }, null, {
-    crate: { x: 0, y: 0 },
+    crates: [{ x: 0, y: 0 }],
     drone: { x: 5, y: 0 },
   });
   const goal: Goal = {
@@ -437,7 +444,7 @@ describe("crates and the drone", () => {
 
   it("picks up, scans and hands over the crate", () => {
     const { frames, outcome } = play("let c = pick_up();\nscan(&c);\nwalk(3);\ngive_to_drone(c);");
-    expect(frames.map((f) => [f.command, f.crate, f.action, f.problem])).toEqual([
+    expect(frames.map((f) => [f.command, f.crates.join(), f.action, f.problem])).toEqual([
       ["pick_up", "robot", null, null],
       ["scan", "robot", "scanning", null],
       ["walk", "robot", null, null],
@@ -458,7 +465,7 @@ describe("crates and the drone", () => {
   it("says why a command did not work", () => {
     const { frames, outcome } = play("let c = pick_up();\nscan(&c);\ngive_to_drone(c);");
     expect(frames.at(-1)?.problem).toBe("there was no drone beside Ferro");
-    expect(frames.at(-1)?.crate).toBe("robot");
+    expect(frames.at(-1)?.crates).toEqual(["robot"]);
     expect(outcome).toEqual({
       reached: false,
       message:
@@ -471,6 +478,27 @@ describe("crates and the drone", () => {
     expect(play("let c = pick_up();", away).frames[0]?.problem).toBe(
       "there was no crate beside Ferro",
     );
+  });
+
+  it("keeps several crates apart", () => {
+    const two = { ...map, robot: { x: 2, y: 0, facing: "east" as const } };
+    const on = {
+      ...two,
+      crates: [
+        { x: 1, y: 0 },
+        { x: 2, y: 1 },
+      ],
+      tiles: [...map.tiles, ...map.tiles],
+    };
+    const both = "let a = pick_up();\nlet b = pick_up();\nscan(&b);\nwalk(2);\ngive_to_drone(a);";
+    expect(play(both, on).frames.map((f) => f.crates.join())).toEqual([
+      "robot,ground",
+      "robot,robot",
+      "robot,robot",
+      "robot,robot",
+      "robot,robot",
+      "drone,robot",
+    ]);
   });
 
   it("is blocked by the crate on the ground and by the drone", () => {
@@ -500,7 +528,7 @@ describe("a goal of tasks, when another command fails", () => {
     { name: "give_to_drone", params: [{ name: "item", type: crate }], result: { kind: "unit" } },
   ];
   const map = mapFromText(["gggggg"], { x: 1, y: 0, facing: "east" }, null, {
-    crate: { x: 0, y: 0 },
+    crates: [{ x: 0, y: 0 }],
     drone: { x: 5, y: 0 },
   });
   const goal: Goal = {
@@ -529,7 +557,8 @@ describe("a goal of tasks, when another command fails", () => {
     if (result.kind !== "trace") throw new Error("Not a program");
     expect(judge(map, goal, simulate(map, result.events), result.stopped)).toEqual({
       reached: false,
-      message: "On line 2, Ferro was already carrying the crate.",
+      message:
+        "On line 2, Ferro was already carrying the crate. Ferro still needs to scan the crate.",
     });
   });
 });

@@ -37,7 +37,7 @@ const says = {
 
 // Bo's buried supplies are drawn as a crate. open_cache works only beside it.
 const dunes = (rows: string[], robot: MapSpec["robot"], cache: Position): MapSpec => ({
-  ...mapFromText(rows, robot, null, { crate: cache }),
+  ...mapFromText(rows, robot, null, { crates: [cache] }),
   near: { open_cache: cache },
   says,
 });

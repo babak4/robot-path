@@ -51,6 +51,19 @@ export type TraceEvent = {
   args: Value[];
   result: Value | null; // what the command gave back; null for ()
   span: Span; // the call, or the statement or condition
+  // Who holds what as this happens. A borrow is known to have ended only once the program
+  // has, so the list is empty until then, and is filled in place.
+  holdings: Holding[];
+};
+
+// Who owns an item, and who has borrowed it. owner is a variable, such as "crate_a" or
+// "part in service" for one inside a function, or whoever was given the item, such as
+// "the drone". given is true for the second kind.
+export type Holding = {
+  item: Item;
+  owner: string;
+  given: boolean;
+  borrowedBy: { name: string; mutable: boolean }[];
 };
 
 // Called for every event as it happens. Its answer is what the command gives back, and

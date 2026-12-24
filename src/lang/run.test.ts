@@ -91,9 +91,16 @@ describe("running a program", () => {
       kind: "trace",
       stopped: "finished",
       events: [
-        { tick: 1, command: "walk", args: [2], result: null, span: span(0, 7, 1) },
-        { tick: 2, command: "turn_left", args: [], result: null, span: span(9, 20, 2) },
-        { tick: 3, command: "walk", args: [6], result: null, span: span(22, 29, 3) },
+        { tick: 1, command: "walk", args: [2], result: null, holdings: [], span: span(0, 7, 1) },
+        {
+          tick: 2,
+          command: "turn_left",
+          args: [],
+          result: null,
+          holdings: [],
+          span: span(9, 20, 2),
+        },
+        { tick: 3, command: "walk", args: [6], result: null, holdings: [], span: span(22, 29, 3) },
       ],
     });
   });
@@ -115,8 +122,8 @@ describe("running a program", () => {
 
   it("ticks once for a line that runs without a command", () => {
     expect(trace("let distance = 2;\nwalk(distance);").events).toEqual([
-      { tick: 1, command: null, args: [], result: null, span: span(0, 16, 1) },
-      { tick: 2, command: "walk", args: [2], result: null, span: span(18, 32, 2) },
+      { tick: 1, command: null, args: [], result: null, holdings: [], span: span(0, 16, 1) },
+      { tick: 2, command: "walk", args: [2], result: null, holdings: [], span: span(18, 32, 2) },
     ]);
   });
 
