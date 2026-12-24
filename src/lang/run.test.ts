@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { commands as corpusCommands } from "../../lang-corpus/commands";
+import { Flow } from "./flow";
 import {
   run,
   RUST_NAMES_VERSION,
@@ -884,11 +885,31 @@ describe("how long checking takes", () => {
     30_000,
   );
 
-  // Machines differ in speed, so these set one run against another on the same machine.
-  // Eight times the length takes about eight times as long if the time grows with the
-  // length, and sixty-four times as long if it grows with the square of it.
-  const quickest = (source: string) =>
-    Math.min(...Array.from({ length: 3 }, () => milliseconds(source)));
+  // How often a run asks the graph of its blocks about one of them. This counts the work of
+  // walking it and, unlike the time that takes, is the same on every machine.
+  const looks = (source: string): number => {
+    type Ask = (this: Flow, ...blocks: number[]) => unknown;
+    const flow = Flow.prototype as unknown as Record<string, Ask>;
+    const real = ["next", "previous", "points", "blockDominates"].map(
+      (name) => [name, flow[name] as Ask] as const,
+    );
+    let count = 0;
+    for (const [name, ask] of real) {
+      flow[name] = function (...blocks) {
+        count += 1;
+        return ask.apply(this, blocks);
+      };
+    }
+    try {
+      expect(run(source, corpusCommands).kind).toBe("error");
+    } finally {
+      for (const [name, ask] of real) flow[name] = ask;
+    }
+    return count;
+  };
+
+  // Eight times the length asks about eight times as often if the work grows with the
+  // length, and sixty-four times as often if it grows with the square of it.
   it.each([
     [
       "uses in branches of a value given away",
@@ -920,13 +941,17 @@ describe("how long checking takes", () => {
         lines(n, (i) => `give(a${i});`) +
         "\n}",
     ],
+    [
+      "values that have none yet",
+      250,
+      (n: number) => lines(n, (i) => `let a${i}: u32;\nwalk(a${i});`),
+    ],
   ])(
-    "takes time about in line with the length, for %s",
+    "walks the graph about in line with the length, for %s",
     (_, count, program) => {
-      expect(run(program(8 * count), corpusCommands).kind).toBe("error");
-      // Under a few milliseconds the clock says more about the machine than the program.
-      const short = Math.max(quickest(program(count)), 5);
-      expect(quickest(program(8 * count))).toBeLessThan(24 * short);
+      const short = looks(program(count));
+      expect(short).toBeGreaterThan(0);
+      expect(looks(program(8 * count))).toBeLessThan(16 * short);
     },
     60_000,
   );
