@@ -39,6 +39,8 @@ On the machine where this was built, `.superpowers/sdd/2026-12-23-m2-ownership-c
 
 ### Questions for the owner
 
+**Answered on 24 December, in issue #5:** both limits are acceptable. Leave them as they are.
+
 1. **Returned references (E0515).** The game judges a function that gives back a reference to its own variable in one place. Most functions that do so in several places are `unsupported`, such as `if c { return r; } r` and `if c { return &x; } &x`. So is `if c { return p; } return view(&mut x);`. rustc chooses its line and words from its own block numbers, and copying that by experiment gave wrong answers three times. The exact list is at the top of `src/lang/given-back.ts`. rustc rejects all of these programs, so no working code is refused by this list. Is that enough for level 5?
 2. **A value given away on two paths, then used again (E0382).** `for i in 0..3 { if i == 0 { give(a); } else { give(a); } }` is `unsupported`, because rustc's order of reports is not copied. Should it be judged?
 
