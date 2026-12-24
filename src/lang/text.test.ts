@@ -103,6 +103,8 @@ describe("conversion", () => {
   it.each([
     "let s = receive();\nlet n = s.parse().unwrap();",
     'let b: bool = "true".parse().unwrap();',
+    // rustc may still ask for the type here, as the other error is in another body.
+    "fn f() -> u32 {\n  true\n}\nlet s = receive();\nlet n = s.parse().unwrap();",
     "let n = 5.unwrap();",
   ])("%s is unsupported", (source) => {
     expect(run(source, commands).kind).toBe("unsupported");

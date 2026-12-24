@@ -135,7 +135,10 @@ class Checker {
   tainted = false;
   private readonly expressions: [Expr, Ty][] = [];
   private negations: { span: Span; ty: Ty }[] = [];
-  private parses: { expr: MethodExpr; ok: Ty }[] = [];
+  private parses: { expr: MethodExpr; ok: Ty; body: number }[] = [];
+  // Which body is being checked, and how many errors each body has, for parse.
+  bodyIndex = 0;
+  readonly bodyErrors: number[] = [];
   private writtenByIndex: { variable: Variable; span: Span }[] = [];
   private readonly lentVariables = new Set<Variable>();
   private loops: (Loop | null)[] = []; // null stands for the condition of a while
@@ -405,7 +408,7 @@ class Checker {
       const ok: Ty = expr.turbofish
         ? this.fromRust(expr.turbofish.type)
         : { kind: "open", settled: null };
-      this.parses.push({ expr, ok });
+      this.parses.push({ expr, ok, body: this.bodyIndex });
       return { kind: "result", ok };
     }
     return { usize: USIZE, "&str": STR, String: STRING, unit: UNIT }[found.result];
@@ -1031,10 +1034,11 @@ class Checker {
     }
     // rustc asks for the type when nothing settles it (E0284), in words we have not
     // copied. We parse only whole numbers.
-    for (const { expr, ok } of this.parses) {
+    for (const { expr, ok, body } of this.parses) {
       const kind = resolve(ok).kind;
-      // After another error rustc does not ask, and the program will not run.
-      if (!isNumberKind(kind) && this.errors.length > 0) continue;
+      // After another error in the same body rustc does not ask, and the program will
+      // not run.
+      if (!isNumberKind(kind) && (this.bodyErrors[body] ?? 0) > 0) continue;
       if (!isNumberKind(kind)) {
         const advice = "Write the type, like this: let number: u32 = text.parse().unwrap();";
         throw new Unsupported(expr.span, "parse into this kind of value", advice);
@@ -1081,6 +1085,8 @@ export function typecheck(program: Program): Checked {
     const before = checker.errors.length;
     checker.tainted = false;
     check();
+    checker.bodyErrors[checker.bodyIndex] = checker.errors.length - before;
+    checker.bodyIndex += 1;
     if (checker.errors.length > before || checker.tainted) failed.add(body);
   };
   judge(program.body, () => checker.main(program.body));
