@@ -237,6 +237,10 @@ class Lowering {
         if (expr.operator === "-" && expr.operand.kind !== "number") this.cut();
         return this.assign(to, span);
       }
+      case "cast":
+        // A cast never stops the program: it keeps the lowest bits.
+        this.use(this.operand(expr.value), expr.value.span);
+        return this.assign(to, span);
       case "binary":
         return this.binary(expr, to);
       case "assign": {

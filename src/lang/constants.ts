@@ -2,6 +2,7 @@
 // one of them overflows or divides by zero. rustc has lints that do the same, in ways
 // that we do not copy. So we look everywhere, also in code that never runs.
 import {
+  cast,
   compare,
   invert,
   isSum,
@@ -233,6 +234,13 @@ class Constants {
         return expr.variable ? this.values.get(expr.variable) : undefined;
       case "unary":
         return this.unary(expr);
+      case "cast": {
+        const value = this.follow(expr.value);
+        const type = numberType(expr.to.type);
+        // A number too big for its type stays so: rustc's lint on it is enough.
+        if (value === TOO_BIG) return TOO_BIG;
+        return typeof value === "number" && type ? cast(value, type, expr.span) : undefined;
+      }
       case "binary":
         return this.binary(expr);
       case "assign":

@@ -6,6 +6,7 @@ import type {
   BlockExpr,
   BorrowExpr,
   CallExpr,
+  CastExpr,
   Expr,
   ForExpr,
   FunctionItem,
@@ -172,6 +173,8 @@ class Checker {
         return this.call(expr);
       case "unary":
         return this.unary(expr, wanted);
+      case "cast":
+        return this.cast(expr);
       case "binary":
         return this.binary(expr);
       case "assign": {
@@ -236,6 +239,21 @@ class Checker {
     const ty = (suffix && suffixes[suffix]) || newInt();
     this.literals.push({ expr, ty, negated: false, givenTo: null, excludedEnd: false });
     return ty;
+  }
+
+  // as between the number types. rustc gives a number written straight before as the
+  // type it is cast to, so 300 as u8 is too big for a u8.
+  private cast({ value, to, span }: CastExpr): Ty {
+    const target = this.fromRust(to.type);
+    if (value.kind === "number") {
+      unify(this.number(value), target);
+      return target;
+    }
+    const ty = resolve(this.typeOf(value, null));
+    if (ty.kind !== "error" && !isNumber(ty)) {
+      throw new Unsupported(span, "as with a value that is not a whole number");
+    }
+    return target;
   }
 
   private unary({ operator, operand, span }: UnaryExpr, wanted: Wanted): Ty {

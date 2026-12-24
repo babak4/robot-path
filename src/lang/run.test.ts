@@ -660,6 +660,25 @@ describe("what M2 does not cover yet", () => {
   });
 });
 
+describe("as", () => {
+  const u8 = { kind: "u8" } as const;
+  const setRange = { name: "set_range", params: [{ name: "tiles", type: u8 }], result: unit };
+  const args = (source: string) => {
+    const result = run(source, [...commands, setRange]);
+    return result.kind === "trace" ? result.events.flatMap((event) => event.args) : result;
+  };
+  it("keeps the lowest bits, as Rust does", () => {
+    expect(args("let x: i32 = -1;\nwalk(x as u32);")).toEqual([4294967295]);
+    expect(args("set_range(300u32 as u8);")).toEqual([44]);
+    expect(args("let n = 3000000000u32 as i32;\nwalk((n as u8) as u32);")).toEqual([0]);
+    expect(args("let n: u8 = 7;\nwalk(n as usize as u32 * 2);")).toEqual([14]);
+  });
+  it.each(["let b = true as u8;", "let n = 1 as bool;", "let b = 1 as u8 < 2;"])(
+    "%s is unsupported",
+    (source) => expect(run(source, commands).kind).toBe("unsupported"),
+  );
+});
+
 describe("arithmetic_overflow", () => {
   const u8 = { kind: "u8" } as const;
   const setRange = { name: "set_range", params: [{ name: "tiles", type: u8 }], result: unit };

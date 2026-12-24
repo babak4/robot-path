@@ -409,7 +409,7 @@ class Parser {
   }
 
   private binary(lowest: number, noStruct: boolean): Expr {
-    let left = this.unary(noStruct);
+    let left = this.cast(noStruct);
     for (let token = this.peek(); token; token = this.peek()) {
       const precedence = PRECEDENCE[token.text];
       if (precedence === undefined || precedence < lowest) break;
@@ -424,6 +424,24 @@ class Parser {
       }
     }
     return left;
+  }
+
+  // as binds more tightly than any sum, and less tightly than - and !.
+  private cast(noStruct: boolean): Expr {
+    let value = this.unary(noStruct);
+    for (let keyword = this.take("as"); keyword; keyword = this.take("as")) {
+      const at = this.peek();
+      const to = this.nested(keyword.span, () => this.typeNode());
+      if (!["u8", "u32", "usize", "i32"].includes(to.type.kind)) {
+        this.refuse(at ?? keyword, "as with a type that is not a whole number");
+      }
+      const after = this.peek();
+      // rustc reads a < after a type as the start of <T>.
+      if (after && (after.text === "<" || after.text === "<<")) this.refuse(after);
+      const span = this.spanFrom(value.span);
+      value = this.node({ kind: "cast", value, to, span, type: null });
+    }
+    return value;
   }
 
   private unary(noStruct: boolean): Expr {
@@ -453,7 +471,7 @@ class Parser {
     if (!next) return expr;
     if (expr.kind === "name") this.afterName(expr, next, noStruct);
     else if (next.text === ".") this.refuse(next, "a decimal number");
-    if (["(", "[", "?", "as"].includes(next.text)) this.refuse(next);
+    if (["(", "[", "?"].includes(next.text)) this.refuse(next);
     return expr;
   }
 

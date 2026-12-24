@@ -3,7 +3,7 @@
 // Each method is a generator: to have something worked out, it yields the generator
 // that does it, and run() keeps them on a list of its own. So even very deep recursion
 // in the player's program cannot use up the JavaScript stack.
-import { compare, invert, isSum, negate, numberType, sum, type Sum } from "./arithmetic";
+import { cast, compare, invert, isSum, negate, numberType, sum, type Sum } from "./arithmetic";
 import {
   isBlockLike,
   type AssignExpr,
@@ -152,6 +152,10 @@ class Interpreter {
         return yield this.call(expr);
       case "unary":
         return yield this.unary(expr);
+      case "cast": {
+        const value = Number(yield this.value(expr.value));
+        return cast(value, numberType(expr.to.type) ?? "i32", expr.span);
+      }
       case "binary":
         return yield this.binary(expr);
       case "assign":

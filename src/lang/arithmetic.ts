@@ -110,3 +110,15 @@ export function compare(
       return left >= right;
   }
 }
+
+// value as type, which keeps the lowest bits, as Rust does.
+export function cast(value: number, type: NumberType, span: Span): number {
+  const whole = BigInt(value);
+  if (type === "i32") return Number(BigInt.asIntN(32, whole));
+  const bits = { u8: 8, u32: 32, usize: 64 }[type];
+  const result = BigInt.asUintN(bits, whole);
+  if (result > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Unsupported(span, "a number too big to follow");
+  }
+  return Number(result);
+}
