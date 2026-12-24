@@ -3,9 +3,9 @@
 // are taken only if no other way shows a move, and the value was there on every way in.
 //
 // One answer is worked out for all the places at once, block by block, so that a value
-// used thousands of times is not walked back from thousands of times. It is worked out for
-// all the variables at once too, so that thousands of values are not walked through the
-// blocks one by one.
+// used thousands of times is not walked back from thousands of times. Past the first few
+// variables, it is worked out for the rest at once too, so that thousands of values are
+// not walked through the blocks one by one.
 import type { Graph, Local, Point } from "./cfg";
 import { writes, type At, type Flow } from "./flow";
 import { Unsupported } from "./lexer";
@@ -33,13 +33,27 @@ const without = (set: bigint, taken: bigint) => {
 // gains those in gen. touched has a bit for each variable that the block does things to.
 type Effects = { kill: bigint[]; gen: bigint[]; touched: bigint[] };
 
-// The moves of every variable that may reach the start of each block, one bit for each,
-// and the bits that changed in each pass over the blocks.
+// The moves that may reach the start of each block, one bit for each, and the bits that
+// changed in each pass over the blocks.
 type Reach = { sets: Sets; changed: bigint[] };
+
+// Walks of the blocks for some variables together. A bit in onward and any stands for one
+// of their moves, and a bit in clean for one of the variables.
+type Group = {
+  effects: Effects;
+  onward: Reach | null; // without the steps back round a loop
+  any: Reach | null; // by any way
+  clean: Sets | null; // the variables that a way from the start leaves alone
+};
 
 // Past these, a program takes too long to check. No player writes one.
 const MOST_MOVES_AT_ONCE = 64;
 const MOST_BLOCKS_LOOKED_AT = 20_000_000;
+
+// The first variables asked about are each walked alone, which is all that most programs
+// need. Each block costs more the more variables are walked at once, so only the rest are
+// walked together.
+const MOST_WALKED_ALONE = 8;
 
 class Variable {
   readonly touches = new Map<number, Touch[]>(); // by block, in order
@@ -49,15 +63,14 @@ class Variable {
   // The blocks of touches and of uses, each list in the order of flow.blocks.
   touchedIn: number[] | null = null;
   readonly usedIn: number[] = [];
-  // Where its moves start among the bits for the moves of all variables.
+  // The walks it is part of, once it is, and where its moves and its own bit are there.
+  group: Group | null = null;
   offset = 0;
+  number = 0;
   // The walks that have been counted against the limit for this variable.
   readonly counted = new Set<"onward" | "clean" | "any">();
 
-  // number is its bit among the variables.
-  constructor(readonly number: number) {}
-
-  // The bits for its moves, among those of all variables.
+  // The bits for its moves, among those of its group.
   mask(): bigint {
     return ((1n << BigInt(this.moves.length)) - 1n) << BigInt(this.offset);
   }
@@ -78,11 +91,7 @@ function lastBefore<T>(list: T[], index: number, of: (item: T) => number): numbe
 
 export class Moves {
   private readonly variables = new Map<Local, Variable>();
-  // Worked out when first asked for, since a program with no mistake never asks.
-  private done: Effects | null = null;
-  private onward: Reach | null = null; // without the steps back round a loop
-  private any: Reach | null = null; // by any way
-  private clean: Sets | null = null; // the variables that a way from the start leaves alone
+  private alone = 0; // the variables walked by themselves
   private looked = 0;
 
   constructor(private readonly flow: Flow) {
@@ -106,7 +115,7 @@ export class Moves {
 
   private of(local: Local): Variable {
     let variable = this.variables.get(local);
-    if (!variable) this.variables.set(local, (variable = new Variable(this.variables.size)));
+    if (!variable) this.variables.set(local, (variable = new Variable()));
     return variable;
   }
 
@@ -116,18 +125,26 @@ export class Moves {
     else variable.touches.set(block, [touch]);
   }
 
-  // The last thing done to a variable in a block is what is left of it at the end.
-  private effects(): Effects {
-    if (this.done) return this.done;
-    const kill: bigint[] = [];
-    const gen: bigint[] = [];
-    const touched: bigint[] = [];
+  private groupOf(variable: Variable): Group {
+    if (variable.group) return variable.group;
+    if (this.alone++ < MOST_WALKED_ALONE) return this.group([variable]);
+    return this.group([...this.variables.values()].filter((other) => !other.group));
+  }
+
+  // Gets walks ready for these variables. The last thing done to a variable in a block is
+  // what is left of it at the end.
+  private group(variables: Variable[]): Group {
+    const effects: Effects = { kill: [], gen: [], touched: [] };
+    const group: Group = { effects, onward: null, any: null, clean: null };
+    const { kill, gen, touched } = effects;
     let offset = 0;
-    for (const variable of this.variables.values()) {
+    variables.forEach((variable, number) => {
+      variable.group = group;
+      variable.number = number;
       variable.offset = offset;
       offset += variable.moves.length;
       const mask = variable.mask();
-      const bit = 1n << BigInt(variable.number);
+      const bit = 1n << BigInt(number);
       for (const [block, touches] of variable.touches) {
         touched[block] = union(touched[block] ?? 0n, bit);
         kill[block] = union(kill[block] ?? 0n, mask);
@@ -136,8 +153,8 @@ export class Moves {
           gen[block] = union(gen[block] ?? 0n, 1n << BigInt(variable.offset + move));
         }
       }
-    }
-    return (this.done = { kill, gen, touched });
+    });
+    return group;
   }
 
   private count(blocks: number, span: Span): void {
@@ -147,9 +164,8 @@ export class Moves {
     }
   }
 
-  private spread(onward: boolean): Reach {
+  private spread({ kill, gen }: Effects, onward: boolean): Reach {
     const { flow } = this;
-    const { kill, gen } = this.effects();
     const sets: Sets = [];
     const changed: bigint[] = [];
     for (let again = true; again;) {
@@ -183,10 +199,17 @@ export class Moves {
   // walk for this variable alone would look at: a walk is over once a pass changes nothing
   // of the variable's.
   private reached(variable: Variable, walk: "onward" | "any", block: number, span: Span): bigint {
-    const reach = (this[walk] ??= this.spread(walk === "onward"));
+    const first = !variable.counted.has(walk);
+    variable.counted.add(walk);
+    // Nothing is done to it, so there is no move to find, and one pass would show that.
+    if (variable.touches.size === 0) {
+      if (first) this.count(this.flow.blocks.length, span);
+      return 0n;
+    }
+    const group = this.groupOf(variable);
+    const reach = (group[walk] ??= this.spread(group.effects, walk === "onward"));
     const mask = variable.mask();
-    if (!variable.counted.has(walk)) {
-      variable.counted.add(walk);
+    if (first) {
       let passes = 1;
       while (((reach.changed[passes - 1] ?? 0n) & mask) !== 0n) passes++;
       this.count(passes * this.flow.blocks.length, span);
@@ -194,9 +217,8 @@ export class Moves {
     return ((reach.sets[block] ?? 0n) & mask) >> BigInt(variable.offset);
   }
 
-  private cleanSets(): Sets {
+  private cleanSets({ touched }: Effects): Sets {
     const { flow } = this;
-    const { touched } = this.effects();
     const clean: Sets = [];
     for (const block of flow.blocks) {
       // At the start every variable has been left alone, so every bit is set.
@@ -220,8 +242,9 @@ export class Moves {
     }
     // There is a way to every block, and it does nothing to a variable never touched.
     if (variable.touches.size === 0) return true;
-    this.clean ??= this.cleanSets();
-    return ((this.clean[block] ?? 0n) & (1n << BigInt(variable.number))) !== 0n;
+    const group = this.groupOf(variable);
+    const clean = (group.clean ??= this.cleanSets(group.effects));
+    return ((clean[block] ?? 0n) & (1n << BigInt(variable.number))) !== 0n;
   }
 
   private sites(variable: Variable, set: bigint, back: boolean, span: Span): Site[] {
