@@ -54,6 +54,33 @@ describe("command", () => {
       expect(rustSignature(command(rust))).toBe(rust);
     }
   });
+  it("reads slices, Vec and Option", () => {
+    const u32 = { kind: "u32" };
+    const slice = { kind: "slice", of: u32 };
+    expect(
+      command("fn tie(part: &[u32], other: &mut [u32])").params.map(({ type }) => type),
+    ).toEqual([
+      { kind: "ref", mutable: false, to: slice },
+      { kind: "ref", mutable: true, to: slice },
+    ]);
+    expect(command("fn crew_list() -> Vec<String>").result).toEqual({
+      kind: "vec",
+      of: { kind: "String" },
+    });
+    expect(command("fn find_part(name: &str) -> Option<Part>").result).toEqual({
+      kind: "option",
+      of: { kind: "named", name: "Part" },
+    });
+    for (const rust of [
+      "fn tie(part: &[u32])",
+      "fn mark(part: &mut [u32])",
+      "fn crew_list() -> Vec<String>",
+      "fn find_part(name: &str) -> Option<Part>",
+      "fn sort(rows: Vec<(u32, bool)>)",
+    ]) {
+      expect(rustSignature(command(rust))).toBe(rust);
+    }
+  });
   it("refuses a type the game does not know", () => {
     expect(() => command("fn f(x: f64)")).toThrow(/does not know: f64/);
   });
@@ -79,5 +106,21 @@ describe("wrapForRustc", () => {
     expect(program).toContain("fn read_sign() -> String { String::new() }");
     expect(program).toContain("fn where_am_i() -> (u32, bool) { (0, false) }");
     expect(program).toContain("fn row() -> [u8; 3] { [0, 0, 0] }");
+  });
+  it("gives an empty Vec, None and the types inside them", () => {
+    const { program } = wrapForRustc("", [
+      command("fn crew_list() -> Vec<String>"),
+      command("fn find_part(name: &str) -> Option<Part>"),
+    ]);
+    expect(program).toContain("struct Part;");
+    expect(program).toContain("fn crew_list() -> Vec<String> { Vec::new() }");
+    expect(program).toContain("fn find_part(name: &str) -> Option<Part> { None }");
+  });
+  it("makes only the cloneable types cloneable", () => {
+    const commands = [command("fn take_map() -> Map"), command("fn take_battery() -> Battery")];
+    const { program, lineOffset } = wrapForRustc("walk(1);", commands, ["Map"]);
+    expect(program).toContain("#[derive(Clone)]\nstruct Map;");
+    expect(program).not.toContain("#[derive(Clone)]\nstruct Battery;");
+    expect(program.split("\n")[lineOffset]).toBe("walk(1);");
   });
 });

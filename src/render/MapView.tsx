@@ -1,13 +1,20 @@
 import type { JSX } from "preact";
+import type { Holding } from "../lang";
+import { borrowWords, itemName } from "../world";
 import type { CratePlace, MapSpec, Position, Robot, Tile } from "../world";
 import { drawOrder, groundCentre, tileTop } from "./iso";
+import { HeldItems, Tethers } from "./Tethers";
 import {
   Backdrop,
   Beacon,
   Cache,
   CarriedCrate,
+  carriedAt,
+  CRATE_SIDE,
   Crystal,
   Drone,
+  DRONE_CRATE,
+  GROUND_CRATE,
   GroundCrate,
   RadioMast,
   ReachedBadge,
@@ -20,20 +27,35 @@ import {
   Underside,
 } from "./sprites";
 
+const onGround = (map: MapSpec): CratePlace[] => (map.crates ?? []).map(() => "ground");
+
 // The picture's text for someone who cannot see it. Columns and rows count from 1.
 export function describeMap(
   map: MapSpec,
   robot: Robot,
   reached = false,
-  crate: CratePlace = map.crate ? "ground" : null,
+  crates = onGround(map),
+  holdings: Holding[] = [],
 ): string {
   const place = ({ x, y }: Position) => `column ${x + 1}, row ${y + 1}`;
   const parts = [`Map: Ferro is at ${place(robot)}, facing ${robot.facing}.`];
-  if (crate === "robot") parts.push("Ferro is carrying the crate.");
-  if (crate === "ground" && map.crate) parts.push(`The crate is at ${place(map.crate)}.`);
+  const named = (index: number) => (crates.length > 1 ? `crate ${index + 1}` : "the crate");
+  const held = (by: CratePlace) =>
+    crates.flatMap((where, index) => (where === by ? [named(index)] : [])).join(" and ");
+  if (held("robot")) parts.push(`Ferro is carrying ${held("robot")}.`);
+  map.crates?.forEach((at, index) => {
+    if (crates[index] !== "ground") return;
+    const name = named(index);
+    parts.push(`${name.charAt(0).toUpperCase()}${name.slice(1)} is at ${place(at)}.`);
+  });
   if (map.drone) {
-    const holding = crate === "drone" ? ", holding the crate" : "";
+    const holding = held("drone") ? `, holding ${held("drone")}` : "";
     parts.push(`The drone is at ${place(map.drone)}${holding}.`);
+  }
+  for (const holding of holdings) {
+    const lent = borrowWords(holding);
+    const borrowed = lent ? `, and is borrowed by ${lent}` : "";
+    parts.push(`${itemName(holding, map)} belongs to ${holding.owner}${borrowed}.`);
   }
   const tilesOf = (wanted: Tile) =>
     map.tiles.flatMap((row, y) => row.flatMap((tile, x) => (tile === wanted ? [{ x, y }] : [])));
@@ -88,7 +110,7 @@ function placed(key: string, object: string, spot: { x: number; y: number }, sha
   );
 }
 
-function standingOn(map: MapSpec, crate: CratePlace): Standing[] {
+function standingOn(map: MapSpec, crates: CratePlace[]): Standing[] {
   const isShip = (x: number, y: number) => map.tiles[y]?.[x] === "ship";
   const onTile = (at: Position, tile: Tile): Standing[] => {
     const key = `${tile}-${at.x}-${at.y}`;
@@ -117,9 +139,47 @@ function standingOn(map: MapSpec, crate: CratePlace): Standing[] {
   const add = (key: string, at: Position, shape: JSX.Element) =>
     things.push({ at, node: placed(key, key, groundCentre(at, tileAt(map, at)), shape) });
   if (map.beacon) add("beacon", map.beacon, <Beacon />);
-  if (map.crate && crate === "ground") add("crate", map.crate, <GroundCrate />);
-  if (map.drone) add("drone", map.drone, <Drone holding={crate === "drone"} />);
+  map.crates?.forEach((at, index) => {
+    if (crates[index] !== "ground") return;
+    const node = placed(
+      `crate-${index}`,
+      "crate",
+      groundCentre(at, tileAt(map, at)),
+      <GroundCrate />,
+    );
+    things.push({ at, node });
+  });
+  if (map.drone) add("drone", map.drone, <Drone holding={crates.includes("drone")} />);
   return [...scenery, ...things];
+}
+
+// The ids of the crates that Ferro carries, the lowest one first.
+const carriedIds = (crates: CratePlace[]) =>
+  crates.flatMap((where, index) => (where === "robot" ? [index + 1] : []));
+
+// Where a line to a crate of the map ends: on the crate, wherever it is now. spot is the
+// middle of Ferro's tile. Null for anything that is not one of the map's crates.
+function crateEnd(
+  map: MapSpec,
+  crates: CratePlace[],
+  spot: Position,
+  { item }: Holding,
+): Position | null {
+  const at = map.crates?.[item.id - 1];
+  if (item.type !== "Crate" || !at) return null;
+  const onCrate = (tile: Position, foot: Position, scale = 1) => ({
+    x: tile.x + foot.x + CRATE_SIDE.x * scale,
+    y: tile.y + foot.y + CRATE_SIDE.y * scale,
+  });
+  const where = crates[item.id - 1];
+  if (where === "robot") {
+    const foot = carriedAt(carriedIds(crates).indexOf(item.id));
+    return onCrate(spot, foot, foot.scale);
+  }
+  if (where === "drone") {
+    return map.drone ? onCrate(groundCentre(map.drone, tileAt(map, map.drone)), DRONE_CRATE) : null;
+  }
+  return onCrate(groundCentre(at, tileAt(map, at)), GROUND_CRATE);
 }
 
 type Props = {
@@ -127,7 +187,8 @@ type Props = {
   robot: Robot;
   sliding?: boolean; // false when the robot is put back, so that it does not glide there
   reached?: boolean; // the run is over and the goal is met
-  crate?: CratePlace; // where the crate is now, if the map has one
+  crates?: CratePlace[]; // where the map's crates are now
+  holdings?: Holding[]; // drawn as what Ferro holds, with a line to whoever borrows it
   scanning?: boolean;
 };
 
@@ -136,23 +197,28 @@ export function MapView({
   robot,
   sliding = false,
   reached = false,
-  crate = map.crate ? "ground" : null,
+  crates = onGround(map),
+  holdings = [],
   scanning = false,
 }: Props): JSX.Element {
   const tiles = map.tiles.flatMap((row, y) => row.map((_, x) => ({ x, y, ...ground(map, x, y) })));
-  const standing = standingOn(map, crate);
+  const standing = standingOn(map, crates);
   // The robot goes last, so it is drawn over anything on its own tile.
   const order = drawOrder([...standing.map((thing) => thing.at), robot]);
   const robotPlace = order.indexOf(standing.length);
   const nodes = (indexes: number[]) => indexes.map((index) => standing[index]?.node);
   const spot = groundCentre(robot, tileAt(map, robot));
+  // The map's own crates have a drawing already.
+  const held = holdings.filter(
+    ({ item, given }) => !given && !(map.crates && item.type === "Crate"),
+  );
 
   return (
     <svg
       class="map-view"
       viewBox="0 0 640 560"
       role="img"
-      aria-label={describeMap(map, robot, reached, crate)}
+      aria-label={describeMap(map, robot, reached, crates, holdings)}
     >
       <Backdrop />
       <Underside width={map.tiles[0]?.length ?? 0} height={map.tiles.length} />
@@ -174,10 +240,20 @@ export function MapView({
         <g data-testid="robot" data-x={robot.x} data-y={robot.y} data-facing={robot.facing}>
           {scanning && <ScanRing />}
           <RobotSprite facing={robot.facing} />
-          {crate === "robot" && <CarriedCrate />}
+          {carriedIds(crates).map((id, level) => (
+            <CarriedCrate key={id} id={id} level={level} />
+          ))}
+          <HeldItems holdings={held} map={map} />
         </g>
       </g>
       <g>{nodes(order.slice(robotPlace + 1))}</g>
+      <Tethers
+        holdings={holdings}
+        map={map}
+        held={held}
+        spot={spot}
+        crateEnd={(holding) => crateEnd(map, crates, spot, holding)}
+      />
       {/* Last, so nothing covers it. It floats above the antenna, clear of the head. */}
       {reached && (
         <g data-part="reached-badge" transform={`translate(${spot.x - 1.3} ${spot.y - 122})`}>

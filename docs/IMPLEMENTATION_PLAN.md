@@ -272,12 +272,12 @@ The owner is asked to play levels 1 to 3, in `docs/OWNER_CHECKS.md`. The work do
 
 ### M6. Levels 4 to 6 (L)
 
-- [ ] Remaining language features for levels 4 to 6
-- [ ] Steps 4.1 to 6.6, with the same parts as M5
-- [ ] Drones, claw, tether and ship controls
-- [ ] Visible ownership: show who holds each item, and draw a tether for each borrow
-- [ ] Story text and crew logs, including why the ship was brought down
-- [ ] Step 6.6 from an empty editor, accepting any valid program that reaches the goal
+- [x] Remaining language features for levels 4 to 6
+- [x] Steps 4.1 to 6.6, with the same parts as M5
+- [x] Drones, claw, tether and ship controls
+- [x] Visible ownership: show who holds each item, and draw a tether for each borrow
+- [x] Story text and crew logs, including why the ship was brought down
+- [x] Step 6.6 from an empty editor, accepting any valid program that reaches the goal
 - [x] A Playground exercise at the end of each level
 
 **Done when:** all 18 steps and their remixes pass both checks, and three different correct answers to 6.6 are accepted.

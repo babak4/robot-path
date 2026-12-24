@@ -175,15 +175,15 @@ const start = { x: 1, y: 3 };
 
 test("says when Ferro does not know something, without calling it an error", async ({ page }) => {
   await openStep43(page);
-  await editor(page).fill("struct Rock;");
+  await editor(page).fill("trait Rock {}");
   await runButton(page).click();
   await expect(messages(page)).toContainText("Ferro doesn’t know this yet");
   await expect(messages(page)).toContainText(
-    "This step does not cover the keyword struct. Ferro cannot tell whether it is right.",
+    "This step does not cover the keyword trait. Ferro cannot tell whether it is right.",
   );
   await expect(messages(page)).not.toContainText("error");
   const underline = page.locator(".cm-unsupported-underline");
-  await expect(underline).toHaveText("struct");
+  await expect(underline).toHaveText("trait");
   await expect(underline).toHaveCSS("text-decoration-style", "dotted");
   await expect(page.locator(".cm-error-line")).toHaveCount(0);
   await expectRobot(page, start.x, start.y);
@@ -194,11 +194,6 @@ const slips = [
     source: "# go",
     text: "This step does not cover the character #. In Rust, a comment starts with //.",
     underlined: "#",
-  },
-  {
-    source: "ferro.walk(2);",
-    text: "This step does not cover a dot after a name. Here, you call a function by its name alone, without a dot.",
-    underlined: "ferro",
   },
 ];
 
@@ -258,3 +253,14 @@ for (const { name, first, mark } of farAway) {
     await expect(runButton(page)).toBeInViewport({ ratio: 1 });
   });
 }
+
+test("says that there is no ferro for ferro.walk(2); on its line", async ({ page }) => {
+  await openStep43(page);
+  await editor(page).fill("ferro.walk(2);");
+  await runButton(page).click();
+  await expect(messages(page).locator(".rust-line")).toHaveText(
+    "error[E0425]: cannot find value `ferro` in this scope",
+  );
+  await expect(page.locator(".cm-error-line")).toHaveText("ferro.walk(2);");
+  await expectRobot(page, start.x, start.y);
+});

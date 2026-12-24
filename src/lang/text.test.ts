@@ -68,10 +68,7 @@ describe("text", () => {
     'let n = "a".chars();',
     "let s = String::with_capacity(3);",
     'let s = "a" * 3;',
-    'let t: &str = "a";\nlet u = t.clone();',
-    'let s = String::from("a");\nlet r = &s;\nr.push_str("b");',
     'send("\\t");',
-    'let mut s = String::new();\nlet r = &mut s;\nlet n = r.len();\nr.push_str("a");',
   ])("%s is unsupported", (source) => {
     expect(run(source, commands).kind).toBe("unsupported");
   });
@@ -105,7 +102,6 @@ describe("conversion", () => {
     'let b: bool = "true".parse().unwrap();',
     // rustc may still ask for the type here, as the other error is in another body.
     "fn f() -> u32 {\n  true\n}\nlet s = receive();\nlet n = s.parse().unwrap();",
-    "let n = 5.unwrap();",
   ])("%s is unsupported", (source) => {
     expect(run(source, commands).kind).toBe("unsupported");
   });
@@ -114,7 +110,6 @@ describe("conversion", () => {
 describe("advice where a Python programmer would try something else", () => {
   it.each([
     ['let s = "a" * 3;', /push_str in a for loop/],
-    ["let f = [1, 2];\ntune(f[-1]);", /The last item is f\[f\.len\(\) - 1\]/],
     ["let x = 1.5;", /no f64/],
     ["let c = 'a';", /no char/],
     ["let f = [1, 2];\nlet n = f.iter();", /for loop over a range/],

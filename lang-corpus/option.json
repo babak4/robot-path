@@ -1,0 +1,527 @@
+[
+  {
+    "name": "accepted: step 6.4's program",
+    "source": "match find_part(\"coil\") {\n  Some(coil) => fit(coil),\n  None => use_spare(),\n}\nmatch find_part(\"valve\") {\n  Some(valve) => fit(valve),\n  None => use_spare(),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an Option in a variable, then a match",
+    "source": "let found = find_part(\"coil\");\nmatch found {\n  Some(coil) => fit(coil),\n  None => use_spare(),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: None first",
+    "source": "match find_part(\"coil\") {\n  None => use_spare(),\n  Some(coil) => fit(coil),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: if let with else",
+    "source": "if let Some(coil) = find_part(\"coil\") {\n  fit(coil);\n} else {\n  use_spare();\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: if let with no else",
+    "source": "if let Some(coil) = find_part(\"coil\") {\n  fit(coil);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: unwrap after is_some",
+    "source": "let found = find_part(\"coil\");\nif found.is_some() {\n  fit(found.unwrap());\n} else {\n  use_spare();\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: unwrap after is_none",
+    "source": "let found = find_part(\"coil\");\nif found.is_none() {\n  use_spare();\n} else {\n  fit(found.unwrap());\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an Option given to a function",
+    "source": "fn prepare(part: Option<Part>) {\n  match part {\n    Some(part) => fit(part),\n    None => use_spare(),\n  }\n}\nprepare(find_part(\"coil\"));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a function that gives an Option of a number",
+    "source": "fn half(n: u32) -> Option<u32> {\n  if n > 10 {\n    Some(n - 10)\n  } else {\n    None\n  }\n}\nmatch half(14) {\n  Some(n) => walk(n),\n  None => use_spare(),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: Some and None in variables",
+    "source": "let a = Some(3);\nlet b: Option<u32> = None;\nif let Some(n) = a {\n  walk(n);\n}\nif b.is_none() {\n  use_spare();\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an arm with a block",
+    "source": "match find_part(\"coil\") {\n  Some(coil) => {\n    walk(1);\n    fit(coil);\n  }\n  None => {\n    use_spare();\n  }\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an underscore inside Some",
+    "source": "match find_part(\"coil\") {\n  Some(_) => walk(1),\n  None => use_spare(),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an underscore for the rest",
+    "source": "match find_part(\"coil\") {\n  Some(coil) => fit(coil),\n  _ => use_spare(),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an empty arm",
+    "source": "match find_part(\"coil\") {\n  Some(coil) => fit(coil),\n  None => {}\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a match that gives a number",
+    "source": "let fuel = Some(5);\nlet n = match fuel {\n  Some(litres) => litres,\n  None => 0,\n};\nadd_fuel(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a number pattern inside Some",
+    "source": "let fuel = Some(5);\nmatch fuel {\n  Some(0) => use_spare(),\n  Some(litres) => add_fuel(litres),\n  None => use_spare(),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an Option of a number used twice",
+    "source": "let fuel = Some(5);\nadd_fuel(fuel.unwrap());\nadd_fuel(fuel.unwrap());",
+    "expect": []
+  },
+  {
+    "name": "accepted: an Option in a struct",
+    "source": "struct Ship { spare: Option<u32> }\nlet ship = Ship { spare: Some(2) };\nif let Some(n) = ship.spare {\n  add_fuel(n);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an Option changed later",
+    "source": "let mut found = None;\nif read_fuel() > 5 {\n  found = Some(3);\n}\nmatch found {\n  Some(n) => walk(n),\n  None => use_spare(),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: an Option matched through a reference",
+    "source": "let found = find_part(\"coil\");\nmatch &found {\n  Some(_) => walk(1),\n  None => walk(2),\n}\nif let Some(coil) = found {\n  fit(coil);\n}",
+    "expect": []
+  },
+  {
+    "name": "E0004: None left out",
+    "source": "match find_part(\"coil\") {\n  Some(coil) => fit(coil),\n}",
+    "expect": [
+      {
+        "code": "E0004",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0004: Some left out",
+    "source": "match find_part(\"coil\") {\n  None => use_spare(),\n}",
+    "expect": [
+      {
+        "code": "E0004",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0004: None left out of a variable's match",
+    "source": "let found = find_part(\"coil\");\nmatch found {\n  Some(coil) => fit(coil),\n}",
+    "expect": [
+      {
+        "code": "E0004",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0004: a number pattern that leaves some out",
+    "source": "match Some(3) {\n  Some(1) => walk(1),\n  None => use_spare(),\n}",
+    "expect": [
+      {
+        "code": "E0004",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0004: a match with no arms",
+    "source": "match find_part(\"coil\") {\n}",
+    "expect": [
+      {
+        "code": "E0004",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: the Option given as if it were the part",
+    "source": "let coil = find_part(\"coil\");\nfit(coil);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a part where an Option is wanted",
+    "source": "fn prepare(part: Option<u32>) {\n  if part.is_none() { use_spare(); }\n}\nprepare(3);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: a number from a function that gives an Option",
+    "source": "fn half(n: u32) -> Option<u32> {\n  n / 2\n}\nhalf(4);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: an Option compared with a bool in an if",
+    "source": "if find_part(\"coil\") {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: an Option of a number given as a number",
+    "source": "let fuel = Some(5);\nadd_fuel(fuel);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: arms with two kinds of value",
+    "source": "let n = match Some(2) {\n  Some(n) => n,\n  None => false,\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a number pattern for an Option",
+    "source": "match find_part(\"coil\") {\n  1 => use_spare(),\n  _ => walk(1),\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a missing else in a match arm's value",
+    "source": "let n: u32 = match Some(2) {\n  Some(n) => n,\n  None => use_spare(),\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0061: the part left out of fit",
+    "source": "match find_part(\"coil\") {\n  Some(coil) => fit(),\n  None => use_spare(),\n}",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: Some with nothing in it",
+    "source": "let n: Option<u32> = Some();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0382: an Option matched twice",
+    "source": "let found = find_part(\"coil\");\nmatch found {\n  Some(coil) => fit(coil),\n  None => use_spare(),\n}\nmatch found {\n  Some(coil) => fit(coil),\n  None => use_spare(),\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0382: an Option unwrapped twice",
+    "source": "let found = find_part(\"coil\");\nfit(found.unwrap());\nfit(found.unwrap());",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: a part fitted twice in one arm",
+    "source": "if let Some(coil) = find_part(\"coil\") {\n  fit(coil);\n  fit(coil);\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: is_some after a match took the part",
+    "source": "let found = find_part(\"coil\");\nif let Some(coil) = found {\n  fit(coil);\n}\nif found.is_some() {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: an Option used after a function took it",
+    "source": "fn prepare(part: Option<Part>) {\n  if part.is_none() { use_spare(); }\n}\nlet found = find_part(\"coil\");\nprepare(found);\nprepare(found);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0507: a part taken out of a matched reference",
+    "source": "let found = find_part(\"coil\");\nlet look = &found;\nmatch *look {\n  Some(coil) => fit(coil),\n  None => use_spare(),\n}",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a part unwrapped through &self",
+    "source": "struct Ship { coil: Option<Part> }\nimpl Ship {\n  fn repair(&self) { fit(self.coil.unwrap()); }\n}\nlet ship = Ship { coil: find_part(\"coil\") };\nship.repair();",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a part matched out of &self",
+    "source": "struct Ship { coil: Option<Part> }\nimpl Ship {\n  fn repair(&self) {\n    match self.coil {\n      Some(coil) => fit(coil),\n      None => use_spare(),\n    }\n  }\n}\nlet ship = Ship { coil: find_part(\"coil\") };\nship.repair();",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0507: a part unwrapped through a reference",
+    "source": "fn prepare(part: &Option<Part>) {\n  fit(part.unwrap());\n}\nlet found = find_part(\"coil\");\nprepare(&found);",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a lent part given to fit",
+    "source": "let found = find_part(\"coil\");\nmatch &found {\n  Some(coil) => fit(coil),\n  None => use_spare(),\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0599: a method the Option does not have",
+    "source": "let found = find_part(\"coil\");\nif found.exists() {\n  walk(1);\n}",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0599: the part's name for unwrap misspelled",
+    "source": "let found = find_part(\"coil\");\nfit(found.unwarp());",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0599: a push on an Option",
+    "source": "let mut found = Some(2);\nfound.push(3);",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0599: is_empty on an Option",
+    "source": "let found = find_part(\"coil\");\nif found.is_empty() {\n  use_spare();\n}",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0599: get on an Option",
+    "source": "let found = Some(3);\nwalk(found.get());",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: null in place of None",
+    "source": "let mut found = Some(3);\nfound = null;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: a part used outside its arm",
+    "source": "match find_part(\"coil\") {\n  Some(coil) => walk(1),\n  None => use_spare(),\n}\nfit(coil);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0282: a None whose type nothing settles",
+    "source": "let found = None;",
+    "expect": [
+      {
+        "code": "E0282",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0531: a misspelled Some in a pattern",
+    "source": "match find_part(\"coil\") {\n  Som(coil) => fit(coil),\n  None => use_spare(),\n}",
+    "expect": [
+      {
+        "code": "E0531",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0023: Some with nothing in its brackets, in a pattern",
+    "source": "match find_part(\"coil\") {\n  Some() => walk(1),\n  None => use_spare(),\n}",
+    "expect": [
+      {
+        "code": "E0023",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0530: Some with no brackets in a pattern",
+    "source": "match find_part(\"coil\") {\n  Some => walk(1),\n  None => use_spare(),\n}",
+    "expect": [
+      {
+        "code": "E0530",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0005: a let with Some and no else",
+    "source": "let Some(coil) = find_part(\"coil\");",
+    "expect": [
+      {
+        "code": "E0005",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0369: an Option added to a number",
+    "source": "let fuel = Some(3);\nadd_fuel(fuel + 1);",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "accepted: 6.6: the solution",
+    "source": "let crew = crew_list();\nfor name in &crew {\n  board(name);\n}\nwhile read_fuel() < 100 {\n  add_fuel(10);\n}\nmatch find_part(\"coil\") {\n  Some(coil) => fit(coil),\n  None => use_spare(),\n}\nclose_hatch();\nlaunch();",
+    "expect": []
+  },
+  {
+    "name": "accepted: 6.6: a tank with a method",
+    "source": "struct Tank {\n  level: u32,\n}\nimpl Tank {\n  fn fill(&mut self) {\n    while self.level < 100 {\n      add_fuel(5);\n      self.level += 5;\n    }\n  }\n}\nlet mut tank = Tank { level: read_fuel() };\ntank.fill();\nif let Some(coil) = find_part(\"coil\") {\n  fit(coil);\n} else {\n  use_spare();\n}\nlet crew = crew_list();\nfor i in 0..crew.len() {\n  board(&crew[i]);\n}\nclose_hatch();\nlaunch();",
+    "expect": []
+  },
+  {
+    "name": "accepted: 6.6: functions for the crew and the part",
+    "source": "fn board_all(crew: &Vec<String>) -> usize {\n  for name in crew {\n    board(name);\n  }\n  crew.len()\n}\nfn prepare(part: Option<Part>) {\n  match part {\n    Some(part) => fit(part),\n    None => use_spare(),\n  }\n}\nlet crew = crew_list();\nlet aboard = board_all(&crew);\nif aboard > 0 {\n  add_fuel(100 - read_fuel());\n  prepare(find_part(\"coil\"));\n  close_hatch();\n  launch();\n}",
+    "expect": []
+  },
+  {
+    "name": "E0004: 6.6: no spare",
+    "source": "let crew = crew_list();\nfor name in &crew {\n  board(name);\n}\nwhile read_fuel() < 100 {\n  add_fuel(10);\n}\nmatch find_part(\"coil\") {\n  Some(coil) => fit(coil),\n}\nclose_hatch();\nlaunch();",
+    "expect": [
+      {
+        "code": "E0004",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0308: 6.6: a number as a while test",
+    "source": "let crew = crew_list();\nfor name in &crew {\n  board(name);\n}\nwhile read_fuel() {\n  add_fuel(10);\n}\nmatch find_part(\"coil\") {\n  Some(coil) => fit(coil),\n  None => use_spare(),\n}\nclose_hatch();\nlaunch();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: 6.6: the crew called again after the loop took them",
+    "source": "let crew = crew_list();\nfor name in crew {\n  board(&name);\n}\nboard(&crew[0]);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  }
+]

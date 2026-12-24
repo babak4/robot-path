@@ -14,7 +14,7 @@ A browser game that teaches Rust to a Python programmer. The player writes Rust 
 
 ## How to work
 
-- M0 to M3 are built. M4 to M8 follow `docs/superpowers/plans/2026-12-24-m4-to-m8.md`, with the content of each step in `2026-12-24-m4-to-m8-step-sheets.md` beside it.
+- M0 to M6 are built. M4 to M8 follow `docs/superpowers/plans/2026-12-24-m4-to-m8.md`, with the content of each step in `2026-12-24-m4-to-m8-step-sheets.md` beside it.
 - Work on one milestone at a time, in order. Tick its boxes in the plan as you finish them.
 - Do not start the next milestone until the current "Done when" list is met.
 - M4 to M8 are built unattended. Do not stop to ask. Decide, write it in `docs/decisions/`, and carry on. The plan says how.

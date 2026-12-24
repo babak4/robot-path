@@ -5,14 +5,19 @@ import {
   type CallExpr,
   type Expr,
   type FunctionItem,
+  type TypeNode,
   type NameExpr,
+  type Pattern,
   type Program,
   type Target,
   type Variable,
 } from "./ast";
-import { list } from "./commands";
+import { commandTypes, list } from "./commands";
 import { Unsupported } from "./lexer";
-import type { CommandSignature, Diagnostic, Span } from "./types";
+import { rustHasMethod } from "./method-names";
+import { boundIn } from "./match";
+import type { CommandSignature, Diagnostic, RustType, Span } from "./types";
+import { aOrAn, entry } from "./values";
 
 // The compiler that RUST_NAMES was made with. verify:rust fails when the pinned
 // compiler moves on, because a newly built-in name would get an invented E0425.
@@ -84,28 +89,76 @@ function similar(name: string, names: string[], furthest: number): string | unde
   return closest?.candidate;
 }
 
+// Whether one name may be a slip for the other.
+export const alikeNames = (one: string, other: string) =>
+  similar(other, [one], Math.min(2, other.length - 1)) !== undefined;
+
 const isCapital = (name: string) => /^[A-Z]/.test(name);
 const isRustName = (name: string) => RUST_NAMES.has(name) || name.startsWith("rustc_");
 
+const refsOf = (type: TypeNode | null) => type?.refs ?? [];
+const lendsSelf = ({ takes }: FunctionItem) => takes === "ref" || takes === "mutRef";
+
 // Whether the result is a reference with nothing to say what it borrows from. rustc
-// lets the lifetime be left out only when exactly one reference goes in.
-export const lacksLifetime = ({ params, result }: FunctionItem) =>
-  result?.type.kind === "ref" &&
-  params.filter(({ annotation }) => annotation.type.kind === "ref").length !== 1;
+// lets the lifetime be left out only when exactly one reference goes in, or when self is
+// one.
+export const lacksLifetime = (item: FunctionItem) =>
+  !lendsSelf(item) &&
+  refsOf(item.result).some(({ lifetime }) => lifetime === null) &&
+  item.params.flatMap(({ annotation }) => refsOf(annotation)).length !== 1;
+
+// The references in a type of a function that name a lifetime it does not have.
+export const undeclaredIn = ({ lifetimes }: FunctionItem, type: TypeNode | null) =>
+  refsOf(type).filter(({ lifetime }) => {
+    return lifetime !== null && lifetime !== "'static" && !lifetimes?.includes(lifetime);
+  });
+
+// Whether a function names a lifetime that it does not have.
+const undeclared = (item: FunctionItem) =>
+  [...item.params.map(({ annotation }) => annotation), item.result].flatMap((type) =>
+    undeclaredIn(item, type),
+  );
+
+// rustc gives a function with either mistake no type that a call could use.
+export const wrongLifetimes = (item: FunctionItem) =>
+  lacksLifetime(item) || undeclared(item).length > 0;
+
+// The parameters that a reference in the result may borrow from.
+export function lends(item: FunctionItem): number[] {
+  const [first] = refsOf(item.result);
+  if (!first) return [];
+  if (first.lifetime === null && lendsSelf(item)) return [0];
+  return item.params.flatMap(({ annotation }, index) => {
+    const refs = refsOf(annotation);
+    const linked = refs.some(({ lifetime }) => lifetime === first.lifetime);
+    return (first.lifetime === null ? refs.length > 0 : linked) ? [index] : [];
+  });
+}
+
+function undeclaredLifetime(lifetime: string, span: Span, name: string): Diagnostic {
+  return {
+    code: "E0261",
+    message: `use of undeclared lifetime name \`${lifetime}\``,
+    plain: `the lifetime ${lifetime} must be named after the function's name first. Write fn ${name}<${lifetime}>(...).`,
+    span,
+    related: [],
+  };
+}
 
 function missingLifetime({ name, params, result }: FunctionItem): Diagnostic {
-  const span = result?.span ?? { start: 0, end: 0, line: 1 };
-  const refs = params.filter(({ annotation }) => annotation.type.kind === "ref");
+  const missing = refsOf(result).find(({ lifetime }) => lifetime === null);
+  const span = missing?.span ?? { start: 0, end: 0, line: 1 };
+  const refs = params.filter(({ annotation }) => refsOf(annotation).length > 0);
   const why =
     refs.length === 0
       ? "but no reference goes into its brackets. So Rust cannot tell what the result borrows from. Give back the value itself, without &."
-      : `but ${refs.length} references go into its brackets. So Rust cannot tell which one the result borrows from. Take only one reference.`;
+      : `but ${refs.length} references go into its brackets. So Rust cannot tell which one the result borrows from. Name a lifetime, such as 'a, and write it on each & that the result may borrow from: fn ${name}<'a>(...).`;
   return {
     code: "E0106",
     message: "missing lifetime specifier",
     plain: `${name} gives back a reference, ${why}`,
     // rustc marks the & alone.
-    span: { start: span.start, end: span.start + 1, line: span.line },
+    span,
     related: refs.map(({ annotation }) => ({
       span: annotation.span,
       label: "a reference goes in",
@@ -162,7 +215,10 @@ class Resolver {
   private readonly functions = new Map<string, FunctionItem>();
   // The variables of the main program that are made before the function being read.
   private outside = new Set<string>();
+  private within: FunctionItem | null = null; // the function being read
   readonly unknownValues: Diagnostic[] = [];
+  // rustc says these as it reads, so before the names that it cannot find.
+  readonly shadowing: Diagnostic[] = [];
 
   constructor(
     private readonly program: Program,
@@ -170,9 +226,29 @@ class Resolver {
   ) {}
 
   run(): void {
-    for (const item of this.program.functions) this.declare(item);
+    for (const { name, nameSpan: span, fields } of this.program.structs) {
+      for (const { type } of fields) this.refuseInside(name, type.type, span);
+    }
+    for (const item of this.program.functions) if (!item.owner) this.declare(item);
     this.expr(this.program.body);
     for (const item of this.program.functions) this.functionBody(item);
+  }
+
+  // A struct that has one of its own kind in it would never end.
+  private refuseInside(name: string, type: RustType, span: Span, seen: string[] = []): void {
+    if (type.kind === "option" || type.kind === "array") {
+      return this.refuseInside(name, type.of, span, seen);
+    }
+    if (type.kind === "tuple") {
+      return type.items.forEach((item) => this.refuseInside(name, item, span, seen));
+    }
+    if (type.kind !== "named" || seen.includes(type.name)) return;
+    if (type.name === name)
+      throw new Unsupported(span, `${aOrAn(name)} with another ${name} in it`);
+    const inner = this.program.structs.find((item) => item.name === type.name);
+    for (const field of inner?.fields ?? []) {
+      this.refuseInside(name, field.type.type, span, [...seen, type.name]);
+    }
   }
 
   private declare(item: FunctionItem): void {
@@ -187,7 +263,9 @@ class Resolver {
     this.functions.set(name, item);
   }
 
-  private functionBody({ params, body, nameSpan }: FunctionItem): void {
+  private functionBody(item: FunctionItem): void {
+    const { params, body, nameSpan } = item;
+    this.within = item;
     this.scope = new Scope();
     this.outside = new Set(
       this.program.body.statements.flatMap((statement) =>
@@ -219,6 +297,17 @@ class Resolver {
         return this.value(expr);
       case "call":
         return this.call(expr);
+      case "method": {
+        // Python has a command after the robot's name and a dot.
+        const { receiver, name } = expr;
+        const known = this.unknownValues.length;
+        this.expr(receiver);
+        const unknown = this.unknownValues[known];
+        if (unknown && receiver.kind === "name" && this.find(name)?.kind === "command") {
+          unknown.plain = `there is no variable called ${receiver.name} here. A command is called by its name alone, with no dot: ${name}(...).`;
+        }
+        return expr.args.forEach((arg) => this.expr(arg));
+      }
       case "assign":
         this.value(expr.target);
         return this.expr(expr.value);
@@ -246,15 +335,40 @@ class Resolver {
         this.expr(expr.scrutinee);
         for (const { patterns, body } of expr.arms) {
           this.scope.within(() => {
-            for (const found of patterns)
-              if (found.kind === "bind") this.bindPattern(found.variable);
+            for (const found of patterns) this.pattern(found);
             this.expr(body);
           });
         }
         return;
+      case "if":
+      case "while": {
+        // The names of an if let are there only in its own curly brackets.
+        const { condition } = expr;
+        this.scope.within(() => {
+          this.expr(condition);
+          if (condition.kind === "let") this.pattern(condition.pattern);
+          this.expr(expr.kind === "if" ? expr.then : expr.body);
+        });
+        if (expr.kind === "if" && expr.otherwise) this.expr(expr.otherwise);
+        return;
+      }
       default:
         return forEachChild(expr, (child) => this.expr(child));
     }
+  }
+
+  private pattern(found: Pattern): void {
+    // After one with no brackets, the name Some may be a variable to rustc, which we do
+    // not follow.
+    const named = found.kind === "some" || found.kind === "wrong";
+    if (named && this.shadowing.length > 0) {
+      throw new Unsupported(found.span, "another pattern named Some after one with no brackets");
+    }
+    if (found.kind === "wrong" && found.early) {
+      const said = found.error.code === "E0530" ? this.shadowing : this.unknownValues;
+      said.push(found.error);
+    }
+    for (const variable of boundIn(found)) this.bindPattern(variable);
   }
 
   // A name in a pattern. A function's name there means something else to rustc.
@@ -280,6 +394,7 @@ class Resolver {
   private find(name: string): Target | null {
     const item = this.functions.get(name);
     if (item) return { kind: "function", item };
+    if (name === "drop") return { kind: "drop" };
     const command = this.commands.find((candidate) => candidate.name === name);
     return command ? { kind: "command", command } : null;
   }
@@ -295,6 +410,28 @@ class Resolver {
     const { name, token: span } = expr;
     expr.variable = this.scope.find(name) ?? null;
     if (expr.variable) return;
+    if (name === "self") {
+      this.unknownValues.push({
+        code: "E0424",
+        message: "cannot find value `self` in this scope",
+        plain:
+          "there is no self here. Only a method that takes self, &self or &mut self in its brackets has one.",
+        span,
+        related: [],
+      });
+      return;
+    }
+    this.refuseCommandType(name, span);
+    if (this.program.types.includes(name)) {
+      this.unknownValues.push({
+        code: "E0423",
+        message: `cannot find value \`${name}\` in this scope`,
+        plain: `${name} is a type, not a value. Make one with ${name} { ... }, with a value for each field.`,
+        span,
+        related: [],
+      });
+      return;
+    }
     if (this.find(name)) throw new Unsupported(span, "a name with no brackets after it");
     if (isRustName(name)) throw new Unsupported(span, `the Rust name ${name}`);
     if (isCapital(name)) throw new Unsupported(span, `the name ${name}`);
@@ -305,7 +442,13 @@ class Resolver {
       this.scope.names(),
       Math.min(name.length > 4 ? 2 : 1, name.length - 1),
     );
-    const help = meant ? `Did you mean ${meant}?` : "Make it with let before you use it.";
+    let help = meant ? `Did you mean ${meant}?` : "Make it with let before you use it.";
+    const { owner, takes } = this.within ?? {};
+    const fields = this.program.structs.find((item) => item.name === owner)?.fields;
+    if (takes && fields?.some((field) => field.name === name)) {
+      help = `To use the field, write self.${name}.`;
+    }
+    if (name === "null" || name === "nil") help = "In Rust, a value that is not there is None.";
     this.unknownValues.push({
       code: "E0425",
       message: `cannot find value \`${name}\` in this scope`,
@@ -317,6 +460,7 @@ class Resolver {
 
   private call(expr: CallExpr): void {
     const { name, nameSpan } = expr;
+    if (expr.owner) return this.ownedCall(expr, expr.owner);
     if (this.scope.find(name)) {
       throw new Unsupported(nameSpan, `calling the variable ${name}`);
     }
@@ -328,8 +472,57 @@ class Resolver {
     for (const arg of expr.args) this.expr(arg);
   }
 
+  // Ship::new(...), a function of one of the player's types.
+  private ownedCall(expr: CallExpr, owner: string): void {
+    const { name, nameSpan: span } = expr;
+    const { functions, types } = this.program;
+    const [item, other] = functions.filter((one) => one.owner === owner && one.name === name);
+    if (other) throw new Unsupported(span, `two functions called ${name}`);
+    // rustc says that a type is not there when it gets to the call, even if an impl names it.
+    const unknown = this.program.unknownTypes.find(
+      ({ code, span }) => code === "E0433" && span.start === expr.span.start,
+    );
+    if (unknown) expr.target = { kind: "unknown", error: unknownType(unknown, types) };
+    else if (item) expr.target = { kind: "function", item };
+    else if (types.includes(owner)) {
+      if (rustHasMethod("struct", name, "&mut") || ["default", "from", "try_from"].includes(name)) {
+        throw new Unsupported(span, `${owner}::${name}`);
+      }
+      const known = functions.flatMap((one) => (one.owner === owner ? [one.name] : []));
+      const meant = similar(name, known, 2);
+      const help = meant ? `Did you mean ${meant}?` : `Write one in impl ${owner} { ... }.`;
+      const error: Diagnostic = {
+        code: "E0599",
+        message: `no associated function or constant named \`${name}\` found for struct \`${owner}\` in the current scope`,
+        plain: `${owner} has no function called ${name}. ${help}`,
+        span,
+        related: [],
+      };
+      expr.target = { kind: "unknown", error };
+    }
+    for (const arg of expr.args) this.expr(arg);
+  }
+
+  // To rustc the stand-in for a command's type, such as Map, is also a value of that
+  // name. In the game only a command can give you one.
+  private refuseCommandType(name: string, span: Span): void {
+    if (!commandTypes(this.commands).includes(name)) return;
+    const advice = `Only a command can give you ${aOrAn(name)}.`;
+    throw new Unsupported(span, `the type ${name} used as a value`, advice);
+  }
+
   private unknownFunction(name: string, span: Span): Diagnostic {
     const capital = isCapital(name);
+    this.refuseCommandType(name, span);
+    if (this.program.types.includes(name)) {
+      return {
+        code: "E0423",
+        message: `cannot find function, tuple struct or tuple variant \`${name}\` in this scope`,
+        plain: `${name} is not a function. A struct is made with curly brackets and the name of each field, like this: ${name} { ... }.`,
+        span,
+        related: [],
+      };
+    }
     if (isRustName(name)) throw new Unsupported(span, `the Rust name ${name}`);
     // A capital usually names a type in Rust, and Rust has many of those.
     if (capital && !this.commands.some((command) => sameIgnoringCase(command.name, name))) {
@@ -337,7 +530,11 @@ class Resolver {
     }
     const commands = this.commands.map((command) => command.name);
     const meant = similar(name, [...commands, ...this.functions.keys()], 2);
-    const help = meant ? `Did you mean ${meant}?` : `In this step you can use ${list(commands)}.`;
+    let help = meant ? `Did you mean ${meant}?` : `In this step you can use ${list(commands)}.`;
+    const { owner, takes } = this.within ?? {};
+    const own = this.program.functions.some((item) => item.owner === owner && item.name === name);
+    if (takes && own) help = `To call the method, write self.${name}(...).`;
+    if (name === "len") help = "In Rust, len is a method. Write list.len(), with your list's name.";
     const kind = capital ? "function, tuple struct or tuple variant" : "function";
     return {
       code: "E0425",
@@ -349,11 +546,51 @@ class Resolver {
   }
 }
 
+const TYPE_NAMES: Record<string, string> = {
+  int: "u32 or i32",
+  string: "String",
+  str: "String",
+  boolean: "bool",
+  list: "Vec<...>",
+  List: "Vec<...>",
+};
+
+// A name used as a type that is not one.
+function unknownType(
+  { name, span, code }: Program["unknownTypes"][number],
+  types: string[],
+): Diagnostic {
+  const what = code === "E0422" ? "struct, variant or union type" : "type";
+  const meant = entry(TYPE_NAMES, name) ?? similar(name, types, 2);
+  const help = meant ? `Did you mean ${meant}?` : `Make it first, with struct ${name} { ... }.`;
+  return {
+    code,
+    message: `cannot find ${what} \`${name}\` in this scope`,
+    plain: `there is no type called ${name}. ${help}`,
+    span,
+    related: [],
+  };
+}
+
+const inOrder = (errors: Diagnostic[]) => errors.sort((a, b) => a.span.start - b.span.start);
+
 // Gives the lifetimes that are missing and then the unknown values, in the order that
 // rustc lists them, before everything that is about types.
 export function checkNames(program: Program, commands: CommandSignature[]): Diagnostic[] {
   const resolver = new Resolver(program, commands);
   resolver.run();
-  const lifetimes = program.functions.filter(lacksLifetime).map(missingLifetime);
-  return [...lifetimes, ...resolver.unknownValues.sort((a, b) => a.span.start - b.span.start)];
+  const lifetimes = program.functions.flatMap((item) => [
+    ...undeclared(item).map(({ lifetime, span }) => {
+      return undeclaredLifetime(lifetime ?? "", span, item.name);
+    }),
+    ...(lacksLifetime(item) && undeclared(item).length === 0 ? [missingLifetime(item)] : []),
+  ]);
+  // A type before :: is left to typecheck.ts.
+  // rustc looks no further into a line that it drops.
+  const read = ({ start }: Span) => !program.dropped.some((s) => s.start <= start && start < s.end);
+  const types = program.unknownTypes
+    .filter(({ code, span }) => code !== "E0433" && read(span))
+    .map((unknown) => unknownType(unknown, program.types));
+  const first = inOrder([...lifetimes, ...resolver.shadowing]);
+  return [...first, ...inOrder([...resolver.unknownValues, ...types])];
 }

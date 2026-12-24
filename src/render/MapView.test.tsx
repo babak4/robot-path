@@ -2,6 +2,8 @@ import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import { step11 } from "../steps/step-1-1";
 import { step43 } from "../steps/step-4-3";
+import { step46 } from "../steps/step-4-6";
+import { attempt } from "../ui/runState";
 import { mapFromText, type Facing, type MapSpec, type Robot } from "../world";
 import { describeMap, MapView } from "./MapView";
 
@@ -347,20 +349,171 @@ describe("MapView with a crate and a drone", () => {
   });
 
   it("moves the crate to Ferro, then to the drone", () => {
-    const carried = render(<MapView map={crates} robot={crates.robot} crate="robot" />);
+    const carried = render(<MapView map={crates} robot={crates.robot} crates={["robot"]} />);
     expect(carried).toContain("carried-crate");
     expect(carried).not.toContain('data-object="crate"');
-    const given = render(<MapView map={crates} robot={crates.robot} crate="drone" />);
+    const given = render(<MapView map={crates} robot={crates.robot} crates={["drone"]} />);
     expect(given).toContain("held-crate");
     expect(given).not.toContain("carried-crate");
-    expect(describeMap(crates, crates.robot, false, "drone")).toContain(
+    expect(describeMap(crates, crates.robot, false, ["drone"])).toContain(
       "The drone is at column 6, row 4, holding the crate.",
     );
   });
 
   it("shows the scan with a dashed ring", () => {
-    const svg = render(<MapView map={crates} robot={crates.robot} crate="robot" scanning />);
+    const svg = render(<MapView map={crates} robot={crates.robot} crates={["robot"]} scanning />);
     expect(svg).toContain("scan-ring");
     expect(svg).toContain("stroke-dasharray");
+  });
+});
+
+describe("MapView with things that are held and lent", () => {
+  const map = { ...step11.puzzle.map, beacon: null };
+  const lamp = { type: "Lamp", id: 1 };
+  const lent = (mutable: boolean) => [
+    { item: lamp, owner: "lamp", given: false, borrowedBy: [{ name: "helper", mutable }] },
+  ];
+
+  it("draws a dotted tether for & and a solid one for &mut", () => {
+    const looking = render(<MapView map={map} robot={map.robot} holdings={lent(false)} />);
+    expect(looking).toContain('data-part="tether" data-mutable="false"');
+    expect(looking).toContain('stroke-dasharray="0.5 9"');
+    const changing = render(<MapView map={map} robot={map.robot} holdings={lent(true)} />);
+    expect(changing).toContain('data-part="tether" data-mutable="true"');
+    expect(changing).not.toContain('stroke-dasharray="0.5 9"');
+  });
+
+  it("says who holds what in its description", () => {
+    expect(describeMap(map, map.robot, false, [], lent(true))).toContain(
+      "Lamp belongs to lamp, and is borrowed by helper, changing.",
+    );
+  });
+
+  it("does not draw what has been given away", () => {
+    const given = [{ item: lamp, owner: "the pack", given: true, borrowedBy: [] }];
+    const svg = render(<MapView map={map} robot={map.robot} holdings={given} />);
+    expect(svg).not.toContain("held-item");
+  });
+});
+
+// Where each tether ends, and where each crate is drawn: the box that it fills.
+function tetherEnds(svg: string): Point[] {
+  const paths = svg.matchAll(/<g data-part="tether"[^>]*><path d="M\S+ \S+L(\S+) ([\d.-]+)"/g);
+  return [...paths].map(([, x, y]) => ({ x: Number(x), y: Number(y) }));
+}
+
+// A crate is 41.6 wide and 44.8 tall, drawn upwards from its foot.
+const box = (x: number, y: number, scale: number) => ({
+  left: x - 20.8 * scale,
+  right: x + 20.8 * scale,
+  top: y - 44.8 * scale,
+  bottom: y,
+});
+
+function carriedCrates(svg: string) {
+  const spot = /transform:translate\((\S+)px, (\S+)px\)/.exec(svg);
+  const found = svg.matchAll(
+    /data-part="carried-crate" data-crate="(\d+)" transform="translate\((\S+) (\S+)\) scale\((\S+)\)"/g,
+  );
+  return new Map(
+    [...found].map(([, id, x, y, scale]) => [
+      Number(id),
+      box(Number(spot?.[1]) + Number(x), Number(spot?.[2]) + Number(y), Number(scale)),
+    ]),
+  );
+}
+
+const onBox = (point: Point | undefined, within: ReturnType<typeof box> | undefined) =>
+  point !== undefined &&
+  within !== undefined &&
+  point.x >= within.left &&
+  point.x <= within.right &&
+  point.y >= within.top &&
+  point.y <= within.bottom;
+
+// The picture of each frame of a program that lends a crate.
+function lending(source: string, puzzle: typeof step43.puzzle) {
+  const played = attempt(source, puzzle);
+  if (played.kind !== "program") throw new Error("The program was refused.");
+  return played.frames
+    .filter((frame) => frame.holdings.some((holding) => holding.borrowedBy.length > 0))
+    .map((frame) => ({
+      lent: frame.holdings.filter((holding) => holding.borrowedBy.length > 0),
+      svg: render(
+        <MapView
+          map={puzzle.map}
+          robot={frame.robot}
+          crates={frame.crates}
+          holdings={frame.holdings}
+        />,
+      ),
+    }));
+}
+
+describe("a tether to a crate of the map", () => {
+  const remix = step43.remix ?? step43.puzzle;
+
+  it.each([
+    ["the puzzle", step43.puzzle, 1],
+    ["the remix", remix, 2],
+  ])("ends on the carried crate that is lent, in %s", (_, puzzle, scans) => {
+    const found = lending(puzzle.solution, puzzle);
+    expect(found).toHaveLength(scans);
+    for (const { lent, svg } of found) {
+      const [end] = tetherEnds(svg);
+      expect(onBox(end, carriedCrates(svg).get(lent[0]?.item.id ?? 0))).toBe(true);
+    }
+  });
+
+  it("ends at its own crate for each of two that are lent at once", () => {
+    const source =
+      "let crate_a = pick_up();\nlet crate_b = pick_up();\nlet a = &crate_a;\n" +
+      "let b = &crate_b;\nscan(a);\nscan(b);";
+    const both = lending(source, remix).find(({ lent }) => lent.length === 2);
+    if (!both) throw new Error("No frame lends both crates.");
+    const crates = carriedCrates(both.svg);
+    const [first, second] = tetherEnds(both.svg);
+    expect(crates.size).toBe(2);
+    expect(first).not.toEqual(second);
+    expect(onBox(first, crates.get(1))).toBe(true);
+    expect(onBox(second, crates.get(2))).toBe(true);
+    // Neither end is on the other crate.
+    expect(onBox(first, crates.get(2))).toBe(false);
+    expect(onBox(second, crates.get(1))).toBe(false);
+  });
+
+  it("ends on a crate that is still on the ground", () => {
+    const { map } = step43.puzzle;
+    const holdings = [
+      {
+        item: { type: "Crate", id: 1 },
+        owner: "crate_a",
+        given: false,
+        borrowedBy: [{ name: "helper", mutable: false }],
+      },
+    ];
+    const svg = render(<MapView map={map} robot={map.robot} holdings={holdings} />);
+    const at = /data-object="crate" transform="translate\((\S+) (\S+)\)"/.exec(svg);
+    // A crate on the ground stands 6 below the middle of its tile.
+    const ground = box(Number(at?.[1]), Number(at?.[2]) + 6, 1);
+    expect(onBox(tetherEnds(svg)[0], ground)).toBe(true);
+  });
+});
+
+describe("the name of an item", () => {
+  const holding = [{ item: { type: "Crate", id: 1 }, owner: "base", given: false, borrowedBy: [] }];
+  const remix = step43.remix ?? step43.puzzle;
+
+  // The puzzle has several, so this one is numbered even while it is the only one held.
+  it.each([
+    ["a bay of crates", step46.puzzle.map],
+    ["two crates on the map", remix.map],
+  ])("is numbered from the start with %s", (_, map) => {
+    expect(describeMap(map, map.robot, false, [], holding)).toContain("Crate 1 belongs to base.");
+  });
+
+  it("has no number when the puzzle has one of its kind", () => {
+    const { map } = step43.puzzle;
+    expect(describeMap(map, map.robot, false, [], holding)).toContain("Crate belongs to base.");
   });
 });

@@ -1,0 +1,247 @@
+[
+  {
+    "name": "accepted: change a number through a reference",
+    "source": "let mut n = 5;\nlet r = &mut n;\n*r = 6;\n*r += 1;\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: read a number through a reference",
+    "source": "let n = 5;\nlet r = &n;\nwalk(*r);\nwalk(*r + 1);",
+    "expect": []
+  },
+  {
+    "name": "accepted: change a number in a function",
+    "source": "fn charge(level: &mut u32) { *level += 10; }\nlet mut level = 2;\ncharge(&mut level);\ncharge(&mut level);\nwalk(level);",
+    "expect": []
+  },
+  {
+    "name": "accepted: every sum",
+    "source": "fn change(n: &mut i32) { *n -= 1; *n *= 6; *n /= 2; *n %= 5; *n = -*n; }\nlet mut n = 3;\nchange(&mut n);\nset_offset(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a bool",
+    "source": "fn flip(on: &mut bool) { *on = !*on; }\nlet mut on = false;\nflip(&mut on);\nif on { walk(1); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: sums with a reference need no star",
+    "source": "fn more(n: &u32) -> u32 { n + 1 }\nwalk(more(&4));",
+    "expect": []
+  },
+  {
+    "name": "accepted: add a reference",
+    "source": "fn add(total: &mut u32, n: &u32) { *total += n; }\nlet mut total = 1;\nadd(&mut total, &3);\nwalk(total);",
+    "expect": []
+  },
+  {
+    "name": "accepted: compare",
+    "source": "fn far(n: &u32) -> bool { *n > 3 && *n != 9 }\nif far(&4) { walk(1); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: compare two references",
+    "source": "fn same(a: &u32, b: &u32) -> bool { a == b }\nif same(&2, &2) { walk(2); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: a new crate through a reference",
+    "source": "fn swap(item: &mut Crate) { *item = pick_up(); }\nlet mut crate_a = pick_up();\nswap(&mut crate_a);\nscan(&crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: lend on with a star",
+    "source": "let mut n = 1;\nlet r = &mut n;\nlet s = &mut *r;\n*s = 4;\n*r += 1;\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: match through a star and without",
+    "source": "fn go(n: &u32) {\n  match *n { 1 => walk(1), _ => {} }\n  match n { 2 => walk(2), _ => {} }\n}\ngo(&2);",
+    "expect": []
+  },
+  {
+    "name": "accepted: the largest of two",
+    "source": "fn larger(a: &u32, b: &u32) -> u32 { if *a > *b { *a } else { *b } }\nwalk(larger(&2, &3));",
+    "expect": []
+  },
+  {
+    "name": "rejected: change through a & reference",
+    "source": "let n = 5;\nlet r = &n;\n*r = 6;",
+    "expect": [
+      {
+        "code": "E0594",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: change through a & parameter",
+    "source": "fn charge(level: &u32) { *level += 10; }",
+    "expect": [
+      {
+        "code": "E0594",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: a number is not a reference",
+    "source": "let n = 5;\nwalk(*n);",
+    "expect": [
+      {
+        "code": "E0614",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "rejected: a crate is not a reference",
+    "source": "let crate_a = pick_up();\nscan(*crate_a);",
+    "expect": [
+      {
+        "code": "E0614",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "rejected: a crate out of a reference",
+    "source": "fn pass_on(item: &Crate) { give(*item); }",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: a crate out of a reference for changes",
+    "source": "fn pass_on(item: &mut Crate) { give(*item); }",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: no star before a sum that changes",
+    "source": "fn charge(level: &mut u32) { level += 10; }",
+    "expect": [
+      {
+        "code": "E0368",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: no star in a sum",
+    "source": "fn more(n: &mut u32) -> u32 { n + 1 }",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: no star in a comparison",
+    "source": "fn far(n: &u32) -> bool { n > 3 }",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: no star in an equality",
+    "source": "fn is_three(n: &u32) -> bool { n == 3 }",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: a reference where a number is wanted",
+    "source": "let n = 5;\nlet r = &n;\nwalk(r);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: the wrong kind through a reference",
+    "source": "fn set(n: &mut u32) { *n = true; }",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: read while it is lent on",
+    "source": "let mut n = 1;\nlet r = &mut n;\nlet s = &mut *r;\nwalk(*r);\n*s = 2;",
+    "expect": [
+      {
+        "code": "E0503",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "rejected: change while it is looked at",
+    "source": "let mut n = 1;\nlet r = &mut n;\nlet s = &*r;\n*r = 2;\nwalk(*s);",
+    "expect": [
+      {
+        "code": "E0506",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "rejected: the number is lent for changes",
+    "source": "let mut n = 1;\nlet r = &mut n;\nwalk(n);\n*r = 2;",
+    "expect": [
+      {
+        "code": "E0503",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: the reference has moved",
+    "source": "let mut n = 1;\nlet r = &mut n;\nlet s = r;\n*r = 2;\n*s = 3;",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "rejected: a reference with no value yet",
+    "source": "let r: &mut u32;\n*r = 1;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "rejected: give back a reference in place of a number",
+    "source": "fn first(n: &u32) -> u32 { n }",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  }
+]

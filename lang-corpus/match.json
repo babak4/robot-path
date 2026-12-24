@@ -1022,5 +1022,67 @@
         "line": 7
       }
     ]
+  },
+  {
+    "name": "if let: a pattern named Some is a binding to rustc, in words for let",
+    "source": "if let Some = 0 {}",
+    "expect": [
+      {
+        "code": "E0530",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "a pattern named Some is said before a name that is not there",
+    "source": "ship;\nif let Some = 0 {}",
+    "expect": [
+      {
+        "code": "E0530",
+        "line": 2
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "ownership is looked at beside a pattern named Some",
+    "source": "let v = Vec::new();\nv.push(1);\nif let Some = 0 {}",
+    "expect": [
+      {
+        "code": "E0530",
+        "line": 3
+      },
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "arms that do not agree are still the only error on a line with a ;",
+    "source": "match match 0 { 0 => (), _ => 0 } { 0 => 0 };",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "a match on a mistake still has the kind that its arms give",
+    "source": "let x = match nope { 0 => () };\nlet y: bool = x;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
   }
 ]

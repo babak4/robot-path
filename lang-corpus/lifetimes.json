@@ -1,0 +1,369 @@
+[
+  {
+    "name": "accepted: step 6.5's program",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str {\n  if first.len() > second.len() {\n    first\n  } else {\n    second\n  }\n}\nlet coast = read_log(\"coast\");\nlet ridge = read_log(\"ridge\");\nbroadcast(longer(&coast, &ridge));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a lifetime on one reference",
+    "source": "fn same<'a>(text: &'a str) -> &'a str {\n  text\n}\nlet log = read_log(\"coast\");\nbroadcast(same(&log));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a lifetime with another name",
+    "source": "fn pick<'log>(first: &'log str, second: &'log str) -> &'log str {\n  if read_fuel() > 5 { first } else { second }\n}\nbroadcast(pick(\"a\", \"b\"));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a lifetime on a reference to a command's crate",
+    "source": "fn choose<'a>(a: &'a Crate, b: &'a Crate, first: bool) -> &'a Crate {\n  if first { a } else { b }\n}\nlet a = pick_up();\nlet b = pick_up();\nscan(choose(&a, &b, true));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a lifetime with &mut",
+    "source": "fn choose<'a>(a: &'a mut Crate, b: &'a mut Crate) -> &'a mut Crate {\n  if read_fuel() > 5 { a } else { b }\n}\nlet mut a = pick_up();\nlet mut b = pick_up();\nrepair(choose(&mut a, &mut b));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a lifetime only on the reference that comes back",
+    "source": "fn first<'a>(a: &'a str, b: &str) -> &'a str {\n  broadcast(b);\n  a\n}\nlet log = read_log(\"coast\");\nbroadcast(first(&log, \"now\"));",
+    "expect": []
+  },
+  {
+    "name": "accepted: two lifetimes",
+    "source": "fn first<'a, 'b>(a: &'a str, b: &'b str) -> &'a str {\n  broadcast(b);\n  a\n}\nlet log = read_log(\"coast\");\nbroadcast(first(&log, \"now\"));",
+    "expect": []
+  },
+  {
+    "name": "accepted: a lifetime on a slice",
+    "source": "fn part<'a>(tiles: &'a [u32], all: bool) -> &'a [u32] {\n  if all { tiles } else { &tiles[1..] }\n}\nlet tiles = [1, 2, 3];\nwalk(part(&tiles, false)[0]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a lifetime on a struct's reference",
+    "source": "struct Ship { fuel: u32 }\nfn fuller<'a>(a: &'a Ship, b: &'a Ship) -> &'a Ship {\n  if a.fuel > b.fuel { a } else { b }\n}\nlet wren = Ship { fuel: 4 };\nlet lark = Ship { fuel: 9 };\nadd_fuel(fuller(&wren, &lark).fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a longer log kept in a variable",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str {\n  if first.len() > second.len() { first } else { second }\n}\nlet coast = read_log(\"coast\");\nlet ridge = read_log(\"ridge\");\nlet best = longer(&coast, &ridge);\nbroadcast(best);\nbroadcast(&ridge);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a longer log whose last use is before a drop",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str {\n  if first.len() > second.len() { first } else { second }\n}\nlet coast = read_log(\"coast\");\nlet ridge = read_log(\"ridge\");\nbroadcast(longer(&coast, &ridge));\ndrop(ridge);\nbroadcast(&coast);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a longer log used inside the inner block",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str {\n  if first.len() > second.len() { first } else { second }\n}\nlet coast = read_log(\"coast\");\n{\n  let ridge = read_log(\"ridge\");\n  let best = longer(&coast, &ridge);\n  broadcast(best);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a dropped log that the result does not borrow",
+    "source": "fn first<'a>(a: &'a str, b: &str) -> &'a str {\n  broadcast(b);\n  a\n}\nlet coast = read_log(\"coast\");\nlet ridge = read_log(\"ridge\");\nlet best = first(&coast, &ridge);\ndrop(ridge);\nbroadcast(best);",
+    "expect": []
+  },
+  {
+    "name": "E0106: no lifetime on two references",
+    "source": "fn longer(first: &str, second: &str) -> &str {\n  if first.len() > second.len() { first } else { second }\n}",
+    "expect": [
+      {
+        "code": "E0106",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0106: a lifetime on the parameters only",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &str {\n  if first.len() > second.len() { first } else { second }\n}",
+    "expect": [
+      {
+        "code": "E0106",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0106: nothing to borrow from",
+    "source": "fn word() -> &str {\n  \"Wren\"\n}",
+    "expect": [
+      {
+        "code": "E0106",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0106: no lifetime on two crates",
+    "source": "fn choose(a: &Crate, b: &Crate) -> &Crate {\n  if read_fuel() > 5 { a } else { b }\n}",
+    "expect": [
+      {
+        "code": "E0106",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0261: a lifetime that was never named",
+    "source": "fn longer(first: &'a str, second: &'a str) -> &'a str {\n  if first.len() > second.len() { first } else { second }\n}",
+    "expect": [
+      {
+        "code": "E0261",
+        "line": 1
+      },
+      {
+        "code": "E0261",
+        "line": 1
+      },
+      {
+        "code": "E0261",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0261: a lifetime named with another letter",
+    "source": "fn same<'a>(text: &'a str) -> &'b str {\n  text\n}",
+    "expect": [
+      {
+        "code": "E0261",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0597: the shorter-lived log in an inner block",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str {\n  if first.len() > second.len() {\n    first\n  } else {\n    second\n  }\n}\nlet coast = read_log(\"coast\");\nlet best;\n{\n  let ridge = read_log(\"ridge\");\n  best = longer(&coast, &ridge);\n}\nbroadcast(best);",
+    "expect": [
+      {
+        "code": "E0597",
+        "line": 12
+      }
+    ]
+  },
+  {
+    "name": "E0597: a crate in an inner block",
+    "source": "fn choose<'a>(a: &'a Crate, b: &'a Crate) -> &'a Crate {\n  if read_fuel() > 5 { a } else { b }\n}\nlet a = pick_up();\nlet chosen;\n{\n  let b = pick_up();\n  chosen = choose(&a, &b);\n}\nscan(chosen);",
+    "expect": [
+      {
+        "code": "E0597",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0597: the borrowed one in an inner block",
+    "source": "fn first<'a>(a: &'a str, b: &str) -> &'a str {\n  broadcast(b);\n  a\n}\nlet ridge = read_log(\"ridge\");\nlet best;\n{\n  let coast = read_log(\"coast\");\n  best = first(&coast, &ridge);\n}\nbroadcast(best);",
+    "expect": [
+      {
+        "code": "E0597",
+        "line": 9
+      }
+    ]
+  },
+  {
+    "name": "E0505: a log dropped before its last use",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str {\n  if first.len() > second.len() {\n    first\n  } else {\n    second\n  }\n}\nlet coast = read_log(\"coast\");\nlet ridge = read_log(\"ridge\");\nlet best = longer(&coast, &ridge);\ndrop(ridge);\nbroadcast(best);",
+    "expect": [
+      {
+        "code": "E0505",
+        "line": 11
+      }
+    ]
+  },
+  {
+    "name": "E0505: the first log dropped before its last use",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str {\n  if first.len() > second.len() { first } else { second }\n}\nlet coast = read_log(\"coast\");\nlet ridge = read_log(\"ridge\");\nlet best = longer(&coast, &ridge);\ndrop(coast);\nbroadcast(best);",
+    "expect": [
+      {
+        "code": "E0505",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0505: a crate given while the chosen one is lent",
+    "source": "fn choose<'a>(a: &'a Crate, b: &'a Crate) -> &'a Crate {\n  if read_fuel() > 5 { a } else { b }\n}\nlet a = pick_up();\nlet b = pick_up();\nlet chosen = choose(&a, &b);\ngive(b);\nscan(chosen);",
+    "expect": [
+      {
+        "code": "E0505",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0502: a log changed while the longer one is lent",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str {\n  if first.len() > second.len() { first } else { second }\n}\nlet coast = read_log(\"coast\");\nlet mut ridge = read_log(\"ridge\");\nlet best = longer(&coast, &ridge);\nridge.push_str(\"!\");\nbroadcast(best);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0499: the same crate lent twice as &mut",
+    "source": "fn choose<'a>(a: &'a mut Crate, b: &'a mut Crate) -> &'a mut Crate {\n  if read_fuel() > 5 { a } else { b }\n}\nlet mut a = pick_up();\nrepair(choose(&mut a, &mut a));",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0515: a new String given back as a reference",
+    "source": "fn title<'a>(text: &'a str) -> &'a str {\n  let mut title = text.to_string();\n  title.push_str(\"!\");\n  &title\n}",
+    "expect": [
+      {
+        "code": "E0515",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: a String given without &",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str {\n  if first.len() > second.len() { first } else { second }\n}\nlet coast = read_log(\"coast\");\nlet ridge = read_log(\"ridge\");\nbroadcast(longer(coast, &ridge));",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0308: a length given back in place of the text",
+    "source": "fn longer<'a>(first: &'a str, second: &'a str) -> &'a str {\n  first.len()\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "lifetimes not declared: what a call gives back still has its kind",
+    "source": "fn f(t: &'a u32) -> u32 { 1 }\nlet x: bool = f(&1);",
+    "expect": [
+      {
+        "code": "E0261",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "lifetimes not declared: a result with a declared lifetime has its kind too",
+    "source": "fn f<'a>(t: &'b u32) -> &'a u32 { t }\nlet x: bool = f(&1);",
+    "expect": [
+      {
+        "code": "E0261",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "lifetimes not declared: nothing is said of a value for that parameter",
+    "source": "fn f(t: &'a u32) -> u32 { 1 }\nlet x = f(true);",
+    "expect": [
+      {
+        "code": "E0261",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "lifetimes not declared: nor of an Option for one",
+    "source": "fn f(v: Option<&'a u32>) {}\nf(1);",
+    "expect": [
+      {
+        "code": "E0261",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "lifetimes not declared: nor of one value too many",
+    "source": "fn f(t: &'a u32) -> u32 { 1 }\nf(1, 2);",
+    "expect": [
+      {
+        "code": "E0261",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "lifetimes not declared: one value too few is still said",
+    "source": "fn f(t: &'a u32) {}\nf();",
+    "expect": [
+      {
+        "code": "E0261",
+        "line": 1
+      },
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "lifetimes not declared: another parameter is still judged",
+    "source": "fn f(t: &'a u32, u: u32) -> u32 { 1 }\nf(&1, true);",
+    "expect": [
+      {
+        "code": "E0261",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "lifetimes not declared: a method is the same",
+    "source": "struct T{}\nimpl T { fn g(&self, a: &'a u32) -> u32 { 1 } }\nlet t = T{}; t.g(true); walk(true);",
+    "expect": [
+      {
+        "code": "E0261",
+        "line": 2
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "messages: a parameter keeps the name of its lifetime where a field is missing",
+    "source": "struct T {}\nfn f<'a>(t: &'a T) {\n  t.level;\n}",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "values are counted beside a type that is not there",
+    "source": "fn f(a: Nope) {}\nf(1, 0);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  }
+]

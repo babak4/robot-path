@@ -2,7 +2,7 @@
 import type { Item, RustType, Value } from "./types";
 
 // What a command gives back when nothing answers it: 0, false, "", a new item, or a list
-// of defaults of the right length. null is (). newItem makes an item of a command type.
+// of defaults of the right length, which for a Vec is none. An Option gives None. null is (). newItem makes an item of a command type.
 export function defaultValue(type: RustType, newItem: (type: string) => Item): Value | null {
   switch (type.kind) {
     case "unit":
@@ -21,6 +21,11 @@ export function defaultValue(type: RustType, newItem: (type: string) => Item): V
       return newItem(type.name);
     case "ref":
       return defaultValue(type.to, newItem);
+    case "slice":
+    case "vec":
+      return { list: [] };
+    case "option":
+      return { option: null };
     case "result":
       return { option: defaultValue(type.ok, newItem) };
     case "tuple":
@@ -59,4 +64,39 @@ export const utf8Length = (text: string) => new TextEncoder().encode(text).lengt
 // Rust's trim takes off what Unicode calls white space, at both ends.
 export function trimRust(text: string): string {
   return text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+}
+
+// What a table says of a word of the player's. A word such as toString is found on every plain
+// object, so the table itself must have it.
+export function entry<T>(table: Partial<Record<string, T>>, word: string): T | undefined {
+  return Object.hasOwn(table, word) ? table[word] : undefined;
+}
+
+// The name of a type with "a" or "an" before it, as it is said. A name of one letter is said as
+// the letter, so it is "an S" and "a U".
+export function aOrAn(name: string): string {
+  const spoken = name.length === 1 ? /^[AEFHILMNORSX]/ : /^(?!Uni|Use)[AEIOU]/;
+  return `${spoken.test(name) ? "an" : "a"} ${name}`;
+}
+
+// Whether a value of this type is copied when it is given to something else, and not moved.
+export function isCopy(type: RustType | null): boolean {
+  switch (type?.kind) {
+    case "String":
+    case "named":
+    case "result":
+    case "vec":
+      return false;
+    case "ref":
+      return !type.mutable;
+    case "option":
+      return isCopy(type.of);
+    default:
+      return true;
+  }
+}
+
+// Whether a value of this type is or has in it a reference.
+export function holdsRef(type: RustType | null): boolean {
+  return type?.kind === "ref" || (type?.kind === "option" && holdsRef(type.of));
 }

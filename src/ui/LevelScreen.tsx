@@ -57,7 +57,9 @@ export function LevelScreen(props: Props) {
         </section>
         <section class="card" aria-label="New ability">
           <h2>New ability: {info.ability}</h2>
-          <p>The {info.repaired.toLowerCase()} is repaired.</p>
+          <p>
+            The {info.repaired.toLowerCase()} {info.plural ? "are" : "is"} repaired.
+          </p>
         </section>
         {exercise && (
           <section class="card" aria-label="Exercise">

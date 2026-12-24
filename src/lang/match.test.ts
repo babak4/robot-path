@@ -99,7 +99,7 @@ describe("match", () => {
     expect(walks.map((event) => event.args[0])).toEqual([1, 1, 2, 2, 40]);
   });
 
-  it("gives text when every arm is text in quotes, and refuses other text", () => {
+  it("gives text, also when an arm borrows it", () => {
     const send = [...commands, command("fn send(message: &str)")];
     const ran = run(
       'let n = 2;\nlet word = match n {\n  1 => "one",\n  _ => "many",\n};\nsend(word);',
@@ -109,7 +109,7 @@ describe("match", () => {
     expect(ran.events.find((event) => event.command === "send")?.args).toEqual(["many"]);
     const owned =
       'let s = String::from("a");\nlet n = 2;\nlet word = match n {\n  1 => s.trim(),\n  _ => "many",\n};\nsend(word);';
-    expect(run(owned, send).kind).toBe("unsupported");
+    expect(run(owned, send).kind).toBe("trace");
   });
 
   it("leaves guards unsupported", () => {

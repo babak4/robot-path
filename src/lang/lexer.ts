@@ -2,7 +2,7 @@ import type { Span } from "./types";
 
 // A string token's text is as written, with its quotes. value is the text it stands for.
 export type Token = {
-  kind: "word" | "number" | "punct" | "string";
+  kind: "word" | "number" | "punct" | "string" | "lifetime";
   text: string;
   span: Span;
   value?: string;
@@ -127,12 +127,22 @@ export function lex(source: string): Token[] {
           refuse(end, "a number that is not a plain whole number");
         if (BigInt(digits(number)) > LARGEST_LITERAL) refuse(end, "a number that is far too long");
       } else if (word === undefined && !PUNCTUATION.includes(char)) {
+        const lifetime = matchAt(/'[A-Za-z_]\w*(?!\w*')/y, source, at);
+        if (lifetime !== undefined) {
+          const stop = at + lifetime.length;
+          tokens.push({ kind: "lifetime", text: lifetime, span: spanTo(stop) });
+          advance(stop);
+          continue;
+        }
         if (char === "'")
           refuse(
             end,
             "a single quote mark",
             'Text goes in double quotes, like "this". The game has no char.',
           );
+        if (two === "#[") {
+          refuse(end, "an attribute such as #[derive]", "Leave it out. It is not in the game.");
+        }
         if (char === "#") refuse(end, "the character #", "In Rust, a comment starts with //.");
         refuse(end, "a character that is not used here");
       }
@@ -146,14 +156,19 @@ export function lex(source: string): Token[] {
 
 // rustc reports unpaired brackets first, often on a line we cannot predict.
 export function checkBrackets(tokens: Token[]): void {
-  const closers: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+  // A Map, because a word such as constructor is found on every plain object.
+  const closers = new Map([
+    ["(", ")"],
+    ["[", "]"],
+    ["{", "}"],
+  ]);
   const open: { closer: string; span: Span }[] = [];
   const refuse = (span: Span): never => {
     const advice = "Check that every opening bracket has a closing one.";
     throw new Unsupported(span, "brackets that do not pair up", advice);
   };
   for (const { text, span } of tokens) {
-    const closer = closers[text];
+    const closer = closers.get(text);
     if (closer) open.push({ closer, span });
     else if (")]}".includes(text) && open.pop()?.closer !== text) refuse(span);
   }

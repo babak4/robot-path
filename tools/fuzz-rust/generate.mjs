@@ -24,7 +24,9 @@ import { control } from "./control.mjs";
 import { functions } from "./functions.mjs";
 import { givenBack } from "./given-back.mjs";
 import { moves } from "./moves.mjs";
+import { parts } from "./parts.mjs";
 import { patterns } from "./patterns.mjs";
+import { structs } from "./structs.mjs";
 import { traps } from "./traps.mjs";
 import { typed } from "./typed.mjs";
 import { values } from "./values.mjs";
@@ -53,6 +55,8 @@ export const FEATURE_SETS = {
   givenBack,
   patterns,
   typed,
+  parts,
+  structs,
 };
 export const FEATURES = Object.keys(FEATURE_SETS).filter(
   (name) => !FEATURE_SETS[name].program && !FEATURE_SETS[name].askedFor,

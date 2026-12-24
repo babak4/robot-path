@@ -22,15 +22,25 @@ const commands: CommandSignature[] = [
   },
 ];
 
+const crateItem = (id: number) => ({ type: "Crate", id });
+
+const twoCrates = `let crate_a = pick_up();
+let crate_b = pick_up();
+scan(&crate_a);
+scan(&crate_b);
+walk(1);
+turn_left();
+walk(1);
+give_to_drone(crate_a);
+give_to_drone(crate_b);`;
+
 export const step43: Step = {
   id: "4.3",
   subject: "Moves into functions",
   docsUrl: "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#ownership-and-functions",
   briefing:
-    "A cargo drone will trade, but it keeps whatever it is given. Pick up the crate, scan it, " +
-    "then walk to the drone and hand the crate over. Passing a value to a function moves it: " +
-    "the function owns it now. To let scan just look at the crate, write &crate_a.",
-  goalText: "Scan the crate, then give it to the drone.",
+    "A cargo drone will trade, but it keeps whatever it is given. Pick up the crate, scan it, then walk to the drone and hand the crate over. Passing a value to a function moves it: the function owns it now. To let scan just look at the crate, write &crate_a. You can use walk(tiles), turn_left(), turn_right(), pick_up(), scan(item) and give_to_drone(item).",
+  goalText: "Scan each crate, then give it to the drone.",
   successText: "The drone has the crate, and Ferro scanned it first.",
   pythonNote:
     "In Python, passing an object to a function shares it, and you can still use it after. " +
@@ -44,7 +54,7 @@ export const step43: Step = {
       ["gggggggg", "ggrggcgg", "gggggggg", "gppppggg", "gggggggg", "ggcggrgg", "gggggggg"],
       { x: 1, y: 3, facing: "east" },
       null,
-      { crate: { x: 0, y: 3 }, drone: { x: 5, y: 3 } },
+      { crates: [{ x: 0, y: 3 }], drone: { x: 5, y: 3 } },
     ),
     commands,
     starter: "let crate_a = pick_up();\n",
@@ -80,5 +90,59 @@ export const step43: Step = {
       },
     ],
   },
-  remix: null, // M6 adds the remix.
+  remix: {
+    map: mapFromText(
+      ["gggggggg", "grggggcg", "gggggggg", "gggpggrg", "gpppgggg", "gggggggg", "gcggggrg"],
+      { x: 2, y: 4, facing: "east" },
+      null,
+      {
+        crates: [
+          { x: 1, y: 4 },
+          { x: 2, y: 3 },
+        ],
+        drone: { x: 3, y: 2 },
+      },
+    ),
+    note:
+      "This time there are two crates beside Ferro, and pick_up() takes one at a time. " +
+      "The drone is round a corner. Scan both crates, and hand both over.",
+    commands,
+    starter: "let crate_a = pick_up();\nlet crate_b = pick_up();\n",
+    goal: {
+      kind: "tasks",
+      tasks: [
+        { command: "scan", args: [crateItem(1)], missing: "scan the first crate" },
+        { command: "scan", args: [crateItem(2)], missing: "scan the second crate" },
+        {
+          command: "give_to_drone",
+          args: [crateItem(1)],
+          missing: "give the first crate to the drone",
+        },
+        {
+          command: "give_to_drone",
+          args: [crateItem(2)],
+          missing: "give the second crate to the drone",
+        },
+      ],
+    },
+    solution: twoCrates,
+    mistakes: [
+      {
+        source: twoCrates.replace("scan(&crate_b);", "give_to_drone(crate_b);\nscan(&crate_b);"),
+        code: "E0382",
+        line: 5,
+      },
+      {
+        source: twoCrates.replace("give_to_drone(crate_b);", "give_to_drone(crate_a);"),
+        code: "E0382",
+        line: 9,
+      },
+      { source: twoCrates.replace("scan(&crate_a)", "scan(crate_a)"), code: "E0308", line: 3 },
+      {
+        source: twoCrates.replace("give_to_drone(crate_a)", "give_to_drone(&crate_a)"),
+        code: "E0308",
+        line: 8,
+      },
+    ],
+  },
 };

@@ -47,7 +47,11 @@ function inLet(list, index) {
 // A sign swapped for another of its own sort.
 const sign = (sort) =>
   replace(
-    (token, index, list) => sort.includes(token) && !(token === "=" && inLet(list, index)),
+    (token, index, list) =>
+      sort.includes(token) &&
+      !(token === "=" && inLet(list, index)) &&
+      // The * of *r is no sum.
+      !(token === "*" && /^\w/.test(list[index + 1] ?? "")),
     (g, old) => g.pick(sort.filter((other) => other !== old)),
   );
 

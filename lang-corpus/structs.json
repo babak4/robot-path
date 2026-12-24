@@ -1,0 +1,1144 @@
+[
+  {
+    "name": "accepted: step 6.1's program",
+    "source": "struct Ship {\n  fuel: u32,\n  doors_closed: bool,\n}\nlet ship = Ship { fuel: 90, doors_closed: true };\nset_fuel(ship.fuel);\nset_doors(ship.doors_closed);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a struct with one field",
+    "source": "struct Tank { level: u32 }\nlet tank = Tank { level: 5 };\nset_fuel(tank.level);",
+    "expect": []
+  },
+  {
+    "name": "accepted: fields written in another order",
+    "source": "struct Ship { fuel: u32, doors_closed: bool }\nlet ship = Ship { doors_closed: false, fuel: 3 };\nset_fuel(ship.fuel);\nset_doors(ship.doors_closed);",
+    "expect": []
+  },
+  {
+    "name": "accepted: the short form for a field",
+    "source": "struct Ship { fuel: u32 }\nlet fuel = 12;\nlet ship = Ship { fuel };\nset_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: the short form beside a full field",
+    "source": "struct Ship { fuel: u32, doors: bool }\nlet doors = true;\nlet ship = Ship { fuel: 4, doors };\nset_doors(ship.doors);\nset_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a field that is changed",
+    "source": "struct Ship { fuel: u32 }\nlet mut ship = Ship { fuel: 1 };\nship.fuel = 7;\nship.fuel += 2;\nset_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a struct inside a struct",
+    "source": "struct Tank { level: u32 }\nstruct Ship { tank: Tank, engines: u32 }\nlet ship = Ship { tank: Tank { level: 8 }, engines: 2 };\nset_fuel(ship.tank.level);\nwalk(ship.engines);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a field two dots deep that is changed",
+    "source": "struct Tank { level: u32 }\nstruct Ship { tank: Tank }\nlet mut ship = Ship { tank: Tank { level: 8 } };\nship.tank.level -= 3;\nset_fuel(ship.tank.level);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a String in a field, lent",
+    "source": "struct Ship { name: String, fuel: u32 }\nlet ship = Ship { name: String::from(\"Wren\"), fuel: 9 };\nbroadcast(&ship.name);\nset_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a struct given to a function",
+    "source": "struct Ship { fuel: u32 }\nfn report(ship: Ship) {\n  set_fuel(ship.fuel);\n}\nlet ship = Ship { fuel: 6 };\nreport(ship);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a struct lent to a function",
+    "source": "struct Ship { fuel: u32 }\nfn report(ship: &Ship) {\n  set_fuel(ship.fuel);\n}\nlet ship = Ship { fuel: 6 };\nreport(&ship);\nreport(&ship);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a struct changed through a reference",
+    "source": "struct Ship { fuel: u32 }\nfn refuel(ship: &mut Ship) {\n  ship.fuel += 10;\n}\nlet mut ship = Ship { fuel: 6 };\nrefuel(&mut ship);\nset_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a function that makes a struct",
+    "source": "struct Ship { fuel: u32 }\nfn build(fuel: u32) -> Ship {\n  Ship { fuel }\n}\nlet ship = build(30);\nset_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a struct written after it is used",
+    "source": "let ship = Ship { fuel: 2 };\nset_fuel(ship.fuel);\nstruct Ship { fuel: u32 }",
+    "expect": []
+  },
+  {
+    "name": "accepted: a crate in a field",
+    "source": "struct Bay { item: Crate, number: u32 }\nlet bay = Bay { item: pick_up(), number: 4 };\nscan(&bay.item);\nwalk(bay.number);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a struct moved to a new name",
+    "source": "struct Ship { fuel: u32 }\nlet wren = Ship { fuel: 2 };\nlet ship = wren;\nset_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a whole struct replaced",
+    "source": "struct Ship { fuel: u32 }\nlet mut ship = Ship { fuel: 2 };\nset_fuel(ship.fuel);\nship = Ship { fuel: 5 };\nset_fuel(ship.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: fields in a sum and a test",
+    "source": "struct Ship { fuel: u32, used: u32 }\nlet ship = Ship { fuel: 9, used: 4 };\nif ship.fuel - ship.used > 3 {\n  set_fuel(ship.fuel - ship.used);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: two structs of one kind",
+    "source": "struct Ship { fuel: u32 }\nlet a = Ship { fuel: 9 };\nlet b = Ship { fuel: a.fuel + 1 };\nset_fuel(a.fuel + b.fuel);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a while loop over a field",
+    "source": "struct Tank { level: u32 }\nlet mut tank = Tank { level: 0 };\nwhile tank.level < 3 {\n  tank.level += 1;\n}\nset_fuel(tank.level);",
+    "expect": []
+  },
+  {
+    "name": "E0063: one field left out",
+    "source": "struct Ship {\n  fuel: u32,\n  doors_closed: bool,\n}\nlet ship = Ship { fuel: 90 };\nset_fuel(ship.fuel);\nset_doors(ship.doors_closed);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0063: the first field left out",
+    "source": "struct Ship { fuel: u32, doors: bool }\nlet ship = Ship { doors: true };\nset_doors(ship.doors);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0063: two fields left out",
+    "source": "struct Ship { fuel: u32, doors: bool, engines: u32 }\nlet ship = Ship { fuel: 90 };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0063: three fields left out",
+    "source": "struct Ship { fuel: u32, doors: bool, engines: u32, crew: u32 }\nlet ship = Ship { fuel: 90 };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0063: every field left out",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship {};\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0063: four fields left out",
+    "source": "struct Ship { fuel: u32, doors: bool, engines: u32, crew: u32 }\nlet ship = Ship {};\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0063: a field left out in a function",
+    "source": "struct Ship { fuel: u32, doors: bool }\nfn build() -> Ship {\n  Ship { fuel: 1 }\n}\nlet ship = build();\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0063: a field left out of the inner struct",
+    "source": "struct Tank { level: u32, size: u32 }\nstruct Ship { tank: Tank }\nlet ship = Ship { tank: Tank { level: 8 } };\nset_fuel(ship.tank.level);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0063: a field left out over several lines",
+    "source": "struct Ship {\n  fuel: u32,\n  doors: bool,\n}\nlet ship = Ship {\n  fuel: 3,\n};\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0063: a field left out with the short form",
+    "source": "struct Ship { fuel: u32, doors: bool }\nlet fuel = 3;\nlet ship = Ship { fuel };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0063: a String field left out",
+    "source": "struct Ship { name: String, fuel: u32 }\nlet ship = Ship { fuel: 3 };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0063: a field left out of what a function is given",
+    "source": "struct Ship { fuel: u32, doors: bool }\nfn report(ship: Ship) {\n  set_fuel(ship.fuel);\n}\nreport(Ship { doors: true });",
+    "expect": [
+      {
+        "code": "E0063",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0560: a field the struct does not have",
+    "source": "struct Ship {\n  fuel: u32,\n  doors_closed: bool,\n}\nlet ship = Ship { fuel: 90, doors_closed: true, engines: 2 };\nset_fuel(ship.fuel);\nset_doors(ship.doors_closed);",
+    "expect": [
+      {
+        "code": "E0560",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0560: a misspelled field when making one",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fule: 90 };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0560",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0560: a field from another struct",
+    "source": "struct Tank { level: u32 }\nstruct Ship { fuel: u32 }\nlet tank = Tank { level: 1 };\nlet ship = Ship { fuel: 90, level: 2 };\nset_fuel(ship.fuel + tank.level);",
+    "expect": [
+      {
+        "code": "E0560",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0560: two fields the struct does not have",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 90, crew: 3, doors: true };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0560",
+        "line": 2
+      },
+      {
+        "code": "E0560",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0560: an unknown field in the short form",
+    "source": "struct Ship { fuel: u32 }\nlet crew = 3;\nlet ship = Ship { fuel: 90, crew };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0560",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0560: an unknown field on its own line",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship {\n  fuel: 90,\n  crew: 3,\n};\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0560",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0560: an unknown field in a function",
+    "source": "struct Ship { fuel: u32 }\nfn build() -> Ship {\n  Ship { fuel: 1, crew: 3 }\n}\nlet ship = build();\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0560",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0560: an unknown field in the inner struct",
+    "source": "struct Tank { level: u32 }\nstruct Ship { tank: Tank }\nlet ship = Ship { tank: Tank { level: 8, size: 9 } };\nset_fuel(ship.tank.level);",
+    "expect": [
+      {
+        "code": "E0560",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0560: an unknown field with a String",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { name: String::from(\"Wren\"), fuel: 2 };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0560",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0560: a field with a capital letter",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { Fuel: 2 };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0560",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0609: a misspelled field",
+    "source": "struct Ship {\n  fuel: u32,\n  doors_closed: bool,\n}\nlet ship = Ship { fuel: 90, doors_closed: true };\nset_fuel(ship.fule);\nset_doors(ship.doors_closed);",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0609: a field the struct does not have",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 90 };\nwalk(ship.engines);\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0609: writing to a field the struct does not have",
+    "source": "struct Ship { fuel: u32 }\nlet mut ship = Ship { fuel: 90 };\nship.crew = 4;\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0609: adding to a field the struct does not have",
+    "source": "struct Ship { fuel: u32 }\nlet mut ship = Ship { fuel: 90 };\nship.fule += 4;\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0609: an unknown field through a reference",
+    "source": "struct Ship { fuel: u32 }\nfn report(ship: &Ship) {\n  set_fuel(ship.level);\n}\nlet ship = Ship { fuel: 90 };\nreport(&ship);",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0609: an unknown field of the inner struct",
+    "source": "struct Tank { level: u32 }\nstruct Ship { tank: Tank }\nlet ship = Ship { tank: Tank { level: 8 } };\nset_fuel(ship.tank.fuel);",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0609: an inner field without the middle name",
+    "source": "struct Tank { level: u32 }\nstruct Ship { tank: Tank }\nlet ship = Ship { tank: Tank { level: 8 } };\nset_fuel(ship.level);",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0609: an unknown field in a test",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 90 };\nif ship.full {\n  set_fuel(ship.fuel);\n}",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0609: an unknown field that is lent",
+    "source": "struct Ship { name: String }\nlet ship = Ship { name: String::from(\"Wren\") };\nbroadcast(&ship.title);\nbroadcast(&ship.name);",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0609: a field of the drone's crate",
+    "source": "let crate_a = pick_up();\nwalk(crate_a.weight);",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0609: two unknown fields",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 90 };\nwalk(ship.engines);\nset_fuel(ship.level);",
+    "expect": [
+      {
+        "code": "E0609",
+        "line": 3
+      },
+      {
+        "code": "E0609",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: the wrong kind of value in a field",
+    "source": "struct Ship { fuel: u32, doors: bool }\nlet ship = Ship { fuel: true, doors: true };\nset_fuel(ship.fuel);\nset_doors(ship.doors);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: text in quotes for a String field",
+    "source": "struct Ship { name: String }\nlet ship = Ship { name: \"Wren\" };\nbroadcast(&ship.name);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a field given to the wrong command",
+    "source": "struct Ship { fuel: u32, doors: bool }\nlet ship = Ship { fuel: 1, doors: true };\nset_fuel(ship.doors);\nset_doors(ship.doors);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a struct where a number is wanted",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 1 };\nset_fuel(ship);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a struct given where a reference is wanted",
+    "source": "struct Ship { fuel: u32 }\nfn report(ship: &Ship) {\n  set_fuel(ship.fuel);\n}\nlet ship = Ship { fuel: 1 };\nreport(ship);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0308: the wrong kind of value written to a field",
+    "source": "struct Ship { fuel: u32 }\nlet mut ship = Ship { fuel: 1 };\nship.fuel = false;\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a String field given without &",
+    "source": "struct Ship { name: String }\nlet ship = Ship { name: String::from(\"Wren\") };\nbroadcast(ship.name);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0594: a field changed without mut",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 1 };\nship.fuel = 5;\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0594",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0594: a field added to without mut",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 1 };\nship.fuel += 5;\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0594",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0594: a field changed through &",
+    "source": "struct Ship { fuel: u32 }\nfn refuel(ship: &Ship) {\n  ship.fuel += 10;\n}\nlet ship = Ship { fuel: 6 };\nrefuel(&ship);",
+    "expect": [
+      {
+        "code": "E0594",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0596: lent as &mut without mut",
+    "source": "struct Ship { fuel: u32 }\nfn refuel(ship: &mut Ship) {\n  ship.fuel += 10;\n}\nlet ship = Ship { fuel: 6 };\nrefuel(&mut ship);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0382: a struct used after a move",
+    "source": "struct Ship { fuel: u32 }\nlet wren = Ship { fuel: 2 };\nlet ship = wren;\nset_fuel(ship.fuel);\nset_fuel(wren.fuel);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: a struct given twice",
+    "source": "struct Ship { fuel: u32 }\nfn report(ship: Ship) {\n  set_fuel(ship.fuel);\n}\nlet ship = Ship { fuel: 6 };\nreport(ship);\nreport(ship);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0382: a String moved into a struct, then used",
+    "source": "struct Ship { name: String }\nlet name = String::from(\"Wren\");\nlet ship = Ship { name: name };\nbroadcast(&ship.name);\nbroadcast(&name);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0382: a String moved in by the short form, then used",
+    "source": "struct Ship { name: String }\nlet name = String::from(\"Wren\");\nlet ship = Ship { name };\nbroadcast(&name);\nbroadcast(&ship.name);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: a crate moved into a struct, then scanned",
+    "source": "struct Bay { item: Crate }\nlet c = pick_up();\nlet bay = Bay { item: c };\nscan(&c);\nscan(&bay.item);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0505: a struct moved while a field is lent",
+    "source": "struct Ship { name: String }\nfn park(ship: Ship) {\n  broadcast(&ship.name);\n}\nlet ship = Ship { name: String::from(\"Wren\") };\nlet name = &ship.name;\npark(ship);\nbroadcast(name);",
+    "expect": [
+      {
+        "code": "E0505",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0502: a struct changed while a field is lent",
+    "source": "struct Ship { name: String }\nfn rename(ship: &mut Ship) {\n  ship.name.push_str(\"-2\");\n}\nlet mut ship = Ship { name: String::from(\"Wren\") };\nlet name = &ship.name;\nrename(&mut ship);\nbroadcast(name);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0506: a field written while the struct is lent",
+    "source": "struct Ship { fuel: u32 }\nfn report(ship: &Ship) {\n  set_fuel(ship.fuel);\n}\nlet mut ship = Ship { fuel: 1 };\nlet look = &ship;\nship.fuel = 5;\nreport(look);",
+    "expect": [
+      {
+        "code": "E0506",
+        "line": 7
+      }
+    ]
+  },
+  {
+    "name": "E0425: a field used without the struct's name",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 2 };\nset_fuel(ship.fuel);\nset_fuel(fuel);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0422: a struct that was never written",
+    "source": "let ship = Ship { fuel: 2 };",
+    "expect": [
+      {
+        "code": "E0422",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0423: a struct made like a Python class",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship(2);",
+    "expect": [
+      {
+        "code": "E0423",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: the short form with no such variable",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0062: a field given twice",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel: 2, fuel: 3 };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": "E0062",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0369: two structs compared",
+    "source": "struct Ship { fuel: u32 }\nlet a = Ship { fuel: 2 };\nlet b = Ship { fuel: 2 };\nif a == b {\n  set_fuel(a.fuel);\n}",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: a field added to a field of another type",
+    "source": "struct Ship { fuel: u32, seats: u8 }\nlet ship = Ship { fuel: 2, seats: 3 };\nset_fuel(ship.fuel + ship.seats);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      },
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "syntax: = in place of : when making one",
+    "source": "struct Ship { fuel: u32 }\nlet ship = Ship { fuel = 2 };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: fields ended with ; in a struct",
+    "source": "struct Ship {\n  fuel: u32;\n  doors: bool;\n}\nlet ship = Ship { fuel: 2, doors: true };\nset_fuel(ship.fuel);",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      },
+      {
+        "code": null,
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "syntax: a missing comma between fields",
+    "source": "struct Ship {\n  fuel: u32\n  doors: bool\n}",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "syntax: a missing comma when making one",
+    "source": "struct Ship { fuel: u32, doors: bool }\nlet ship = Ship { fuel: 2 doors: true };",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "a struct written after a mistake that ends the reading is not known",
+    "source": "impl Tank {}\n0 struct Tank {}",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "nor is its name in the type of a parameter",
+    "source": "fn a(t: Tank) {}\nwalk(0) struct Tank {}",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "a type that is not there before :: is said where the line is checked",
+    "source": "walk(true);\nTank::new();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0433",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "a later body of its own comes after",
+    "source": "fn b() { Tank::new(); }\nwalk(true);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      },
+      {
+        "code": "E0433",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "the path comes before the values given to it",
+    "source": "struct S {}\nlet v = S::nothing(\n  walk(true)\n);",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "an impl alone does not make a type for Name::new",
+    "source": "Ship::new();\nimpl Ship { fn new() {} }",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      },
+      {
+        "code": "E0433",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "nothing is said of the type of a line that rustc drops",
+    "source": "let x: Ship = 1 walk(1);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "the type of a line that rustc keeps is still looked for",
+    "source": "let ship: Ship = 0\n0",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "a whole fn inside a struct",
+    "source": "struct S{fn f(){}}",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "nothing is said of the fields of a struct with a fn in it",
+    "source": "struct Tank { level: u32, fn x(){} }\nlet t = Tank { size: 1 };\nlet a: bool = t.level;",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "its methods are still looked for",
+    "source": "struct Tank { fn x(){} }\nlet t = Tank {};\nt.nope;\nt.nope();",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0599",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "a field of a struct with a fn in it ends the look at ownership there",
+    "source": "struct T { fn x(){} }\nfn f(t: &T) -> u32 {\n  let ship = 1;\n  ship = 2;\n  t.a\n}",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "ownership is still looked at where no field of it is read",
+    "source": "struct T { fn x(){} }\nlet ship = 1;\nship = 2;\nlet t = T {};",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0384",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "a part given a value after its struct was given away, then used",
+    "source": "struct S { a: u32, b: u32 }\nlet mut ship = S { a: 0, b: 1 };\nlet t = ship;\nship.a = ship.b;",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "a use before a part is given a value is the one that rustc gives",
+    "source": "struct S { a: u32, b: u32 }\nlet mut ship = S { a: 0, b: 1 };\nlet t = ship;\nwalk(ship.b);\nship.a = 1;",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "of two parts given a value, rustc speaks of the first",
+    "source": "struct S { a: u32, b: u32 }\nlet mut ship = S { a: 0, b: 1 };\nlet t = ship;\nship.a = 1;\nship.b = 1;",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "a part given a value can be read again",
+    "source": "struct S { a: u32, b: u32 }\nlet mut ship = S { a: 0, b: 1 };\nlet t = ship;\nship.a = 1;\nwalk(ship.a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "a use of one part and then a value for another",
+    "source": "struct T { x: u32 }\nstruct S { a: T, b: T }\nlet mut ship = S { a: T { x: 1 }, b: T { x: 1 } };\nlet t = ship;\nwalk(ship.b.x);\nship.a.x = 1;",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "a += on a field of what was given away, with no mut",
+    "source": "struct S { a: u32 }\nlet ship = S { a: 0 };\nlet t = ship;\nship.a += 1;",
+    "expect": [
+      {
+        "code": "E0594",
+        "line": 4
+      },
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "a struct with a field of no known type is still given away",
+    "source": "struct S { a: Nope }\nfn make() -> S { loop {} }\nlet ship = make();\nlet t = ship;\nlet u = ship;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "ownership is looked at beside a type that a struct cannot find",
+    "source": "struct S { a: Nope, b: u32 }\nfn f(s: &S) {\n  let x = 1;\n  x = 2;\n  let n = s.b;\n}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0384",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "but not where a field of that type is read",
+    "source": "struct S { a: Nope }\nfn f(s: &S) {\n  let x = 1;\n  x = 2;\n  let n = &s.a;\n}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "nor where one is given a value",
+    "source": "struct S { a: Nope }\nlet x = 1;\nx = 2;\nlet s = S { a: 1 };",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "ownership is looked at beside impl of a type that is not there",
+    "source": "impl Nope {}\nlet x = 1;\nx = 2;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0384",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rustc still looks for the name of a field whose value it dropped",
+    "source": "struct Ship { fuel: u32 }\nShip { nope: 1 x };",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      },
+      {
+        "code": "E0560",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "a - before a number takes its kind through a &",
+    "source": "fn older(a: &u32) {}\nolder(&-0);",
+    "expect": [
+      {
+        "code": "E0600",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "nothing is asked of a list beside a let inside brackets with no ; before its end",
+    "source": "let crew = Vec::new();\nif true { let view = 0 }",
+    "expect": [
+      {
+        "code": null,
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "nor beside a let with another instruction after it on the line",
+    "source": "let v = Vec::new(); let x = 1 walk(1);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "a struct with a fn in it is still missing the fields before the fn",
+    "source": "struct T { fuel: u32, fn x() {} }\nT {};",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0063",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "and their values are still judged",
+    "source": "struct T { fuel: u32, fn x() {} }\nT { fuel: true };",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "a for given to a field is said to be wrong before a field is missed",
+    "source": "struct S { a: u32, b: u32 }\nS { a: for k in 0..1 {} };",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      },
+      {
+        "code": "E0063",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "and so are curly brackets",
+    "source": "struct S { a: u32, b: u32 }\nS {\n  a: {},\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      },
+      {
+        "code": "E0063",
+        "line": 2
+      }
+    ]
+  }
+]

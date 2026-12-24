@@ -5,6 +5,7 @@ import type { Goal, MapSpec } from "../world";
 export type Puzzle = {
   map: MapSpec;
   commands: CommandSignature[]; // robot functions, as real Rust signatures
+  cloneable?: string[]; // the command types that have .clone()
   starter: string;
   goal: Goal;
   solution: string;

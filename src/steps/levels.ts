@@ -10,6 +10,7 @@ export type Level = {
   title: string;
   ability: string; // the ability Ferro unlocks
   repaired: string; // the ship system repaired
+  plural?: true; // the system is more than one thing, such as the engines
   log: string; // the crew log recovered, shown on the level screen
   docsUrl: string; // the level's parent page in the Rust Book, from the PRD
   exercise: Exercise | null;
@@ -61,6 +62,7 @@ export const levels: Level[] = [
     title: "The crystal caves",
     ability: "Tether",
     repaired: "Lights",
+    plural: true,
     log: "Day 12. Ada here. We are in the caves, and safe. There is a caretaker down here. It lends us light, and each morning it counts what it lent. It is missing one crystal.",
     exercise: exercise(5),
   },
@@ -70,6 +72,7 @@ export const levels: Level[] = [
     title: "Launch",
     ability: "Ship controls",
     repaired: "Engines",
+    plural: true,
     log: "Day 15. Ada here. The missing crystal was in our own hold. An old survey took it, and we were carrying it. The caretaker was only asking for it back. We have put it back. The sky is open, Ferro. Take us home.",
     exercise: exercise(6),
   },

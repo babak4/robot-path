@@ -263,7 +263,7 @@ describe("a reference result with nothing to borrow from", () => {
       message: "missing lifetime specifier",
       plain:
         "pick gives back a reference, but 2 references go into its brackets. So Rust " +
-        "cannot tell which one the result borrows from. Take only one reference.",
+        "cannot tell which one the result borrows from. Name a lifetime, such as 'a, and write it on each & that the result may borrow from: fn pick<'a>(...).",
       at: ["&", 1],
       related: [
         ["a reference goes in", "&Crate", 1],
