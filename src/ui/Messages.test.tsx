@@ -170,4 +170,19 @@ describe("Messages", () => {
     expect(text).toContain("Next step</button>");
     expect(text).not.toContain("last step built");
   });
+
+  it("after a level's last step, offers the level screen in place of the next step", () => {
+    const text = render(
+      <Messages
+        showing={{ ...nothing, outcome: { reached: true } }}
+        solution={step.puzzle.solution}
+        success={step.successText}
+        seeLevel={{ level: 1, open: () => {} }}
+        next={{ ...step, id: "2.1" }}
+        onNext={() => {}}
+      />,
+    );
+    expect(text).toContain("See how level 1 went</button>");
+    expect(text).not.toContain("Next step");
+  });
 });

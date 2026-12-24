@@ -108,7 +108,7 @@ export function LevelScreen(props: Props) {
                 ))}
               </ul>
             ) : (
-              <p>No step with a changed puzzle is built yet.</p>
+              <p>No step built so far can win a cell back.</p>
             )}
           </section>
         )}

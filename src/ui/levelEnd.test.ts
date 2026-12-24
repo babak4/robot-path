@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { emptyProgress, solve, useHint, type Progress } from "../progress";
+import { steps } from "../steps";
+import { endsLevel, firstStepOf, levelPlace, placeLevel, winBackSteps } from "./levelEnd";
+import { levelSummary } from "./levelSummary";
+
+// Levels of six, as Task 5.4 will build them. These tests do not need the steps in the game.
+const level = (n: number) => [1, 2, 3, 4, 5, 6].map((step) => `${n}.${step}`);
+const ids = [...level(1), ...level(2)];
+
+// Plays a level, buying the hint in the steps given.
+function play(start: Progress, stepIds: string[], hinted: string[]): Progress {
+  return stepIds.reduce((progress, id) => {
+    const helped = hinted.includes(id) ? useHint(progress, id) : progress;
+    return solve(helped, id, ids);
+  }, start);
+}
+
+function summaryOf(progress: Progress, n: number): string {
+  const settled = progress.levels[n];
+  if (!settled) throw new Error(`level ${n} is not settled`);
+  return levelSummary(n, settled);
+}
+
+describe("the level screen's places", () => {
+  it("names a level screen apart from a step", () => {
+    expect(placeLevel(levelPlace(3))).toBe(3);
+    expect(placeLevel("3.1")).toBeNull();
+  });
+
+  it("finds the last and first step of a level, however many there are", () => {
+    expect(endsLevel("1.6", ids)).toBe(true);
+    expect(endsLevel("1.5", ids)).toBe(false);
+    expect(endsLevel("1.1", ["1.1", "2.1"])).toBe(true);
+    expect(firstStepOf(2, ids)).toBe("2.1");
+    expect(firstStepOf(3, ids)).toBeNull();
+  });
+});
+
+// The browser versions of these wait for the six steps of level 1 (Task 5.4).
+describe("a level as the level screen tells it", () => {
+  it("perfect: 12 cells and a bonus cell", () => {
+    const progress = play(emptyProgress(), level(1), []);
+    expect(progress.levels[1]).toMatchObject({ passed: true, earned: 12, perfect: true });
+    expect(progress.bonus).toBe(1);
+    expect(summaryOf(progress, 1)).toContain("A perfect level");
+  });
+
+  it("passes with 3 hints, with no bonus cell", () => {
+    const progress = play(emptyProgress(), level(1), ["1.1", "1.2", "1.3"]);
+    expect(progress.levels[1]).toMatchObject({ passed: true, earned: 9, perfect: false });
+    expect(progress.bonus).toBe(0);
+  });
+
+  it("is blocked with 4 hints and no bonus, and lists the steps that can win a cell back", () => {
+    const progress = play(emptyProgress(), level(1), ["1.1", "1.2", "1.3", "1.4"]);
+    expect(progress.levels[1]).toMatchObject({ passed: false, earned: 8 });
+    expect(summaryOf(progress, 1)).toContain("The next level needs 9.");
+    // Only 1.1 of level 1 is in the game yet, and it has a changed puzzle.
+    expect(winBackSteps(progress, steps, 1).map((step) => step.id)).toEqual(["1.1"]);
+  });
+
+  it("recovers when a changed puzzle is replayed with no hint", () => {
+    const blocked = play(emptyProgress(), level(1), ["1.1", "1.2", "1.3", "1.4"]);
+    const recovered = solve(blocked, "1.2", ids, { remix: true });
+    expect(recovered.levels[1]).toMatchObject({ passed: true, earned: 9, perfect: false });
+    expect(winBackSteps(recovered, steps, 1)).toEqual([]);
+  });
+
+  it("spends a bonus cell in level 2", () => {
+    const afterOne = play(emptyProgress(), level(1), []);
+    const progress = play(afterOne, level(2), ["2.1", "2.2", "2.3", "2.4"]);
+    expect(progress.levels[2]).toMatchObject({ passed: true, earned: 8, spent: 1 });
+    expect(progress.bonus).toBe(0);
+    expect(summaryOf(progress, 2)).toContain("1 cell from your bonus made up the 9");
+  });
+});
