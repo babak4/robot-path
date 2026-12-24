@@ -136,3 +136,19 @@ test("buys the hint with the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("note", { name: "Hint" })).toBeVisible();
 });
+
+// Review Focus item 4: the owner's save from before M4, when the game had only 1.1 and 4.3.
+test("a save from before M4 with 1.1 and 4.3 solved starts at 1.2", async ({ page }) => {
+  const done = { solved: true, hintUsed: false, wonBack: false };
+  const save = JSON.stringify({
+    version: 1,
+    steps: { "1.1": done, "4.3": done },
+    bonus: 0,
+    levels: {},
+  });
+  await page.evaluate((text) => localStorage.setItem("robot-path-progress", text), save);
+  await page.reload();
+  await expect(page.getByText("Level 1, step 2")).toBeVisible();
+  await expect(heading(page)).toHaveText("Variables with let");
+  await expect(cells(page)).toHaveText("2 of 12 cells");
+});

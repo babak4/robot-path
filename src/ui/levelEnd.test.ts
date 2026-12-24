@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { emptyProgress, solve, useHint, type Progress } from "../progress";
+import { emptyProgress, fromData, load, solve, useHint, type Progress } from "../progress";
 import { steps } from "../steps";
-import { endsLevel, levelPlace, nextLevelStart, placeLevel, winBackSteps } from "./levelEnd";
+import {
+  endsLevel,
+  levelPlace,
+  nextLevelStart,
+  placeLevel,
+  whereToStart,
+  winBackSteps,
+} from "./levelEnd";
 import { levelSummary } from "./levelSummary";
 
 // Levels of six, as Task 5.4 will build them. These tests do not need the steps in the game.
@@ -79,5 +86,37 @@ describe("a level as the level screen tells it", () => {
     expect(progress.levels[2]).toMatchObject({ passed: true, earned: 8, spent: 1 });
     expect(progress.bonus).toBe(0);
     expect(summaryOf(progress, 2)).toContain("1 cell from your bonus made up the 9");
+  });
+});
+
+// Review Focus item 4: before M4 the game had only 1.1 and 4.3, so an owner's save holds
+// exactly those two, solved, and nothing else. This is that save as the old game wrote it.
+const BEFORE_M4 = JSON.stringify({
+  version: 1,
+  steps: {
+    "1.1": { solved: true, hintUsed: false, wonBack: false },
+    "4.3": { solved: true, hintUsed: false, wonBack: false },
+  },
+  bonus: 0,
+  levels: {},
+});
+
+describe("a save from before M4", () => {
+  const allIds = steps.map((step) => step.id);
+
+  it("loads as it was", () => {
+    const store = { getItem: () => BEFORE_M4, setItem: () => {} };
+    const progress = load(store);
+    expect(progress).toEqual(JSON.parse(BEFORE_M4));
+    expect(fromData(JSON.parse(BEFORE_M4)).ok).toBe(true);
+  });
+
+  it("starts at the first open step not yet solved, which is 1.2", () => {
+    const progress = load({ getItem: () => BEFORE_M4, setItem: () => {} });
+    expect(whereToStart(progress, allIds)).toBe("1.2");
+  });
+
+  it("starts at 1.1 with no save", () => {
+    expect(whereToStart(emptyProgress(), allIds)).toBe(allIds[0]);
   });
 });
