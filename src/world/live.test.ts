@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { run, type CommandSignature } from "../lang";
+import { step43 } from "../steps/step-4-3";
+import { mapFromText, simulate, startWorld, type MapSpec } from "./index";
+
+const unit = { kind: "unit" } as const;
+const bool = { kind: "bool" } as const;
+const u32 = { kind: "u32" } as const;
+const commands: CommandSignature[] = [
+  { name: "walk", params: [{ name: "tiles", type: u32 }], result: unit },
+  { name: "turn_left", params: [], result: unit },
+  { name: "tracks_ahead", params: [], result: bool },
+  { name: "rock_ahead", params: [], result: bool },
+  { name: "next_beep", params: [], result: u32 },
+];
+
+function play(source: string, map: MapSpec, given = commands) {
+  const world = startWorld(map);
+  const result = run(source, given, { host: world.host });
+  if (result.kind !== "trace") throw new Error(`Not a program: ${JSON.stringify(result)}`);
+  return { world, result };
+}
+
+const tracks = mapFromText(["gtttgr"], { x: 0, y: 0, facing: "east" }, { x: 3, y: 0 });
+
+describe("the world answers while the program runs", () => {
+  it("stops a while loop at the end of the tracks", () => {
+    const { world } = play("while tracks_ahead() {\n  walk(1);\n}", tracks);
+    expect(world.frames.at(-1)?.robot.x).toBe(3);
+  });
+
+  it("gives the same frames when run twice, because each run has a fresh world", () => {
+    const source = "while tracks_ahead() {\n  walk(1);\n}";
+    expect(play(source, tracks).world.frames).toEqual(play(source, tracks).world.frames);
+  });
+
+  it("gives a command's inputs in order, with the last one repeating", () => {
+    const map = { ...tracks, inputs: { next_beep: [1, 2] } };
+    const source = "walk(next_beep());\nwalk(next_beep());\nnext_beep();\nnext_beep();";
+    const { result } = play(source, map);
+    const beeps = result.events.filter((e) => e.command === "next_beep").map((e) => e.result);
+    expect(beeps).toEqual([1, 2, 2, 2]);
+  });
+
+  it("gives the default for its type with no host", () => {
+    const result = run("next_beep();\nrock_ahead();", commands);
+    expect(result.kind === "trace" && result.events.map((e) => e.result)).toEqual([0, false]);
+  });
+
+  it("stops a loop that never ends at the tick limit", () => {
+    const { result } = play("while true {\n  rock_ahead();\n}", tracks);
+    expect(result.stopped).toBe("tickLimit");
+  });
+
+  it("sees a rock ahead", () => {
+    const map = mapFromText(["gr"], { x: 0, y: 0, facing: "east" }, null);
+    const { result } = play("rock_ahead();\nturn_left();\nrock_ahead();", map);
+    expect(result.events.filter((e) => e.command === "rock_ahead").map((e) => e.result)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it("gives the same frames as simulate for 4.3", () => {
+    const { puzzle } = step43;
+    const { world, result } = play(puzzle.solution, puzzle.map, puzzle.commands);
+    expect(world.frames).toEqual(simulate(puzzle.map, result.events));
+  });
+});

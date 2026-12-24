@@ -9,7 +9,7 @@ import { interpret } from "./interpret";
 import { checkBrackets, lex, Unsupported } from "./lexer";
 import { checkMoves, lendErrors, type Concerns } from "./moves";
 import { parse } from "./parser";
-import type { CommandSignature, Diagnostic, RunResult, RustType, Span } from "./types";
+import type { CommandSignature, Diagnostic, RunOptions, RunResult, RustType, Span } from "./types";
 import { typecheck } from "./typecheck";
 
 // rustc holds back the errors of values that moved, and then those of a lack of mut,
@@ -78,7 +78,7 @@ function checkOwnership(program: Program, failed: Set<BlockExpr>, notJudged: Spa
   return { errors, clean };
 }
 
-function judge(source: string, commands: CommandSignature[]): RunResult {
+function judge(source: string, commands: CommandSignature[], options: RunOptions): RunResult {
   const tokens = lex(source);
   checkBrackets(tokens);
   const { program, syntax } = parse(source, tokens, commands);
@@ -96,12 +96,17 @@ function judge(source: string, commands: CommandSignature[]): RunResult {
   if (diagnostics.length === 0) diagnostics = tooBig;
   if (diagnostics.length > 0) return { kind: "error", diagnostics };
 
-  return { kind: "trace", ...interpret(program) };
+  return { kind: "trace", ...interpret(program, options.host) };
 }
 
-export function run(source: string, commands: CommandSignature[]): RunResult {
+// options.host answers each command as it runs, such as a sensor that looks ahead.
+export function run(
+  source: string,
+  commands: CommandSignature[],
+  options: RunOptions = {},
+): RunResult {
   try {
-    return judge(source, commands);
+    return judge(source, commands, options);
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
     const { span, what, advice } = error;

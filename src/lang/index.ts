@@ -5,7 +5,9 @@ export { TICK_LIMIT } from "./types";
 export type {
   CommandSignature,
   Diagnostic,
+  Host,
   Item,
+  RunOptions,
   RunResult,
   RustType,
   Span,

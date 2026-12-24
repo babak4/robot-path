@@ -1,4 +1,4 @@
-import type { TraceEvent } from "../lang";
+import type { Host, TraceEvent } from "../lang";
 import type { Blocker, CratePlace, Facing, Frame, MapSpec, Position, Robot, Tile } from "./types";
 
 // Clockwise, so turning right moves one place on.
@@ -72,14 +72,23 @@ function handle(
   return null;
 }
 
-// Every event gives at least one frame: one for each tile entered or turn made, or one
-// with the robot unchanged for a line that ran without a command or a crate command.
-export function simulate(map: MapSpec, events: TraceEvent[]): Frame[] {
+// A world that plays a program as it runs. host is given each event as it happens, adds
+// its frames, and answers what the command gives back, such as what a sensor sees.
+export type World = { frames: Frame[]; host: Host };
+
+// Sensors look at the tile ahead of Ferro.
+const SENSORS: Record<string, (tile: Tile | undefined) => boolean> = {
+  rock_ahead: (tile) => tile === "rock",
+  tracks_ahead: (tile) => tile === "tracks",
+};
+
+export function startWorld(map: MapSpec): World {
   const frames: Frame[] = [];
   let robot = map.robot;
   let crate: CratePlace = map.crate ? "ground" : null;
+  const given: Record<string, number> = {}; // how many of each command's inputs are used
 
-  for (const { command, args, span, tick } of events) {
+  const host: Host = ({ command, args, span, tick }) => {
     const addFrame = (
       blockedBy: Blocker | null = null,
       action: "scanning" | null = null,
@@ -104,12 +113,23 @@ export function simulate(map: MapSpec, events: TraceEvent[]): Frame[] {
         robot = { ...robot, ...next };
         addFrame();
       }
+    } else if (SENSORS[command]) {
+      addFrame();
+      const next = ahead(robot);
+      return SENSORS[command](map.tiles[next.y]?.[next.x]);
+    } else if (map.inputs?.[command]) {
+      // What the command gives, in order, with the last one repeating.
+      addFrame();
+      const inputs = map.inputs[command];
+      const used = given[command] ?? 0;
+      given[command] = used + 1;
+      return inputs[Math.min(used, inputs.length - 1)] ?? null;
     } else {
       const handled = handle(command, map, robot, crate);
       if (handled) {
         crate = handled.crate;
         addFrame(null, handled.action ?? null, handled.problem ?? null);
-        continue;
+        return null;
       }
       const quarterTurns = QUARTER_TURNS[command];
       // The interpreter only lets known commands through, so this is our bug.
@@ -117,6 +137,15 @@ export function simulate(map: MapSpec, events: TraceEvent[]): Frame[] {
       robot = turned(robot, quarterTurns);
       addFrame();
     }
-  }
-  return frames;
+    return null;
+  };
+  return { frames, host };
+}
+
+// Every event gives at least one frame: one for each tile entered or turn made, or one
+// with the robot unchanged for a line that ran without a command or a crate command.
+export function simulate(map: MapSpec, events: TraceEvent[]): Frame[] {
+  const world = startWorld(map);
+  for (const event of events) world.host(event);
+  return world.frames;
 }

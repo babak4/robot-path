@@ -12,6 +12,8 @@ export type MapSpec = {
   beacon: Position | null;
   crate?: Position;
   drone?: Position;
+  // What a command gives, in order, with the last one repeating, such as next_beep.
+  inputs?: Record<string, (number | boolean)[]>;
 };
 
 export type Blocker = "rock" | "crystal" | "ship" | "crate" | "drone" | "edge";

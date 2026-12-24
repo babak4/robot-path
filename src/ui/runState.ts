@@ -4,7 +4,7 @@ import { lineGroups, type LineGroup } from "../render/playback";
 import type { Puzzle } from "../steps";
 import {
   judge,
-  simulate,
+  startWorld,
   type CratePlace,
   type Frame,
   type MapSpec,
@@ -49,9 +49,11 @@ export const idle: PlaybackState = { attempt: null, shown: 0, target: 0, from: 0
 // needs: the step's own ideas. They are part of the goal, so a run that gets there
 // without one has not reached it, and is told what is left to use.
 export function attempt(source: string, puzzle: Puzzle, needs: Idea[] = []): Attempt {
-  const result = run(source, puzzle.commands);
+  // A fresh world for every run, so a sensor gives its first value again.
+  const world = startWorld(puzzle.map);
+  const result = run(source, puzzle.commands, { host: world.host });
   if (result.kind !== "trace") return { kind: "rejected", result };
-  const frames = simulate(puzzle.map, result.events);
+  const { frames } = world;
   const judged = judge(puzzle.map, puzzle.goal, frames, result.stopped);
   const used = ideasIn(source);
   const missing = needs.find((idea) => !used.has(idea));
