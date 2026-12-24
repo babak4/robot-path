@@ -92,8 +92,13 @@ function sayFor(
 ): string | null {
   const words = map.says?.[command];
   if (words === undefined) return fallback;
-  const show = (value: TraceArg | null | undefined) =>
-    typeof value === "object" && value !== null ? "the item" : String(value ?? "nothing");
+  // A tuple or array shows its values with commas between, such as "4, 3".
+  const show = (value: TraceArg | null | undefined): string =>
+    typeof value === "object" && value !== null
+      ? "list" in value
+        ? value.list.map(show).join(", ")
+        : "the item"
+      : String(value ?? "nothing");
   return words.replace(/\{(\d+|result)\}/g, (_, key: string) =>
     show(key === "result" ? result : args[Number(key)]),
   );

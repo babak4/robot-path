@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { BEFORE_2_6, fillGaps, GAPS_2_6, startWith, tabTo } from "./helpers";
+import { BEFORE_2_6, BEFORE_4_3, fillGaps, GAPS_2_6, startWith, tabTo } from "./helpers";
 
 const solution = "let crate_a = pick_up();\nscan(&crate_a);\nwalk(3);\ngive_to_drone(crate_a);";
 
@@ -7,7 +7,6 @@ const editor = (page: Page) => page.getByRole("textbox", { name: "Your Rust code
 const messages = (page: Page) => page.getByRole("status");
 const runButton = (page: Page) => page.getByRole("button", { name: "Run" });
 const nextLineButton = (page: Page) => page.getByRole("button", { name: "Next line" });
-const nextStepButton = (page: Page) => page.getByRole("button", { name: "Next step" });
 const currentLine = (page: Page) => page.locator(".cm-run-line");
 const map = (page: Page) => page.getByRole("img", { name: /^Map:/ });
 
@@ -17,17 +16,26 @@ async function expectRobot(page: Page, x: number, y: number) {
   await expect(robot).toHaveAttribute("data-y", String(y));
 }
 
-// Solves 2.6 and presses Next step, as a player would to reach 4.3.
+// Opens the game with every step before 4.3 solved, so it starts at 4.3.
 async function openStep43(page: Page) {
+  await startWith(page, BEFORE_4_3);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moves into functions");
+}
+
+const seeLevel2 = (page: Page) => page.getByRole("button", { name: "See how level 2 went" });
+const startLevel3 = (page: Page) => page.getByRole("button", { name: "Start level 3" });
+
+test("goes from 2.6, through the level screen, to 3.1", async ({ page }) => {
   await startWith(page, BEFORE_2_6);
   await fillGaps(page, GAPS_2_6);
   await runButton(page).click();
   await expect(messages(page)).toContainText("The cache is open", { timeout: 10_000 });
-  await nextStepButton(page).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moves into functions");
-}
+  await seeLevel2(page).click();
+  await startLevel3(page).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("String and &str");
+});
 
-test("goes from 2.6 to 4.3, with its starter, link and map", async ({ page }) => {
+test("opens 4.3 with its starter, link and map", async ({ page }) => {
   await openStep43(page);
   await expect(page.getByText("Level 4, step 3")).toBeVisible();
   await expect(page.getByRole("link", { name: "Read the Rust docs (free)" })).toHaveAttribute(
@@ -101,7 +109,7 @@ test("says what is left when the crate is not handed over", async ({ page }) => 
   );
 });
 
-test("solves 2.6, then reaches and solves 4.3, with the keyboard alone", async ({ page }) => {
+test("solves 2.6 and moves on, then solves 4.3, with the keyboard alone", async ({ page }) => {
   await startWith(page, BEFORE_2_6);
   await tabTo(page, page.getByRole("textbox", { name: "Gap 1, line 2" }));
   for (const [index, value] of GAPS_2_6.entries()) {
@@ -110,9 +118,13 @@ test("solves 2.6, then reaches and solves 4.3, with the keyboard alone", async (
   }
   await page.keyboard.press("Enter"); // Enter in a gap runs the program
   await expect(messages(page)).toContainText("The cache is open", { timeout: 10_000 });
-  await tabTo(page, nextStepButton(page));
+  await tabTo(page, seeLevel2(page));
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moves into functions");
+  await tabTo(page, startLevel3(page));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("String and &str");
+
+  await openStep43(page);
 
   await tabTo(page, editor(page));
   await page.keyboard.press("ControlOrMeta+End");

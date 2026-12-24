@@ -10,6 +10,7 @@ import { step23 } from "./step-2-3";
 import { step24 } from "./step-2-4";
 import { step25 } from "./step-2-5";
 import { step26 } from "./step-2-6";
+import { step31 } from "./step-3-1";
 import { step43 } from "./step-4-3";
 import type { Step } from "./types";
 
@@ -29,6 +30,7 @@ export const steps: Step[] = [
   step24,
   step25,
   step26,
+  step31,
   step43,
 ];
 
