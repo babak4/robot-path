@@ -346,7 +346,8 @@ class Parser {
         expect: (text) => this.expect(text),
         refuse: (token, what, advice) => this.refuse(token, what, advice),
         variable: (token) => this.variable(token, false),
-        body: () => this.nested(first, () => this.expression(false)),
+        body: (blockLike) =>
+          this.nested(first, () => (blockLike ? this.blockLike() : this.expression(false))),
       });
       const span = this.spanFrom(first);
       return this.node({ kind: "match", scrutinee, arms, span, type: null });

@@ -798,5 +798,194 @@
     "name": "accepted: a u8 suffix settles the value",
     "source": "let n = 3;\nmatch n {\n  3u8 => walk(1),\n  _ => {}\n}",
     "expect": []
+  },
+  {
+    "name": "E0381: a binding used before it is given, inside an arm",
+    "source": "match true {\n  true => {\n    let total: bool;\n    walk(1);\n    let x = total;\n    total = true;\n  }\n  _ => {}\n}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0381: used before it is given, inside an arm that gives a value",
+    "source": "let b = match true {\n  true => {\n    let total: bool;\n    let x = total;\n    total = true;\n    total\n  }\n  _ => true,\n};",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0381: in a match in an if condition",
+    "source": "if match true {\n  true => {\n    let total: bool;\n    let x = total;\n    total = true;\n    total\n  }\n  _ => true,\n} {}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0381: given in one arm, used in another",
+    "source": "let n: u32 = 1;\nlet d: u32;\nmatch n {\n  1 => d = 2,\n  _ => walk(d),\n}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0381: given in the first arm, used after",
+    "source": "let n: u32 = 1;\nlet d: u32;\nmatch n {\n  1 => d = 2,\n  2 => turn_left(),\n  _ => turn_right(),\n}\nwalk(d);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0381: given in the last arm, used after",
+    "source": "let n: u32 = 1;\nlet d: u32;\nmatch n {\n  1 => turn_left(),\n  2 => turn_right(),\n  _ => d = 2,\n}\nwalk(d);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0381: given in two of three arms, used after",
+    "source": "let n: u32 = 1;\nlet d: u32;\nmatch n {\n  1 => d = 1,\n  2 => turn_right(),\n  _ => d = 2,\n}\nwalk(d);",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0381: given after the match in a loop",
+    "source": "let d: u32;\nfor i in 0..2 {\n  match i {\n    0 => walk(d),\n    _ => {}\n  }\n}\nd = 1;",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: an if arm whose else gives a number",
+    "source": "match 0 {\n  0 => if 0 > 1 {} else { 0 },\n  _ => {}\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a block arm that gives a number in a statement",
+    "source": "let n: u32 = 1;\nmatch n {\n  1 => { 5 }\n  _ => {}\n}\nturn_left();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a block arm missing its value",
+    "source": "let n: u32 = 1;\nlet d: u32 = match n {\n  1 => { walk(1); }\n  _ => 2,\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "accepted: a block arm that gives a value",
+    "source": "let n: u32 = 1;\nlet d: u32 = match n {\n  1 => { walk(1); 3 }\n  _ => 2,\n};\nwalk(d);",
+    "expect": []
+  },
+  {
+    "name": "E0308: an inner match in an if condition, reported once",
+    "source": "if match 0 {\n  0 => match 0 {\n    0 => {}\n    _ => 0,\n  },\n} {}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: two arms differ, reported once",
+    "source": "let n: u32 = 1;\nlet d: u32 = match n {\n  1 => 1,\n  2 => true,\n  _ => false,\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: two arms differ with nothing asked",
+    "source": "let n: u32 = 1;\nlet d = match n {\n  1 => 1,\n  2 => true,\n  _ => false,\n};",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0425: an arm with an unknown function, then one that differs",
+    "source": "let n: u32 = 1;\nlet d = match n {\n  1 => missing(),\n  2 => true,\n  _ => 3,\n};",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "fuzz: E0381 in a match in an if condition",
+    "source": "if match\ntrue{true=>{let total;total;total=true;total}_=>true}{}",
+    "expect": [
+      {
+        "code": "E0381",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "fuzz: an if arm whose else gives a number",
+    "source": "match 0{0=>if 0{}else{0}}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "fuzz: an inner match in an if condition",
+    "source": "if match 0{0=>match 0{0=>{}_=>0}}{}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
   }
 ]

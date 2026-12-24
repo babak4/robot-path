@@ -27,7 +27,7 @@ export type ArmReader = {
   expect(text: string): Token;
   refuse(token: Token, what?: string, advice?: string): never;
   variable(token: Token): Variable;
-  body(): Expr;
+  body(blockLike: boolean): Expr; // a block-like body ends at its "}", as a statement does
 };
 
 const BLOCK_LIKE = new Set(["{", "if", "match", "while", "loop", "for"]);
@@ -89,9 +89,18 @@ export function parseArms(read: ArmReader): MatchArm[] {
     }
     read.expect("=>");
     const blockLike = BLOCK_LIKE.has(read.peek()?.text ?? "");
-    const body = read.body();
-    if (!read.take(",") && read.peek()?.text !== "}" && !blockLike) {
-      read.refuse(read.next(), "an arm with no comma after it", "Put a comma after each arm.");
+    const body = read.body(blockLike);
+    const next = read.peek();
+    if (!read.take(",") && next?.text !== "}") {
+      if (!blockLike) {
+        read.refuse(read.next(), "an arm with no comma after it", "Put a comma after each arm.");
+      }
+      // rustc reads a new arm here. Anything else after curly brackets it reports in
+      // ways that we have not copied.
+      const startsPattern =
+        next &&
+        (next.kind === "number" || ["-", "_", "true", "false"].includes(next.text) || isName(next));
+      if (!startsPattern) read.refuse(read.next());
     }
     const first = patterns[0]?.span ?? token.span;
     arms.push({ patterns, body, span: through(first, body.span) });
@@ -173,23 +182,26 @@ export function typeMatch(checker: MatchChecker, expr: MatchExpr, wanted: Wanted
   let target: Ty | null = expected?.ty ?? null;
   let gave = false; // whether an arm before gave a value
   let failed = settled.kind === "error";
-  let reported = false;
+  // After an arm with an error, rustc's type for the arms is an error too, which takes
+  // every later arm without a word.
+  let poisoned = false;
   const before = checker.diverges.get();
   let allDiverge = true;
   for (const { body } of arms) {
     checker.diverges.set(false);
     const complex = COMPLEX.has(body.kind);
-    const armTy = checker.typeOf(body, complex ? null : expected);
+    // Curly brackets and an if take what is asked of the match, and report it themselves.
+    const armTy = checker.typeOf(body, complex ? wanted : expected);
     allDiverge &&= checker.diverges.get();
     const kind = resolve(armTy).kind;
-    if (kind === "error") failed = true;
-    if (kind === "error" || kind === "never") continue;
+    if (kind === "error") failed = poisoned = true;
+    if (poisoned || kind === "never") continue;
     if (target === null) target = armTy;
     if (coerce(armTy, target)) {
       gave = true;
       continue;
     }
-    if (complex || reported || (!gave && !expected)) {
+    if (complex || (!gave && !expected)) {
       throw new Unsupported(body.span, "match arms that give different kinds of value");
     }
     if (!gave && expected) checker.mismatch(body.span, expected, armTy);
@@ -197,8 +209,7 @@ export function typeMatch(checker: MatchChecker, expr: MatchExpr, wanted: Wanted
       const plain = `every arm of a match must give the same kind of value. The ones before give ${inWords(target)}, and this one gives ${inWords(armTy)}.`;
       checker.report("E0308", "`match` arms have incompatible types", plain, body.span);
     }
-    reported = true;
-    failed = true;
+    failed = poisoned = true;
   }
   checker.diverges.set(before || allDiverge);
   if (failed) return ERROR;

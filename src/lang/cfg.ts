@@ -462,7 +462,7 @@ class Lowering {
 
   // One block for each arm, which the value looked at leads to. A name in a pattern is a
   // copy of that value, since it is a number or true or false.
-  private match({ scrutinee, arms }: MatchExpr, to: Local): void {
+  private match({ scrutinee, arms, span }: MatchExpr, to: Local): void {
     const value = this.operand(scrutinee);
     this.use(value, scrutinee.span);
     this.add({ kind: "branch", span: scrutinee.span });
@@ -487,6 +487,9 @@ class Lowering {
     const after = this.newBlock();
     for (const end of ends) this.link(end, [after]);
     this.at = after;
+    // rustc words a value that may be missing as if each arm were an if with no else.
+    const end = { start: span.end, end: span.end, line: span.line };
+    for (const { body } of arms) this.choice(body, null, [scrutinee.span, end]);
   }
 
   // Marks a & that is all there is to one way out of an if.
