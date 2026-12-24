@@ -29,6 +29,7 @@ import {
   type Variable,
 } from "./ast";
 import { digits } from "./lexer";
+import { patternMatches } from "./match";
 import {
   TICK_LIMIT,
   type Host,
@@ -217,6 +218,17 @@ class Interpreter {
         }
       case "for":
         return yield this.for(expr);
+      case "match": {
+        const value = yield this.ticked(expr.scrutinee.span, this.value(expr.scrutinee));
+        const arm = expr.arms.find(({ patterns }) =>
+          patterns.some((found) => patternMatches(found, value as number | boolean)),
+        );
+        // The checks refuse a match that leaves out a value.
+        if (!arm) throw new Error("No arm of a match took the value.");
+        const [first] = arm.patterns;
+        if (first?.kind === "bind") this.variables.set(first.variable, value);
+        return yield this.instruction(arm.body);
+      }
       case "break":
         throw BREAK;
       case "continue":

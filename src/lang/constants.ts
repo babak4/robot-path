@@ -22,12 +22,14 @@ import {
   type Expr,
   type IfExpr,
   type IndexExpr,
+  type MatchExpr,
   type Program,
   type UnaryExpr,
   type Variable,
 } from "./ast";
 import { isNumberKind } from "./infer";
 import { digits, Unsupported } from "./lexer";
+import { patternMatches } from "./match";
 import type { Diagnostic, Span } from "./types";
 
 // A number that does not fit its type. rustc cuts it short in a way we do not copy.
@@ -76,6 +78,8 @@ function alwaysJumps(expr: Expr): boolean {
       if (jumpsAway(condition)) return true;
       return otherwise !== null && jumpsAway(then) && jumpsAway(otherwise);
     }
+    case "match":
+      return jumpsAway(expr.scrutinee) || expr.arms.every(({ body }) => jumpsAway(body));
     default: {
       // The right side of && and || may not run.
       if (expr.kind === "binary" && (expr.operator === "&&" || expr.operator === "||")) {
@@ -109,6 +113,13 @@ function refuseOutOfReach(expr: Expr, gone: boolean): void {
     const never = gone || jumpsAway(expr.condition);
     refuseOutOfReach(expr.then, never);
     if (expr.otherwise) refuseOutOfReach(expr.otherwise, never);
+    return;
+  }
+  if (expr.kind === "match") {
+    // No arm runs after another.
+    refuseOutOfReach(expr.scrutinee, gone);
+    const never = gone || jumpsAway(expr.scrutinee);
+    for (const { body } of expr.arms) refuseOutOfReach(body, never);
     return;
   }
   // The parts run in this order, so nothing runs after one that jumps away.
@@ -281,6 +292,8 @@ class Constants {
         return this.block(expr);
       case "if":
         return this.if(expr);
+      case "match":
+        return this.match(expr);
       case "while": {
         // The test is followed once, with the values from before the loop: a later go
         // knows less, so it would find nothing new. Following it again would double
@@ -384,6 +397,36 @@ class Constants {
     if (test === false) return this.keep(no);
     this.merge(yes.changed, no.changed);
     return same(yes.value, no.value) ? yes.value : undefined;
+  }
+
+  // As for an if: each arm may run. When the value looked at is known, so is the arm.
+  private match({ scrutinee, arms }: MatchExpr): Value {
+    const test = this.follow(scrutinee);
+    const known = typeof test === "number" || typeof test === "boolean";
+    const branches = arms.map(({ patterns, body }) => ({
+      jumps: jumpsAway(body),
+      takes: known && patterns.some((found) => patternMatches(found, test)),
+      branch: this.branch(() => {
+        const [first] = patterns;
+        if (first?.kind === "bind") this.set(first.variable, test);
+        return this.follow(body);
+      }),
+    }));
+    const on = branches.filter(({ jumps }) => !jumps);
+    if (on.length === 1 && on[0]) return this.keep(on[0].branch);
+    const taken = known ? branches.find(({ takes }) => takes) : undefined;
+    if (taken) return this.keep(taken.branch);
+    const all = on.length > 0 ? on : branches;
+    const variables = new Set(all.flatMap(({ branch }) => [...branch.changed.keys()]));
+    for (const variable of variables) {
+      const now = this.values.get(variable);
+      const [first, ...rest] = all.map(({ branch }) =>
+        branch.changed.has(variable) ? branch.changed.get(variable) : now,
+      );
+      this.set(variable, rest.every((value) => value === first) ? first : undefined);
+    }
+    const [first, ...rest] = all.map(({ branch }) => branch.value);
+    return rest.every((value) => value === first) ? first : undefined;
   }
 
   private unary({ operator, operand, type, span }: UnaryExpr): Value {

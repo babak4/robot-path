@@ -18,6 +18,7 @@ import {
 } from "./ast";
 import { commandTypes } from "./commands";
 import { Unsupported, type Token } from "./lexer";
+import { parseArms } from "./match";
 import { method } from "./methods";
 import { describe, isName, missingSemicolon } from "./syntax";
 import type { CommandSignature, Diagnostic, RustType, Span } from "./types";
@@ -46,7 +47,7 @@ const PRECEDENCE: Record<string, number> = {
 };
 const COMPARISON = 3;
 const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%="]);
-const BLOCK_LIKE = new Set(["{", "if", "while", "loop", "for"]);
+const BLOCK_LIKE = new Set(["{", "if", "match", "while", "loop", "for"]);
 const STARTS_EXPRESSION = new Set(["(", "{", "[", "-", "!", "*", "&", "&&", "|", "||", "<", ".."]);
 
 // Whether "return" or "break" is given a value by this token.
@@ -374,6 +375,21 @@ class Parser {
     const first = keyword.span;
     if (keyword.text === "if") return this.ifFrom(first);
     if (keyword.text === "for") return this.forFrom(first);
+    if (keyword.text === "match") {
+      const scrutinee = this.condition(first);
+      const arms = parseArms({
+        peek: (ahead) => this.peek(ahead),
+        next: () => this.next(),
+        take: (text) => this.take(text),
+        expect: (text) => this.expect(text),
+        refuse: (token, what, advice) => this.refuse(token, what, advice),
+        variable: (token) => this.variable(token, false),
+        body: (blockLike) =>
+          this.nested(first, () => (blockLike ? this.blockLike() : this.expression(false))),
+      });
+      const span = this.spanFrom(first);
+      return this.node({ kind: "match", scrutinee, arms, span, type: null });
+    }
     if (keyword.text === "loop") {
       const body = this.block();
       return this.node({

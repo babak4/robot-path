@@ -51,31 +51,43 @@ export function newBlock(template: BlockTemplate, key: number): BlockNode {
   return node;
 }
 
+// Puts a block beside another, in the same list: after it, or before it when before is
+// true. At the end when that block is not there.
+function put(copy: BlockNode[], block: BlockNode, beside: number | null, before: boolean) {
+  const place = beside === null ? null : locate(copy, beside);
+  if (place) place.list.splice(place.index + (before ? 0 : 1), 0, block);
+  else copy.push(block);
+}
+
 // Adds after the chosen block, in the same list, or at the end when none is chosen.
+// With before, it goes in front of that block instead, which is how a block becomes first.
 export function add(
   nodes: BlockNode[],
   template: BlockTemplate,
   after: number | null,
+  before = false,
 ): { nodes: BlockNode[]; key: number } {
   const copy = structuredClone(nodes);
   const key = nextKey(nodes);
-  const block = newBlock(template, key);
-  const place = after === null ? null : locate(copy, after);
-  if (place) place.list.splice(place.index + 1, 0, block);
-  else copy.push(block);
+  put(copy, newBlock(template, key), after, before);
   return { nodes: copy, key };
 }
 
-// Takes a block, with all it holds and its key, and puts it after another block, or at
-// the end when that block is not there (it was inside the one that moved).
-export function moveAfter(nodes: BlockNode[], key: number, after: number | null): BlockNode[] {
+// Takes a block, with all it holds and its key, and puts it after another block (or
+// before it, with before), or at the end when that block is not there (it was inside the
+// one that moved).
+export function moveAfter(
+  nodes: BlockNode[],
+  key: number,
+  after: number | null,
+  before = false,
+): BlockNode[] {
+  if (after === key) return nodes;
   const copy = structuredClone(nodes);
   const from = locate(copy, key);
   const [node] = from ? from.list.splice(from.index, 1) : [];
   if (!node) return nodes;
-  const to = after === null ? null : locate(copy, after);
-  if (to) to.list.splice(to.index + 1, 0, node);
-  else copy.push(node);
+  put(copy, node, after, before);
   return copy;
 }
 
@@ -99,7 +111,8 @@ export function change(
 }
 
 // One place up or down. A block goes into a body beside it, and out of the top or the
-// bottom of the body it is in.
+// bottom of the body it is in. Between two bodies of one block, such as an if and its
+// else, it goes from the end of one to the start of the next, and back.
 export function move(
   nodes: BlockNode[],
   key: number,
@@ -123,7 +136,16 @@ export function move(
     } else list.splice(direction < 0 ? index - 1 : index + 1, 0, node);
     return copy;
   }
-  if (!parentPlace) return nodes; // already first or last
+  if (!parentPlace || !place.parent) return nodes; // already first or last
+  const bodies = bodiesOf(place.parent, templates);
+  const here = bodies.findIndex((id) => place.parent?.bodies[id] === list);
+  const beside = bodies[here + direction];
+  const next = beside === undefined ? undefined : place.parent.bodies[beside];
+  if (here >= 0 && next) {
+    if (direction < 0) next.push(node);
+    else next.unshift(node);
+    return copy;
+  }
   parentPlace.list.splice(parentPlace.index + (direction < 0 ? 0 : 1), 0, node);
   return copy;
 }

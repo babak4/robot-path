@@ -3,8 +3,10 @@ import type { Value } from "../lang";
 export type Facing = "north" | "east" | "south" | "west";
 export type Position = { x: number; y: number };
 export type Robot = Position & { facing: Facing };
-// Ferro can cross grass, path, sand and tracks.
-export type Tile = "grass" | "path" | "sand" | "tracks" | "rock" | "crystal" | "ship";
+// Ferro can cross grass, path, sand, tracks and dig marks (sand already dug). A cache (Bo's
+// buried supplies) and a radio mast stand in the way, as a rock does.
+export type Tile =
+  "grass" | "path" | "sand" | "tracks" | "dug" | "rock" | "crystal" | "ship" | "cache" | "mast";
 // tiles[y][x]. beacon is null on a map whose goal is not a place. crate and drone are
 // where they start, on maps that have them.
 export type MapSpec = {
@@ -17,9 +19,13 @@ export type MapSpec = {
   inputs?: Record<string, (number | boolean)[]>;
   // A command that works only on this tile or beside it. Anywhere else it has a problem.
   near?: Record<string, Position>;
+  // The words of a command's said line, such as "Ferro tunes to {0}." {0}, {1} and so on
+  // are what it was given, and {result} is what it gave back. A command with no words
+  // here has its own, such as "Ferro looks ahead: yes.", or says it was used.
+  says?: Record<string, string>;
 };
 
-export type Blocker = "rock" | "crystal" | "ship" | "crate" | "drone" | "edge";
+export type Blocker = "rock" | "crystal" | "ship" | "cache" | "mast" | "crate" | "drone" | "edge";
 // Where the crate is: on the ground, carried by Ferro, held by the drone, or null on a
 // map with no crate.
 export type CratePlace = "ground" | "robot" | "drone" | null;
@@ -61,6 +67,9 @@ const TILES: Record<string, Tile> = {
   r: "rock",
   c: "crystal",
   s: "ship",
+  h: "dug",
+  k: "cache",
+  m: "mast",
 };
 
 // Builds a map from one string for each row, north first, one letter for each tile.

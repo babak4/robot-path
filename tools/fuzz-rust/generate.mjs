@@ -15,7 +15,8 @@
 // g is the Writer. It keeps the variables in sight (declare, find, scoped), and
 // writes values, statements and blocks of every feature that was asked for. A feature
 // has to be in FEATURES for the fuzzer to use it without being asked. One with a program
-// of its own stays out of it, and is used alone.
+// of its own stays out of it, and is used alone. So does one marked askedFor, which is
+// used only with --features.
 
 import { borrows } from "./borrows.mjs";
 import { CHANGES, pairs, relaid, tokens } from "./changes.mjs";
@@ -23,6 +24,7 @@ import { control } from "./control.mjs";
 import { functions } from "./functions.mjs";
 import { givenBack } from "./given-back.mjs";
 import { moves } from "./moves.mjs";
+import { patterns } from "./patterns.mjs";
 import { traps } from "./traps.mjs";
 import { typed } from "./typed.mjs";
 import { values } from "./values.mjs";
@@ -41,8 +43,20 @@ export function seeded(seed, index) {
   };
 }
 
-export const FEATURE_SETS = { values, control, functions, traps, moves, borrows, givenBack, typed };
-export const FEATURES = Object.keys(FEATURE_SETS).filter((name) => !FEATURE_SETS[name].program);
+export const FEATURE_SETS = {
+  values,
+  control,
+  functions,
+  traps,
+  moves,
+  borrows,
+  givenBack,
+  patterns,
+  typed,
+};
+export const FEATURES = Object.keys(FEATURE_SETS).filter(
+  (name) => !FEATURE_SETS[name].program && !FEATURE_SETS[name].askedFor,
+);
 
 export function generate(random, features) {
   const chosen = features.map((name) => {

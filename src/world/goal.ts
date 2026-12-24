@@ -7,6 +7,8 @@ const BLOCKERS: Record<Blocker, string> = {
   rock: "a rock",
   crystal: "a crystal",
   ship: "the ship",
+  cache: "the cache",
+  mast: "the radio mast",
   crate: "the crate",
   drone: "the drone",
   edge: "the edge of the map",

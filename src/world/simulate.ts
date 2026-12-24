@@ -1,4 +1,4 @@
-import type { Host, TraceEvent } from "../lang";
+import type { Host, TraceArg, TraceEvent } from "../lang";
 import type { Blocker, CratePlace, Facing, Frame, MapSpec, Position, Robot, Tile } from "./types";
 
 // Clockwise, so turning right moves one place on.
@@ -24,7 +24,7 @@ function beside(robot: Position, place: Position | undefined): boolean {
   return place !== undefined && Math.abs(robot.x - place.x) + Math.abs(robot.y - place.y) === 1;
 }
 
-const CROSSABLE = new Set<Tile>(["grass", "path", "sand", "tracks"]);
+const CROSSABLE = new Set<Tile>(["grass", "path", "sand", "tracks", "dug"]);
 
 function blockerAt(map: MapSpec, crate: CratePlace, at: Position): Blocker | null {
   if (crate === "ground" && same(map.crate, at)) return "crate";
@@ -82,6 +82,23 @@ const SENSORS: Record<string, (tile: Tile | undefined) => boolean> = {
   tracks_ahead: (tile) => tile === "tracks",
 };
 
+// A command's said line from the map's words for it, or from fallback.
+function sayFor(
+  map: MapSpec,
+  command: string,
+  args: TraceArg[],
+  result: TraceArg | null,
+  fallback: string | null,
+): string | null {
+  const words = map.says?.[command];
+  if (words === undefined) return fallback;
+  const show = (value: TraceArg | null | undefined) =>
+    typeof value === "object" && value !== null ? "the item" : String(value ?? "nothing");
+  return words.replace(/\{(\d+|result)\}/g, (_, key: string) =>
+    show(key === "result" ? result : args[Number(key)]),
+  );
+}
+
 export function startWorld(map: MapSpec): World {
   const frames: Frame[] = [];
   let robot = map.robot;
@@ -134,7 +151,8 @@ export function startWorld(map: MapSpec): World {
     } else if (SENSORS[command]) {
       const next = ahead(robot);
       const seen = SENSORS[command](map.tiles[next.y]?.[next.x]);
-      addFrame(null, null, null, `Ferro looks ahead: ${seen ? "yes" : "no"}.`);
+      const said = sayFor(map, command, args, seen, `Ferro looks ahead: ${seen ? "yes" : "no"}.`);
+      addFrame(null, null, null, said);
       return seen;
     } else if (map.inputs?.[command]) {
       // What the command gives, in order, with the last one repeating.
@@ -142,7 +160,14 @@ export function startWorld(map: MapSpec): World {
       const used = given[command] ?? 0;
       given[command] = used + 1;
       const value = inputs[Math.min(used, inputs.length - 1)] ?? null;
-      addFrame(null, null, null, `Ferro gets ${String(value)} from ${command}.`);
+      const said = sayFor(
+        map,
+        command,
+        args,
+        value,
+        `Ferro gets ${String(value)} from ${command}.`,
+      );
+      addFrame(null, null, null, said);
       return value;
     } else {
       const handled = handle(command, map, robot, crate);
@@ -152,10 +177,14 @@ export function startWorld(map: MapSpec): World {
         return null;
       }
       const quarterTurns = QUARTER_TURNS[command];
-      // The interpreter only lets known commands through, so this is our bug.
-      if (quarterTurns === undefined) throw new Error(`Unknown robot command: ${command}`);
-      robot = turned(robot, quarterTurns);
-      addFrame();
+      if (quarterTurns !== undefined) {
+        robot = turned(robot, quarterTurns);
+        addFrame();
+      } else {
+        // Any other command a step declares, such as tune or show_battery. The map has
+        // nothing to draw for it, so its said line shows it was used.
+        addFrame(null, null, null, sayFor(map, command, args, null, `Ferro uses ${command}.`));
+      }
     }
     return null;
   };

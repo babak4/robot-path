@@ -107,6 +107,17 @@ export type ForExpr = Node & {
   inclusive: boolean;
   body: BlockExpr;
 };
+// A pattern in a match. See match.ts.
+export type NumberPattern = { kind: "number"; text: string; negative: boolean; span: Span };
+export type Pattern =
+  | NumberPattern
+  | { kind: "bool"; value: boolean; span: Span }
+  | { kind: "range"; start: NumberPattern; end: NumberPattern; span: Span } // a..=b
+  | { kind: "wild"; span: Span }
+  | { kind: "bind"; variable: Variable; span: Span };
+// patterns holds the choices written with |.
+export type MatchArm = { patterns: Pattern[]; body: Expr; span: Span };
+export type MatchExpr = Node & { kind: "match"; scrutinee: Expr; arms: MatchArm[] };
 export type JumpExpr = Node & { kind: "break" | "continue" };
 export type ReturnExpr = Node & { kind: "return"; value: Expr | null };
 
@@ -134,6 +145,7 @@ export type Expr =
   | WhileExpr
   | LoopExpr
   | ForExpr
+  | MatchExpr
   | JumpExpr
   | ReturnExpr;
 
@@ -177,10 +189,10 @@ export type Program = {
   dropped: Span[];
 };
 
-// if, the loops and blocks need no ";" and are not ticks of their own.
+// if, match, the loops and blocks need no ";" and are not ticks of their own.
 export function isBlockLike(expr: Expr): boolean {
   const { kind } = expr;
-  return kind === "block" || kind === "if" || kind === "while" || kind === "loop" || kind === "for";
+  return ["block", "if", "match", "while", "loop", "for"].includes(kind);
 }
 
 export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
@@ -234,6 +246,9 @@ export function forEachChild(expr: Expr, visit: (child: Expr) => void): void {
       visit(expr.start);
       if (expr.end) visit(expr.end);
       return visit(expr.body);
+    case "match":
+      visit(expr.scrutinee);
+      return expr.arms.forEach((arm) => visit(arm.body));
     case "return":
       if (expr.value) visit(expr.value);
       return;
