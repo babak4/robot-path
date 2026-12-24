@@ -15,11 +15,14 @@ type Props = {
   success: string; // what the player did, for the success card
   summary?: string | null; // the level's result, once it is settled
   onRemix?: (() => void) | null; // offered while a replay would win a cell back
+  // After a level's last step, once the level is settled: opens the level screen.
+  seeLevel?: { level: number; open: () => void } | null;
   next: Step | null;
   onNext: (id: string) => void;
 };
 
-function content({ showing, solution, success, summary, onRemix, next, onNext }: Props) {
+function content(props: Props) {
+  const { showing, solution, success, summary, onRemix, seeLevel, next, onNext } = props;
   const { diagnostics, unsupported, outcome } = showing;
   if (diagnostics.length > 0) {
     return (
@@ -71,7 +74,11 @@ function content({ showing, solution, success, summary, onRemix, next, onNext }:
       )}
       <h3>One way to write it</h3>
       <pre>{solution}</pre>
-      {next ? (
+      {seeLevel ? (
+        <button type="button" class="button" onClick={seeLevel.open}>
+          See how level {seeLevel.level} went
+        </button>
+      ) : next ? (
         <button type="button" class="button" onClick={() => onNext(next.id)}>
           Next step
         </button>
