@@ -11,5 +11,6 @@ export type {
   Outcome,
   Position,
   Robot,
+  Task,
   Tile,
 } from "./types";

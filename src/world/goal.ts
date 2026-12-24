@@ -1,5 +1,5 @@
 import { TICK_LIMIT, type RunResult } from "../lang";
-import type { Blocker, Frame, Goal, MapSpec, Outcome } from "./types";
+import type { Blocker, Frame, Goal, MapSpec, Outcome, Task } from "./types";
 
 type Stopped = Extract<RunResult, { kind: "trace" }>["stopped"];
 
@@ -40,11 +40,26 @@ export function judge(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stoppe
 }
 
 function judgeFinished(map: MapSpec, goal: Goal, frames: Frame[], stopped: Stopped): Outcome {
+  if (goal.kind === "all") {
+    // The first goal not met says what is left.
+    for (const part of goal.goals) {
+      const outcome = judgeFinished(map, part, frames, stopped);
+      if (!outcome.reached) return outcome;
+    }
+    return { reached: true };
+  }
   if (goal.kind === "tasks") {
-    const left = goal.tasks.filter(
-      (task) => !frames.some((frame) => frame.command === task.command && !frame.problem),
-    );
-    const [first] = left;
+    const worked = (task: Task, from: number) =>
+      frames.findIndex(
+        (frame, index) => index >= from && frame.command === task.command && !frame.problem,
+      );
+    let from = 0;
+    const first = goal.tasks.find((task) => {
+      const at = worked(task, goal.inOrder ? from : 0);
+      if (at < 0) return true;
+      from = at + 1;
+      return false;
+    });
     // Every command must work, not only the tasks' own: a crate from a failed pick_up
     // is not one Ferro holds.
     const troubled = frames.some((frame) => frame.problem);

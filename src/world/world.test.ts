@@ -336,12 +336,38 @@ describe("crates and the drone", () => {
     ],
   };
 
-  function play(source: string, on = map) {
+  function play(source: string, on = map, with_: Goal = goal) {
     const result = run(source, crateCommands);
     if (result.kind !== "trace") throw new Error(`Not a program: ${source}`);
     const frames = simulate(on, result.events);
-    return { frames, outcome: judge(on, goal, frames, result.stopped) };
+    return { frames, outcome: judge(on, with_, frames, result.stopped) };
   }
+
+  it("asks for tasks in order when the goal says so", () => {
+    const inOrder: Goal = { ...goal, kind: "tasks", inOrder: true } as Goal;
+    const scanLast = "let c = pick_up();\nwalk(3);\ngive_to_drone(c);";
+    expect(play(scanLast, map, inOrder).outcome).toEqual({
+      reached: false,
+      message: "Ferro followed every line. Ferro still needs to scan the crate.",
+    });
+    const scanFirst = "let c = pick_up();\nscan(&c);\nwalk(3);\ngive_to_drone(c);";
+    expect(play(scanFirst, map, inOrder).outcome).toEqual({ reached: true });
+  });
+
+  it("needs every goal of an all, and names the first one left", () => {
+    const beaconMap = { ...map, beacon: { x: 4, y: 0 } };
+    const both: Goal = { kind: "all", goals: [goal, { kind: "reachBeacon" }] };
+    const solved = "let c = pick_up();\nscan(&c);\nwalk(3);\ngive_to_drone(c);";
+    expect(play(solved, beaconMap, both).outcome).toEqual({ reached: true });
+    expect(play("let c = pick_up();\nscan(&c);\nwalk(1);", beaconMap, both).outcome).toEqual({
+      reached: false,
+      message: "Ferro followed every line. Ferro still needs to give the crate to the drone.",
+    });
+    expect(play(solved, { ...map, beacon: { x: 3, y: 0 } }, both).outcome).toEqual({
+      reached: false,
+      message: "Ferro followed every line. The beacon is 1 tile away.",
+    });
+  });
 
   it("picks up, scans and hands over the crate", () => {
     const { frames, outcome } = play("let c = pick_up();\nscan(&c);\nwalk(3);\ngive_to_drone(c);");

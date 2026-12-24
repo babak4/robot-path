@@ -34,8 +34,13 @@ export type Frame = {
 
 // tasks: every task's command must have worked at least once. missing says what is
 // left to do, and reads on after "Ferro still needs to ".
+// inOrder: each task must first work after the one before it. all: every goal at once.
+// Task 5.1 adds args to a task, once commands give values.
+export type Task = { command: string; missing: string };
 export type Goal =
-  { kind: "reachBeacon" } | { kind: "tasks"; tasks: { command: string; missing: string }[] };
+  | { kind: "reachBeacon" }
+  | { kind: "tasks"; tasks: Task[]; inOrder?: true }
+  | { kind: "all"; goals: Goal[] };
 export type Outcome = { reached: true } | { reached: false; message: string };
 
 const TILES: Record<string, Tile> = {
