@@ -1,0 +1,53 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const game = pathToFileURL(resolve("dist/index.html")).href;
+
+// Opens the game with these steps solved, as a save from src/progress would hold them,
+// so that a test does not have to play its way there.
+export async function startWith(page: Page, solved: string[]) {
+  await page.goto(game);
+  const steps = Object.fromEntries(
+    solved.map((id) => [id, { solved: true, hintUsed: false, wonBack: false }]),
+  );
+  const save = JSON.stringify({ version: 1, steps, levels: {}, bonus: 0 });
+  await page.evaluate((text) => localStorage.setItem("robot-path-progress", text), save);
+  await page.reload();
+}
+
+// Enters a program of the three moves with the blocks, by mouse, one line at a time.
+export async function enterBlocks(page: Page, source: string) {
+  const remove = page.getByRole("button", { name: "Remove block 1", exact: true });
+  while ((await remove.count()) > 0) await remove.click();
+  const lines = source.split("\n");
+  for (const [index, line] of lines.entries()) {
+    const found = /^(walk|turn_left|turn_right)\((.*)\)(;?)$/.exec(line);
+    if (!found) throw new Error(`Blocks cannot make ${line}`);
+    const [, name, value, semicolon] = found;
+    const label = name === "walk" ? "walk(▢);" : `${name}();`;
+    await page.getByRole("button", { name: `Add ${label}`, exact: true }).click();
+    const number = index + 1;
+    if (value) await page.getByRole("textbox", { name: `tiles, block ${number}` }).fill(value);
+    if (!semicolon) await page.getByRole("button", { name: `semicolon, block ${number}` }).click();
+  }
+  await expect(page.locator(".block")).toHaveCount(lines.length);
+}
+
+// Fills every gap of a gaps step, in order.
+export async function fillGaps(page: Page, values: string[]) {
+  for (const [index, value] of values.entries()) {
+    await page.getByRole("textbox", { name: new RegExp(`^Gap ${index + 1}, line`) }).fill(value);
+  }
+}
+
+// The label of a block, which is its Rust: "Block 1: walk(2);".
+export const blockHandle = (page: Page, where: string) => page.locator(`${where} [data-handle]`);
+
+export async function tabTo(page: Page, target: Locator, most = 20) {
+  for (let presses = 0; presses < most; presses++) {
+    await page.keyboard.press("Tab");
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+  }
+  throw new Error("Tab never reached the element");
+}

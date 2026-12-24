@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 // CLAUDE.md: src/lang and src/progress must not import from src/ui or src/render.
 // The M1 plan adds that src/lang must not import from src/world, and that
-// src/world must not import from src/ui or src/render either.
+// src/world must not import from src/ui or src/render either. The M4 plan adds
+// that src/blocks must not import from src/ui, src/render or src/world.
 // Matches the start of any import path: from "x", import "x" and import("x").
 const importOf = String.raw`(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)["'\x60]`;
 const importFrom = (folders: string) =>
@@ -23,6 +24,7 @@ const rules = [
   { dir: "src/lang", banned: [importFrom("ui|render|world"), library] },
   { dir: "src/progress", banned: [importFrom("ui|render"), library] },
   { dir: "src/world", banned: [importFrom("ui|render")] },
+  { dir: "src/blocks", banned: [importFrom("ui|render|world"), library] },
 ];
 
 describe("module boundaries", () => {

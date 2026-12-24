@@ -1,3 +1,4 @@
+import type { BlockTemplate } from "../blocks";
 import type { CommandSignature } from "../lang";
 import type { Goal, MapSpec } from "../world";
 
@@ -9,6 +10,9 @@ export type Puzzle = {
   solution: string;
   // The first error each source gives. code is null for a syntax error.
   mistakes: { source: string; code: string | null; line: number }[];
+  // A blocks step has blocks, a gaps step has gaps, and a typed step has neither.
+  blocks?: BlockTemplate[]; // the palette: every kind of line in the solution, and one more
+  gaps?: string; // the program, with "____" for each gap
 };
 
 export type Step = {

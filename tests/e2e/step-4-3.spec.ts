@@ -1,9 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+import { fillGaps, startWith, tabTo } from "./helpers";
 
-const game = pathToFileURL(resolve("dist/index.html")).href;
-const solution11 = "walk(2);\nturn_left();\nwalk(6);";
 const solution = "let crate_a = pick_up();\nscan(&crate_a);\nwalk(3);\ngive_to_drone(crate_a);";
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Your Rust code" });
@@ -20,25 +17,17 @@ async function expectRobot(page: Page, x: number, y: number) {
   await expect(robot).toHaveAttribute("data-y", String(y));
 }
 
-async function tabTo(page: Page, target: Locator) {
-  for (let presses = 0; presses < 12; presses++) {
-    await page.keyboard.press("Tab");
-    if (await target.evaluate((element) => element === document.activeElement)) return;
-  }
-  throw new Error("Tab never reached the element");
-}
-
-// Solves 1.1 and presses Next step, as a player would to reach 4.3.
+// Solves 2.1 and presses Next step, as a player would to reach 4.3.
 async function openStep43(page: Page) {
-  await page.goto(game);
-  await editor(page).fill(solution11);
+  await startWith(page, ["1.1"]);
+  await fillGaps(page, ["distance", "1..4", "distance"]);
   await runButton(page).click();
-  await expect(messages(page)).toContainText("You reached the beacon");
+  await expect(messages(page)).toContainText("You reached the beacon", { timeout: 10_000 });
   await nextStepButton(page).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moves into functions");
 }
 
-test("goes from 1.1 to 4.3, with its starter, link and map", async ({ page }) => {
+test("goes from 2.1 to 4.3, with its starter, link and map", async ({ page }) => {
   await openStep43(page);
   await expect(page.getByText("Level 4, step 3")).toBeVisible();
   await expect(page.getByRole("link", { name: "Read the Rust docs (free)" })).toHaveAttribute(
@@ -112,12 +101,16 @@ test("says what is left when the crate is not handed over", async ({ page }) => 
   );
 });
 
-test("reaches and solves 4.3 with the keyboard alone", async ({ page }) => {
-  await page.goto(game);
-  await tabTo(page, editor(page));
-  await page.keyboard.type(solution11);
-  await page.keyboard.press("Control+Enter");
-  await expect(messages(page)).toContainText("You reached the beacon");
+test("solves 2.1, then reaches and solves 4.3, with the keyboard alone", async ({ page }) => {
+  await startWith(page, ["1.1"]);
+  await tabTo(page, page.getByRole("textbox", { name: "Gap 1, line 1" }));
+  await page.keyboard.type("distance");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("1..4");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("distance");
+  await page.keyboard.press("Enter"); // Enter in a gap runs the program
+  await expect(messages(page)).toContainText("You reached the beacon", { timeout: 10_000 });
   await tabTo(page, nextStepButton(page));
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moves into functions");
@@ -146,5 +139,94 @@ for (const size of [
       await expect(page.locator(`[data-object=${thing}]`)).toBeInViewport();
     }
     await page.screenshot({ path: `test-results/step-4-3-${size.width}.png` });
+  });
+}
+
+// The typed editor itself, moved here from 1.1 when 1.1 became blocks.
+const start = { x: 1, y: 3 };
+
+test("says when Ferro does not know something, without calling it an error", async ({ page }) => {
+  await openStep43(page);
+  await editor(page).fill("struct Rock;");
+  await runButton(page).click();
+  await expect(messages(page)).toContainText("Ferro doesn’t know this yet");
+  await expect(messages(page)).toContainText(
+    "This step does not cover the keyword struct. Ferro cannot tell whether it is right.",
+  );
+  await expect(messages(page)).not.toContainText("error");
+  const underline = page.locator(".cm-unsupported-underline");
+  await expect(underline).toHaveText("struct");
+  await expect(underline).toHaveCSS("text-decoration-style", "dotted");
+  await expect(page.locator(".cm-error-line")).toHaveCount(0);
+  await expectRobot(page, start.x, start.y);
+});
+
+const slips = [
+  {
+    source: "# go",
+    text: "This step does not cover the character #. In Rust, a comment starts with //.",
+    underlined: "#",
+  },
+  {
+    source: "ferro.walk(2);",
+    text: "This step does not cover a dot after a name. Here, you call a function by its name alone, without a dot.",
+    underlined: "ferro",
+  },
+];
+
+for (const slip of slips) {
+  test(`explains ${slip.source} without calling it an error`, async ({ page }) => {
+    await openStep43(page);
+    await editor(page).fill(slip.source);
+    await runButton(page).click();
+    await expect(messages(page).locator("p")).toHaveText(slip.text);
+    await expect(messages(page)).not.toContainText("error");
+    await expect(page.locator(".cm-unsupported-underline")).toHaveText(slip.underlined);
+    await expectRobot(page, start.x, start.y);
+  });
+}
+
+test("underlines a misspelt command and marks its line", async ({ page }) => {
+  await openStep43(page);
+  await editor(page).fill("let crate_a = pick_up();\nwalkk(3);");
+  await runButton(page).click();
+  await expect(messages(page)).toContainText("error[E0425]: cannot find function `walkk`");
+  await expect(page.locator(".cm-error-line")).toHaveText("walkk(3);");
+  const underline = page.locator(".cm-error-underline");
+  await expect(underline).toHaveText("walkk");
+  await expect(underline).toHaveCSS("text-decoration-style", "wavy");
+  await expect(currentLine(page)).toHaveCount(0);
+});
+
+for (const keys of ["Control+Enter", "Meta+Enter"]) {
+  test(`runs the code with ${keys}`, async ({ page }) => {
+    await openStep43(page);
+    await editor(page).fill("walk(1);");
+    await editor(page).press(keys);
+    await expectRobot(page, start.x + 1, start.y);
+    await expect(editor(page).locator(".cm-line")).toHaveCount(1);
+  });
+}
+
+const farAway = [
+  { name: "error", first: "walkk(1);", mark: ".cm-error-underline" },
+  { name: "unsupported code", first: "struct Rock;", mark: ".cm-unsupported-underline" },
+];
+
+for (const { name, first, mark } of farAway) {
+  test(`scrolls the editor to the first ${name} when it is out of view`, async ({ page }) => {
+    await openStep43(page);
+    // Filling the editor leaves it showing the end of a long program.
+    await editor(page).fill([first, ...Array(40).fill("walk(1);")].join("\n"));
+    await runButton(page).click();
+    await expect(page.locator(mark)).toBeInViewport({ ratio: 1 });
+
+    // Running it again brings it back.
+    const scroller = page.locator(".cm-scroller");
+    await scroller.evaluate((element) => (element.scrollTop = element.scrollHeight));
+    await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(500);
+    await runButton(page).click();
+    await expect(page.locator(mark)).toBeInViewport({ ratio: 1 });
+    await expect(runButton(page)).toBeInViewport({ ratio: 1 });
   });
 }

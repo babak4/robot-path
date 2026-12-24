@@ -15,6 +15,7 @@ const UNDERSIDE_RIGHT = "#5b342f";
 const GRASS = ["#61b480", "#6cc08b"] as const; // alternate, like a chess board
 const EARTH: Paint = { left: "#a8674a", right: "#84493a", top: GRASS[0] };
 const PATH: Paint = { left: "#c99a62", right: "#a97a4c", top: "#f3d9a4" };
+const SAND = ["#e8c77d", "#efd08a"] as const; // dunes, alternate like grass
 
 const WHITE = "#ffffff";
 const RED = "#ee5d4c";
@@ -159,9 +160,12 @@ export function TileBlock({ x, y, tile }: { x: number; y: number; tile: Tile }) 
   const westBelow = `${top.x - HALF_WIDTH},${ty + HALF_HEIGHT + side}`;
   const eastBelow = `${top.x + HALF_WIDTH},${ty + HALF_HEIGHT + side}`;
   const southBelow = `${top.x},${ty + 2 * HALF_HEIGHT + side}`;
-  const paint = tile === "path" ? PATH : { ...EARTH, top: GRASS[(x + y) % 2 === 0 ? 0 : 1] };
+  const even = (x + y) % 2 === 0 ? 0 : 1;
+  const paint =
+    tile === "path" ? PATH : { ...EARTH, top: tile === "sand" ? SAND[even] : GRASS[even] };
+  const kind = tile === "path" || tile === "sand" ? tile : "grass";
   return (
-    <g data-tile={tile === "path" ? "path" : "grass"}>
+    <g data-tile={kind}>
       <Block
         faces={[
           [westBelow, southBelow, south, west].join(" "),

@@ -6,6 +6,8 @@ import prettier from "eslint-config-prettier";
 const noMap = "src/lang and src/progress must not import from src/ui or src/render.";
 const noLibrary = "src/lang and src/progress must not use the interface library.";
 const pureLang = "src/lang must not import from src/ui, src/render or src/world.";
+const pureBlocks = "src/blocks must not import from src/ui, src/render or src/world.";
+const noLibraryBlocks = "src/blocks must not use the interface library.";
 const pureWorld = "src/world must not import from src/ui or src/render.";
 
 // no-restricted-imports does not see import(), so match those by their path,
@@ -58,5 +60,6 @@ export default tseslint.config(
   boundary(["src/progress/**"], ["ui", "render"], noMap, noLibrary),
   boundary(["src/lang/**"], ["ui", "render", "world"], pureLang, noLibrary),
   boundary(["src/world/**"], ["ui", "render"], pureWorld),
+  boundary(["src/blocks/**"], ["ui", "render", "world"], pureBlocks, noLibraryBlocks),
   prettier,
 );
