@@ -147,6 +147,10 @@ describe("running a program", () => {
     expect(walked("for i in 3..3 { walk(i); }")).toEqual([]);
   });
 
+  it("runs a for with _ in place of a name", () => {
+    expect(trace("for _ in 0..3 { walk(2); }").events.filter((e) => e.command)).toHaveLength(3);
+  });
+
   it("ticks for each pass of a loop, and not for blocks or lone semicolons", () => {
     expect(lines("loop {\n  break;\n}")).toEqual([1, 2]);
     expect(lines(";\n{\n  ;\n}\nfn f() {}")).toEqual([]);
