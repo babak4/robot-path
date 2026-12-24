@@ -79,3 +79,18 @@ describe("what Ferro did, in words", () => {
     ]);
   });
 });
+
+describe("a command that works only in one place", () => {
+  const near = { ...tracks, near: { next_beep: { x: 2, y: 0 } }, inputs: { next_beep: [5] } };
+
+  it("has a problem away from its place", () => {
+    const { world } = play("next_beep();", near);
+    expect(world.frames[0]?.problem).toBe("Ferro was too far away to use next_beep");
+  });
+
+  it("works on its tile or beside it", () => {
+    const { world, result } = play("walk(1);\nnext_beep();", near);
+    expect(world.frames.at(-1)?.problem).toBeNull();
+    expect(result.events.at(-1)?.result).toBe(5);
+  });
+});

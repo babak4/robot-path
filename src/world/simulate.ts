@@ -107,6 +107,11 @@ export function startWorld(map: MapSpec): World {
         said,
       });
 
+    const place = command === null ? undefined : map.near?.[command];
+    if (command !== null && place && !same(robot, place) && !beside(robot, place)) {
+      addFrame(null, null, `Ferro was too far away to use ${command}`);
+      return null;
+    }
     if (command === null || IN_PLACE.has(command)) {
       addFrame();
     } else if (command === "walk") {

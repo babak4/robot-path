@@ -14,6 +14,8 @@ export type MapSpec = {
   drone?: Position;
   // What a command gives, in order, with the last one repeating, such as next_beep.
   inputs?: Record<string, (number | boolean)[]>;
+  // A command that works only on this tile or beside it. Anywhere else it has a problem.
+  near?: Record<string, Position>;
 };
 
 export type Blocker = "rock" | "crystal" | "ship" | "crate" | "drone" | "edge";
