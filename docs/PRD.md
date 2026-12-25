@@ -207,14 +207,14 @@ All 41 steps arrive together as one private web page that needs no installation.
 
 The game is ready when:
 
-- [ ] All 41 steps can be finished with their sample solution
-- [ ] Each step’s typical mistakes give the right error and explanation
-- [ ] Every sample agrees with the real Rust compiler
-- [ ] Endless loops stop without freezing the page
-- [ ] Progress survives a page reload, and a save code restores it
-- [ ] Every step can be completed by keyboard alone
-- [ ] Every documentation link opens the right official page
-- [ ] Cells, bonus cells and the 9-cell threshold add up correctly for every mix of hints used
+- [x] All 41 steps can be finished with their sample solution (`tests/e2e/every-step.spec.ts` and `terminal.spec.ts`; `whole-game.spec.ts` plays all 41 in one go)
+- [x] Each step’s typical mistakes give the right error and explanation (`src/steps/steps.test.ts`, with the explanations in its snapshot, and `every-step.spec.ts`)
+- [x] Every sample agrees with the real Rust compiler (`npm run verify:rust`)
+- [x] Endless loops stop without freezing the page (`tests/e2e/endless.spec.ts`)
+- [x] Progress survives a page reload, and a save code restores it (`tests/e2e/progress.spec.ts`)
+- [x] Every step can be completed by keyboard alone (`tests/e2e/whole-game.spec.ts`)
+- [x] Every documentation link opens the right official page (`npm run check:links`)
+- [x] Cells, bonus cells and the 9-cell threshold add up correctly for every mix of hints used (`src/progress/progress.test.ts`, every one of the 117,649 mixes over six levels)
 
 ### Risks
 

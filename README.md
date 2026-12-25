@@ -4,58 +4,29 @@ A browser game that teaches Rust to Python programmers. You write Rust to guide 
 
 ![A robot and a drone on angled tiles, with Rust code and an error message beside them](docs/design/style-c.png)
 
-**Status:** all 41 steps can be played, from level 0 to the ending: a practice terminal in levels 0 and 7, blocks in level 1, gaps in level 2 and typing from level 3 on. Milestones M0 to M7 are built. The finishing work is still to come (M8).
+**Status:** finished. All 41 steps can be played, from level 0 to the ending. What only a person can check is in [owner's checks](docs/OWNER_CHECKS.md).
+
+## Play it
+
+Open `dist/index.html` in Chrome, Firefox or Safari, on a computer. It is one file, and needs no installation or network. `npm run build` makes it, and each run of the Check workflow on GitHub keeps one as the artifact `robot-path`.
+
+- Your progress stays in the browser. **Save code** copies it, so that you can put it back or move it.
+- **Settings** has sound effects, which start off, and larger text.
+- Everything works by keyboard. On a Mac, Safari and Firefox reach buttons with Tab only if you switch that on: in Safari, Settings, Advanced, "Press Tab to highlight each item on a webpage"; for Firefox, System Settings, Keyboard, "Keyboard navigation".
 
 ## Commands
 
 - `npm run dev`: start the game locally
 - `make run`: the same, installing dependencies first if needed (`make` lists the other shortcuts)
 - `npm run check`: types, linting, unit tests and build
-- `npm run test:e2e`: build, then run the browser tests (run `npx playwright install chromium` once first)
+- `npm run test:e2e`: build, then run the browser tests in Chromium, Firefox and WebKit (run `npx playwright install` once first)
 - `npm run verify:rust`: compare every sample with `rustc` (needs rustup, which installs the version in `rust-toolchain.toml`)
+- `npm run check:links`: open every documentation link (needs the network; GitHub runs it weekly)
 - `npm run fuzz:rust -- --seed 1 --count 1000`: compare random programs with `rustc`, and shrink one that disagrees. The same seed gives the same programs
 
 `npm run build` writes one file, `dist/index.html`, which opens straight from disk.
 
 - [Product requirements](docs/PRD.md)
-- [Implementation plan](docs/IMPLEMENTATION_PLAN.md), with what is done and what is left
+- [Implementation plan](docs/IMPLEMENTATION_PLAN.md), and how the parts fit together
 - [Plan for M4 to M8](docs/superpowers/plans/2026-12-24-m4-to-m8.md)
 - [Decisions made along the way](docs/decisions/README.md)
-
-## Hand the rest to an agent
-
-The agent needs this repository with permission to push branches and open pull requests, plus Node.js 24, npm and rustup. Give it this prompt:
-
-```text
-Build the rest of the Robot Path game, milestones M4 to M8, in this repository.
-
-Read these first, in full: CLAUDE.md, docs/PRD.md, docs/IMPLEMENTATION_PLAN.md,
-docs/superpowers/plans/2026-12-24-m4-to-m8.md, the step sheets beside it, and
-docs/decisions/README.md. The M4 to M8 plan is your task list. Follow it in order.
-
-You are working unattended. Nobody will answer questions, so never ask one, never wait
-for approval or a review, and never end your turn while a milestone is unfinished. When
-you are in doubt, decide for yourself, write the choice down, and carry on. The plan's
-section "The unattended run" says how to decide and what to do when something fails.
-
-How to deliver it:
-- One branch, build-m4-m8, and one pull request to main. Do not merge it.
-- Exactly one commit for each milestone: M4, M5, M6, M7, M8. Keep unfinished work on
-  build-m4-m8-wip and squash it, as the plan shows.
-- Each milestone's commit also contains docs/decisions/M<number>.md, with the questions
-  that came up in it and what you decided.
-- Open the pull request as a draft after M4, update its description after each
-  milestone, and mark it ready after M8.
-
-Before each milestone's commit, run every check in the plan's "Closing a milestone" and
-fix what fails. Report results as they are. If a check could not run, say so in the
-decision record.
-
-If you use subagents, use the Sonnet model for all of them. Never use the Fable model.
-
-If you are restarted, read the plan's ticked boxes, docs/decisions and git log on both
-branches, then carry on from the first unticked box.
-
-Start now with Task 4.1. You are finished when M8 is pushed, GitHub Actions passes and
-the pull request is marked ready for review.
-```

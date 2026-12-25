@@ -24,6 +24,8 @@ import {
   winBackSteps,
 } from "./levelEnd";
 import { EndingScreen } from "./EndingScreen";
+import { OldSave } from "./OldSave";
+import { SettingsButton } from "./SettingsButton";
 import { LevelScreen } from "./LevelScreen";
 import { levelSummary } from "./levelSummary";
 import { SaveCode } from "./SaveCode";
@@ -31,6 +33,7 @@ import { StepScreen } from "./StepScreen";
 import { stepLabel } from "./stepLabel";
 import { TerminalScreen } from "./TerminalScreen";
 import { useProgress } from "./useProgress";
+import { useSettings } from "./useSettings";
 
 const ids = steps.map((step) => step.id);
 
@@ -48,7 +51,19 @@ function places(progress: Progress): { value: string; label: string }[] {
 }
 
 export function App() {
-  const { progress, setProgress, kept } = useProgress();
+  const { progress, setProgress, kept, unreadable } = useProgress();
+  return (
+    <>
+      <Game progress={progress} setProgress={setProgress} kept={kept} />
+      {unreadable !== null && <OldSave text={unreadable} />}
+    </>
+  );
+}
+
+type GameProps = Pick<ReturnType<typeof useProgress>, "progress" | "setProgress" | "kept">;
+
+function Game({ progress, setProgress, kept }: GameProps) {
+  const { settings, setSettings } = useSettings();
   // A step id, or a level screen such as "level-1".
   const [place, setPlace] = useState(() => whereToStart(progress, ids) ?? "");
   // The step whose changed puzzle is being played, to win a cell back.
@@ -57,10 +72,16 @@ export function App() {
   // keeps the focus on it.
   const list = useRef<HTMLSelectElement>(null);
   const fromList = useRef(false);
+  const opening = useRef(true);
   useLayoutEffect(() => {
     if (fromList.current) list.current?.focus();
+    // The button that led here has gone, so the focus starts again from the new heading.
+    else if (!opening.current && document.activeElement === document.body) {
+      document.querySelector("h1")?.focus();
+    }
     fromList.current = false;
-  }, [place]);
+    opening.current = false;
+  }, [place, remixOf]);
   const goTo = (id: string | undefined, { remix = false } = {}) => {
     setRemixOf(remix && id ? id : null);
     setPlace(id ?? "");
@@ -97,6 +118,7 @@ export function App() {
           ))}
         </select>
       </label>
+      <SettingsButton settings={settings} onChange={setSettings} />
       <SaveCode
         progress={progress}
         kept={kept}
@@ -124,6 +146,14 @@ export function App() {
   }
   if (place === ENDING) return <EndingScreen status={status} />;
   if (!step) return null;
+  const remix = remixOf === step.id;
+  // Whether solving this step now ends its level, for the sound that goes with it.
+  const passed = (now: Progress) =>
+    isScored(level) ? now.levels[level]?.passed === true : recordOf(now, step.id).solved;
+  const finishesLevel =
+    endsLevel(step.id, ids) || remix
+      ? !passed(progress) && passed(solve(progress, step.id, ids, { remix }))
+      : false;
   if (step.mode === "terminal") {
     return (
       <TerminalScreen
@@ -133,13 +163,13 @@ export function App() {
         onNext={goTo}
         onEnding={() => goTo(ENDING)}
         status={status}
+        finishesLevel={finishesLevel}
         onSolved={() => setProgress((now) => solve(now, step.id, ids))}
       />
     );
   }
   const record = recordOf(progress, step.id);
   const settled = progress.levels[level];
-  const remix = remixOf === step.id;
   const canWinBack = step.remix !== null && replayWinsCell(record, isBlocked(progress, level));
   // The level screen follows the level's last step, and a replay that won a cell back.
   const seeLevel = settled && (remix || endsLevel(step.id, ids));
@@ -151,6 +181,7 @@ export function App() {
       next={nextStep(step.id)}
       onNext={goTo}
       status={status}
+      finishesLevel={finishesLevel}
       hintBought={record.hintUsed}
       hintOffered={canBuyHint(progress, step.id)}
       onHint={() => setProgress((now) => useHint(now, step.id))}

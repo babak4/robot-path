@@ -4,6 +4,8 @@ import type { Step, TerminalStep } from "../steps";
 import { enter, isDone, placeOf, saveFile, startTerminal } from "../terminal";
 import { Checklists } from "./Checklists";
 import { FileForm } from "./FileForm";
+import { HintCard } from "./HintCard";
+import { playSound, wakeSound } from "./sounds";
 import { Terminal } from "./Terminal";
 import { Tick } from "./Tick";
 import { Words } from "./Words";
@@ -15,10 +17,12 @@ type Props = {
   onEnding: () => void; // after the last step of the game
   status: ComponentChildren; // the header's right-hand end
   onSolved: () => void;
+  finishesLevel: boolean; // for the sound of success
 };
 
 // A step of level 0 or 7. Give this a key of the step's id, so that a new step starts fresh.
-export function TerminalScreen({ step, next, onNext, onEnding, status, onSolved }: Props) {
+export function TerminalScreen(props: Props) {
+  const { step, next, onNext, onEnding, status, onSolved, finishesLevel } = props;
   const { puzzle } = step;
   const [state, setState] = useState(startTerminal);
   const [hintShown, setHintShown] = useState(false);
@@ -32,6 +36,7 @@ export function TerminalScreen({ step, next, onNext, onEnding, status, onSolved 
   const success = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!done) return;
+    playSound(finishesLevel ? "level" : "success");
     solved.current();
     success.current?.scrollIntoView({ block: "nearest" });
   }, [done]);
@@ -40,7 +45,7 @@ export function TerminalScreen({ step, next, onNext, onEnding, status, onSolved 
     <div class="screen">
       <header class="header">
         <div class="subject">
-          <h1>{step.subject}</h1>
+          <h1 tabIndex={-1}>{step.subject}</h1>
           <a href={step.docsUrl} target="_blank" rel="noreferrer">
             Read the Rust docs (free)
           </a>
@@ -53,7 +58,10 @@ export function TerminalScreen({ step, next, onNext, onEnding, status, onSolved 
             state={state}
             dir={dir}
             describedBy="terminal-task"
-            onEnter={(typed) => setState((now) => enter(now, typed, puzzle))}
+            onEnter={(typed) => {
+              wakeSound();
+              setState((now) => enter(now, typed, puzzle));
+            }}
           />
           <p class={done ? "done" : undefined}>
             {done && (
@@ -103,13 +111,7 @@ export function TerminalScreen({ step, next, onNext, onEnding, status, onSolved 
                 </div>
               )}
             </div>
-            {hintShown && (
-              <div class="card hint" role="note" aria-label="Hint">
-                <p>
-                  <strong>Hint</strong> {step.hint}
-                </p>
-              </div>
-            )}
+            {hintShown && <HintCard text={step.hint} fresh />}
             {file ? (
               <FileForm
                 key={file.path}

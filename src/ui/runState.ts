@@ -47,6 +47,7 @@ export type Showing = {
   crates: CratePlace[];
   holdings: Holding[]; // who owns what, and who has borrowed it
   scanning: boolean; // only while the scan's own frame is on screen
+  launched: boolean; // the ship has lifted off
   line: number | null; // the line being played
   diagnostics: Diagnostic[];
   unsupported: Omit<Extract<RunResult, { kind: "unsupported" }>, "kind"> | null;
@@ -115,6 +116,7 @@ export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): 
     crates: (map.crates ?? []).map(() => "ground"),
     holdings: [],
     scanning: false,
+    launched: false,
     line: null,
     diagnostics: [],
     unsupported: null,
@@ -138,6 +140,9 @@ export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): 
     // A thing that was not there, such as a crate from a failed pick_up, has the id 0.
     holdings: frame?.holdings.filter(({ item }) => item.id > 0) ?? [],
     scanning: frame?.action === "scanning",
+    launched: attempt.frames
+      .slice(0, shown)
+      .some(({ command, problem }) => command === "launch" && problem === null),
     line,
     outcome: shown === attempt.frames.length ? attempt.outcome : null,
     said: frame?.said ?? null,

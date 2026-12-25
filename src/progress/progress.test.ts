@@ -74,6 +74,57 @@ describe("a whole level", () => {
   });
 });
 
+// The PRD's rules again, worked out on their own: 12 cells less one for each hint, 9 to pass,
+// bonus cells for the gap if there are enough, and a cell back for each replay if not.
+describe("every number of hints in each of the six levels, one after another", () => {
+  const game = [1, 2, 3, 4, 5, 6].map((n) => [1, 2, 3, 4, 5, 6].map((step) => `${n}.${step}`));
+  const all = game.flat();
+  type Case = { progress: Progress; bonus: number };
+
+  function playLevel({ progress, bonus }: Case, own: string[], hints: number): Case {
+    const n = Number(own[0]?.charAt(0));
+    let now = progress;
+    own.forEach((id, index) => {
+      if (index < hints) now = useHint(now, id);
+      now = solve(now, id, all);
+    });
+    let earned = 12 - hints;
+    for (let replay = 0; earned + bonus < 9; replay++) {
+      if (now.levels[n]?.passed !== false || now.bonus !== bonus)
+        return { progress: now, bonus: NaN };
+      now = solve(now, own[replay] ?? "", all, { remix: true });
+      earned += 1;
+    }
+    const spent = Math.max(0, 9 - earned);
+    const perfect = hints === 0;
+    const settled = now.levels[n];
+    const right =
+      settled?.passed === true &&
+      settled.earned === earned &&
+      settled.spent === spent &&
+      settled.perfect === perfect;
+    return { progress: now, bonus: right ? bonus - spent + (perfect ? 1 : 0) : NaN };
+  }
+
+  it("adds up", () => {
+    let cases = 0;
+    const visit = (before: Case, level: number, hints: number[]) => {
+      const own = game[level];
+      if (!own) return;
+      for (let count = 0; count <= 6; count++) {
+        const after = playLevel(before, own, count);
+        cases += 1;
+        if (after.progress.bonus !== after.bonus) {
+          throw new Error(`Hints ${[...hints, count].join(", ")}: ${after.progress.bonus} bonus`);
+        }
+        visit(after, level + 1, [...hints, count]);
+      }
+    };
+    visit({ progress: emptyProgress(), bonus: 0 }, 0, []);
+    expect(cases).toBe(7 + 7 ** 2 + 7 ** 3 + 7 ** 4 + 7 ** 5 + 7 ** 6);
+  }, 60_000);
+});
+
 describe("hints", () => {
   it("costs a cell once, and stays bought", () => {
     const once = useHint(emptyProgress(), "1.1");

@@ -13,6 +13,7 @@ describe("TerminalScreen", () => {
       onEnding={() => {}}
       status={null}
       onSolved={() => {}}
+      finishesLevel={false}
     />,
   );
 

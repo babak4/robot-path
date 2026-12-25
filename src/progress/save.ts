@@ -128,17 +128,24 @@ export function load(store: Store | null): Progress {
 
 // Loads progress as the page opens, and finds out whether the browser stores it. Text that
 // cannot be read is left as it is, and copied so that it outlasts the next save.
-export function loadAtStart(store: Store | null): { progress: Progress; kept: boolean } {
+// unreadable is that text, so that the player can be told and can copy it.
+export function loadAtStart(store: Store | null): {
+  progress: Progress;
+  kept: boolean;
+  unreadable?: string;
+} {
+  let unreadable: string | undefined;
   try {
     const text = store?.getItem(STORAGE_KEY);
     if (store && text && !parse(text)) {
+      unreadable = text;
       store.setItem(UNREADABLE_KEY, text);
-      return { progress: emptyProgress(), kept: true };
+      return { progress: emptyProgress(), kept: true, unreadable };
     }
     const progress = load(store);
     return { progress, kept: save(store, progress) };
   } catch {
-    return { progress: emptyProgress(), kept: false };
+    return { progress: emptyProgress(), kept: false, ...(unreadable ? { unreadable } : {}) };
   }
 }
 

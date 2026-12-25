@@ -301,9 +301,22 @@ export function Crystal() {
 }
 
 // The crashed ship, 2 tiles by 2. Drawn from the top corner of its first tile.
-export function Ship() {
+// Once launched, it stands on its flames, this far up.
+export const LIFT = 95;
+
+export function Ship({ launched = false }: { launched?: boolean }) {
   return (
-    <>
+    <g
+      class={launched ? "ship launched" : "ship"}
+      style={launched ? { transform: `translateY(-${LIFT}px)` } : undefined}
+    >
+      {launched && (
+        <>
+          <polygon points="-40,42 0,62 -20,112" fill={YELLOW.left} />
+          <polygon points="8,62 46,42 28,112" fill={YELLOW.left} />
+          <polygon points="-22,52 26,52 4,132" fill={RED} />
+        </>
+      )}
       <Block
         faces={["-62,37 6,71 6,55 -62,21", "20,64 6,71 6,55 20,48", "-48,14 20,48 6,55 -62,21"]}
         paint={RED_PAINT}
@@ -334,7 +347,7 @@ export function Ship() {
         faces={["-14,63 6,73 6,49 -14,39", "22,65 6,73 6,49 22,41", "2,31 22,41 6,49 -14,39"]}
         paint={RED_PAINT}
       />
-    </>
+    </g>
   );
 }
 

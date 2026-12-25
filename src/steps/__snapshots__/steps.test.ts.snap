@@ -1,0 +1,585 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`puzzle 1.1 > explains each mistake in plain words 1`] = `
+[
+  "line 1 needs a semicolon at the end, so Rust knows where one instruction stops and the next one starts.",
+  "line 2 needs a semicolon at the end, so Rust knows where one instruction stops and the next one starts.",
+  "walk needs 1 value in its brackets: tiles. You gave it none.",
+]
+`;
+
+exports[`puzzle 1.1 remix > explains each mistake in plain words 1`] = `
+[
+  "line 1 needs a semicolon at the end, so Rust knows where one instruction stops and the next one starts.",
+  "line 2 needs a semicolon at the end, so Rust knows where one instruction stops and the next one starts.",
+  "walk needs 1 value in its brackets: tiles. You gave it none.",
+]
+`;
+
+exports[`puzzle 1.2 > explains each mistake in plain words 1`] = `
+[
+  "there is no variable called distanse here. Did you mean distance?",
+  "line 1 needs a semicolon at the end, so Rust knows where one instruction stops and the next one starts.",
+  "walk needs tiles to be a u32, but this is true or false.",
+]
+`;
+
+exports[`puzzle 1.2 remix > explains each mistake in plain words 1`] = `
+[
+  "there is no variable called distanse here. Did you mean distance?",
+  "line 1 needs a semicolon at the end, so Rust knows where one instruction stops and the next one starts.",
+  "walk needs tiles to be a u32, but this is true or false.",
+]
+`;
+
+exports[`puzzle 1.3 > explains each mistake in plain words 1`] = `
+[
+  "battery was made without mut, so its value cannot change on line 3. Write let mut battery on line 1.",
+  "there is no variable called batery here. Did you mean battery?",
+  "show_battery needs 1 value in its brackets: level. You gave it none.",
+]
+`;
+
+exports[`puzzle 1.3 remix > explains each mistake in plain words 1`] = `
+[
+  "battery was made without mut, so its value cannot change on line 3. Write let mut battery on line 1.",
+  "there is no variable called batery here. Did you mean battery?",
+  "show_battery needs 1 value in its brackets: level. You gave it none.",
+]
+`;
+
+exports[`puzzle 1.4 > explains each mistake in plain words 1`] = `
+[
+  "300 is too big for a u8. The largest u8 is 255.",
+  "This sum gives a number too big or too small for its type, so Rust stops here. Use smaller numbers, or a type that holds more.",
+  "power is declared as true or false, but this is a whole number.",
+  "set_offset needs tiles to be an i32, but this is a u32.",
+]
+`;
+
+exports[`puzzle 1.4 remix > explains each mistake in plain words 1`] = `
+[
+  "300 is too big for a u8. The largest u8 is 255.",
+  "This sum gives a number too big or too small for its type, so Rust stops here. Use smaller numbers, or a type that holds more.",
+  "power is declared as true or false, but this is a whole number.",
+  "set_offset needs tiles to be an i32, but this is a u32.",
+]
+`;
+
+exports[`puzzle 1.5 > explains each mistake in plain words 1`] = `
+[
+  "the condition of an if must be true or false, but this is a whole number.",
+  "there is no function called rock_ahed. Did you mean rock_ahead?",
+  "line 1 needs a semicolon at the end, so Rust knows where one instruction stops and the next one starts.",
+]
+`;
+
+exports[`puzzle 1.5 remix > explains each mistake in plain words 1`] = `
+[
+  "the condition of an if must be true or false, but this is a whole number.",
+  "there is no function called rock_ahed. Did you mean rock_ahead?",
+  "line 1 needs a semicolon at the end, so Rust knows where one instruction stops and the next one starts.",
+]
+`;
+
+exports[`puzzle 1.6 > explains each mistake in plain words 1`] = `
+[
+  "battery was made without mut, so its value cannot change on line 3. Write let mut battery on line 1.",
+  "there is no variable called batery here. Did you mean battery?",
+  "open_hatch needs 1 value in its brackets: code. You gave it none.",
+]
+`;
+
+exports[`puzzle 1.6 remix > explains each mistake in plain words 1`] = `
+[
+  "battery was made without mut, so its value cannot change on line 3. Write let mut battery on line 1.",
+  "there is no variable called batery here. Did you mean battery?",
+  "open_hatch needs 1 value in its brackets: code. You gave it none.",
+]
+`;
+
+exports[`puzzle 2.1 > explains each mistake in plain words 1`] = `
+[
+  "a for loop goes through a range, such as 1..4, but here distance would go through one number. Write the start and the end, with .. between them.",
+  "there is no variable called distanse here. Did you mean distance?",
+  "both ends of a range must be the same kind. This end must be a whole number, but this is true or false.",
+]
+`;
+
+exports[`puzzle 2.1 remix > explains each mistake in plain words 1`] = `
+[
+  "a for loop goes through a range, such as 1..4, but here distance would go through one number. Write the start and the end, with .. between them.",
+  "there is no variable called distanse here. Did you mean distance?",
+  "both ends of a range must be the same kind. This end must be a whole number, but this is true or false.",
+]
+`;
+
+exports[`puzzle 2.2 > explains each mistake in plain words 1`] = `
+[
+  "the condition of a while must be true or false, but this is a whole number.",
+  "there is no function called tracks_ahed. Did you mean tracks_ahead?",
+  "walk needs 1 value in its brackets: tiles. You gave it none.",
+]
+`;
+
+exports[`puzzle 2.2 remix > explains each mistake in plain words 1`] = `
+[
+  "the condition of a while must be true or false, but this is a whole number.",
+  "there is no function called tracks_ahed. Did you mean tracks_ahead?",
+  "walk needs 1 value in its brackets: tiles. You gave it none.",
+]
+`;
+
+exports[`puzzle 2.3 > explains each mistake in plain words 1`] = `
+[
+  "holes was made without mut, so its value cannot change on line 3. Write let mut holes on line 1.",
+  "there is no variable called hole here. Did you mean holes?",
+  "the condition of an if must be true or false, but this is a whole number.",
+]
+`;
+
+exports[`puzzle 2.3 remix > explains each mistake in plain words 1`] = `
+[
+  "holes was made without mut, so its value cannot change on line 3. Write let mut holes on line 1.",
+  "there is no variable called hole here. Did you mean holes?",
+  "the condition of an if must be true or false, but this is a whole number.",
+]
+`;
+
+exports[`puzzle 2.4 > explains each mistake in plain words 1`] = `
+[
+  "zigzag needs 1 value in its brackets: size. You gave it none.",
+  "zigzag needs size to be true or false, but this is a whole number.",
+  "there is no function called zigzg. Did you mean zigzag?",
+]
+`;
+
+exports[`puzzle 2.4 remix > explains each mistake in plain words 1`] = `
+[
+  "zigzag needs 1 value in its brackets: size. You gave it none.",
+  "zigzag needs size to be true or false, but this is a whole number.",
+  "there is no function called zigzg. Did you mean zigzag?",
+]
+`;
+
+exports[`puzzle 2.5 > explains each mistake in plain words 1`] = `
+[
+  "fuel_needed says it gives back a u32, but its last line gives nothing. Write the value on the last line, with no semicolon.",
+  "load_fuel needs litres to be a u32, but this is nothing.",
+  "fuel_needed needs 1 value in its brackets: distance. You gave it none.",
+]
+`;
+
+exports[`puzzle 2.5 remix > explains each mistake in plain words 1`] = `
+[
+  "fuel_needed says it gives back a u32, but its last line gives nothing. Write the value on the last line, with no semicolon.",
+  "load_fuel needs litres to be a u32, but this is nothing.",
+  "fuel_needed needs 1 value in its brackets: distance. You gave it none.",
+]
+`;
+
+exports[`puzzle 2.6 > explains each mistake in plain words 1`] = `
+[
+  "total was made without mut, so its value cannot change on line 9. Write let mut total on line 7.",
+  "turns_needed says it gives back a u32, but its last line gives nothing. Write the value on the last line, with no semicolon.",
+  "open_cache needs 1 value in its brackets: turns. You gave it none.",
+]
+`;
+
+exports[`puzzle 2.6 remix > explains each mistake in plain words 1`] = `
+[
+  "total was made without mut, so its value cannot change on line 9. Write let mut total on line 7.",
+  "turns_needed says it gives back a u32, but its last line gives nothing. Write the value on the last line, with no semicolon.",
+  "open_cache needs 1 value in its brackets: turns. You gave it none.",
+]
+`;
+
+exports[`puzzle 3.1 > explains each mistake in plain words 1`] = `
+[
+  "sign is declared as a String, but this is a &str. Make a String from it, like this: String::from(...).",
+  "sign was made without mut, so it cannot be lent out for changes on line 2. Write let mut sign on line 1.",
+  "send needs message to be a &str, but this is a String. Lend it with &, like this: &sign.",
+  "Two pieces of &str cannot be added with +. Make the first one a String, like this: String::from(...) + ...",
+]
+`;
+
+exports[`puzzle 3.1 remix > explains each mistake in plain words 1`] = `
+[
+  "sign is declared as a String, but this is a &str. Make a String from it, like this: String::from(...).",
+  "sign was made without mut, so it cannot be lent out for changes on line 2. Write let mut sign on line 1.",
+  "send needs message to be a &str, but this is a String. Lend it with &, like this: &sign.",
+  "Two pieces of &str cannot be added with +. Make the first one a String, like this: String::from(...) + ...",
+]
+`;
+
+exports[`puzzle 3.2 > explains each mistake in plain words 1`] = `
+[
+  "signal is declared as a u32, but this is a Result, which may hold a number or a problem. Add .unwrap() to get the number out.",
+  "set_volume needs level to be a u8, but this is a u32.",
+  "tune needs frequency to be a u32, but this is a &str.",
+]
+`;
+
+exports[`puzzle 3.2 remix > explains each mistake in plain words 1`] = `
+[
+  "signal is declared as a u32, but this is a Result, which may hold a number or a problem. Add .unwrap() to get the number out.",
+  "set_volume needs level to be a u8, but this is a u32.",
+  "tune needs frequency to be a u32, but this is a &str.",
+]
+`;
+
+exports[`puzzle 3.3 > explains each mistake in plain words 1`] = `
+[
+  "This value has 2 parts, but (x, y, z) takes 3. Give one name for each part.",
+  "send_position needs position to be a tuple (i32, i32), but this is an i32.",
+  "send_position needs position to be a tuple (i32, i32), but this is a tuple (i32, bool).",
+]
+`;
+
+exports[`puzzle 3.3 remix > explains each mistake in plain words 1`] = `
+[
+  "This value has 2 parts, but (x, y, z) takes 3. Give one name for each part.",
+  "send_position needs position to be a tuple (i32, i32), but this is an i32.",
+  "send_position needs position to be a tuple (i32, i32), but this is a tuple (i32, bool).",
+]
+`;
+
+exports[`puzzle 3.4 > explains each mistake in plain words 1`] = `
+[
+  "frequencies has 4 items, counted from 0, so the last is frequencies[3]. There is no frequencies[4].",
+  "A list is read by a usize, but this index is a u32. Make it a usize, like this: frequencies[i as usize].",
+  "every item in an array must be the same kind. This one must be a whole number, but this is true or false.",
+]
+`;
+
+exports[`puzzle 3.4 remix > explains each mistake in plain words 1`] = `
+[
+  "frequencies has 5 items, counted from 0, so the last is frequencies[4]. There is no frequencies[5].",
+  "A list is read by a usize, but this index is a u32. Make it a usize, like this: frequencies[i as usize].",
+  "every item in an array must be the same kind. This one must be a whole number, but this is true or false.",
+]
+`;
+
+exports[`puzzle 3.5 > explains each mistake in plain words 1`] = `
+[
+  "next_beep() can be other numbers too, and this match says nothing about them. Add _ => {} at the end.",
+  "next_beep() is a u32, so each pattern must be too. This one is true or false.",
+  "walk needs 1 value in its brackets: tiles. You gave it none.",
+]
+`;
+
+exports[`puzzle 3.5 remix > explains each mistake in plain words 1`] = `
+[
+  "next_beep() can be other numbers too, and this match says nothing about them. Add _ => {} at the end.",
+  "next_beep() is a u32, so each pattern must be too. This one is true or false.",
+  "walk needs 1 value in its brackets: tiles. You gave it none.",
+]
+`;
+
+exports[`puzzle 3.6 > explains each mistake in plain words 1`] = `
+[
+  "the value after match can be other numbers too, and this match says nothing about them. Add an arm with _ at the end, to give a value for every other number.",
+  "recording was made without mut, so it cannot be lent out for changes on line 10. Write let mut recording on line 2.",
+  "play needs recording to be a &str, but this is a String. Lend it with &, like this: &recording.",
+]
+`;
+
+exports[`puzzle 3.6 remix > explains each mistake in plain words 1`] = `
+[
+  "the value after match can be other numbers too, and this match says nothing about them. Add an arm with _ at the end, to give a value for every other number.",
+  "recording was made without mut, so it cannot be lent out for changes on line 10. Write let mut recording on line 2.",
+  "play needs recording to be a &str, but this is a String. Lend it with &, like this: &recording.",
+]
+`;
+
+exports[`puzzle 4.1 > explains each mistake in plain words 1`] = `
+[
+  "label needs item to be &Crate, but this is a Crate. Lend it with &, like this: &food.",
+  "you gave food to the store on line 5, so the robot no longer has it on line 6.",
+  "you gave food to the store on line 2, so the robot no longer has it on line 3.",
+]
+`;
+
+exports[`puzzle 4.1 remix > explains each mistake in plain words 1`] = `
+[
+  "label needs item to be &Crate, but this is a Crate. Lend it with &, like this: &food.",
+  "you gave food to the store on line 7, so the robot no longer has it on line 9.",
+  "you gave rope to the store on line 2, so the robot no longer has it on line 3.",
+]
+`;
+
+exports[`puzzle 4.2 > explains each mistake in plain words 1`] = `
+[
+  "bay_a moved into bay_b on line 3, so it cannot be used on line 4.",
+  "bay_a moved into bay_b on line 3, so it cannot be used on line 4.",
+  "store needs item to be a Crate, but this is &Crate.",
+]
+`;
+
+exports[`puzzle 4.2 remix > explains each mistake in plain words 1`] = `
+[
+  "bay_a moved into bay_b on line 7, so it cannot be used on line 8.",
+  "spare moved into bay_b on line 7, so it cannot be used on line 8.",
+  "bay_b holds a Crate, but this is &Crate.",
+]
+`;
+
+exports[`puzzle 4.3 > explains each mistake in plain words 1`] = `
+[
+  "you gave crate_a to the drone on line 2, so the robot no longer has it on line 3.",
+  "you gave crate_a to the drone on line 4, so the robot no longer has it on line 5.",
+  "scan needs item to be &Crate, but this is a Crate. Lend it with &, like this: &crate_a.",
+  "give_to_drone needs item to be a Crate, but this is &Crate.",
+]
+`;
+
+exports[`puzzle 4.3 remix > explains each mistake in plain words 1`] = `
+[
+  "you gave crate_b to the drone on line 4, so the robot no longer has it on line 5.",
+  "you gave crate_a to the drone on line 8, so the robot no longer has it on line 9.",
+  "scan needs item to be &Crate, but this is a Crate. Lend it with &, like this: &crate_a.",
+  "give_to_drone needs item to be a Crate, but this is &Crate.",
+]
+`;
+
+exports[`puzzle 4.4 > explains each mistake in plain words 1`] = `
+[
+  "part moved into service on line 6, so it cannot be used on line 7.",
+  "service says it gives back a Part, but its last line gives nothing. Write the value on the last line, with no semicolon.",
+  "service needs part to be a Part, but this is &Part.",
+]
+`;
+
+exports[`puzzle 4.4 remix > explains each mistake in plain words 1`] = `
+[
+  "hinge moved into service on line 7, so it cannot be used on line 9.",
+  "service says it gives back a Part, but its last line gives nothing. Write the value on the last line, with no semicolon.",
+  "service needs part to be a Part, but this is &Part.",
+]
+`;
+
+exports[`puzzle 4.5 > explains each mistake in plain words 1`] = `
+[
+  "you gave map to the drone on line 2, so the robot no longer has it on line 3.",
+  "a Battery cannot be cloned. There is only one of it, so it can move, or be lent with &.",
+  "map moved into copy on line 2, so it cannot be used on line 4.",
+]
+`;
+
+exports[`puzzle 4.5 remix > explains each mistake in plain words 1`] = `
+[
+  "you gave map to the drone on line 4, so the robot no longer has it on line 5.",
+  "a Battery cannot be cloned. There is only one of it, so it can move, or be lent with &.",
+  "map moved into second on line 3, so it cannot be used on line 6.",
+]
+`;
+
+exports[`puzzle 4.6 > explains each mistake in plain words 1`] = `
+[
+  "there is no variable called top here. Make it with let before you use it.",
+  "you dropped base on line 8, so it cannot be used on line 9.",
+  "you dropped base on line 9, so it cannot be used on line 10.",
+]
+`;
+
+exports[`puzzle 4.6 remix > explains each mistake in plain words 1`] = `
+[
+  "there is no variable called top here. Make it with let before you use it.",
+  "you dropped lower on line 10, so it cannot be used on line 11.",
+  "you dropped base on line 12, so it cannot be used on line 13.",
+]
+`;
+
+exports[`puzzle 5.1 > explains each mistake in plain words 1`] = `
+[
+  "show needs tool to be &Tool, but this is a Tool. Lend it with &, like this: &wrench.",
+  "wrench moved into show on line 5, so it cannot be used on line 6.",
+  "show needs tool to be a Tool, but this is &Tool.",
+]
+`;
+
+exports[`puzzle 5.1 remix > explains each mistake in plain words 1`] = `
+[
+  "show needs tool to be &Tool, but this is a Tool. Lend it with &, like this: &wrench.",
+  "drill moved into show on line 5, so it cannot be used on line 6.",
+  "show needs tool to be a Tool, but this is &Tool.",
+]
+`;
+
+exports[`puzzle 5.2 > explains each mistake in plain words 1`] = `
+[
+  "lamp was made without mut, so it cannot be lent out for changes on line 8. Write let mut lamp on line 5.",
+  "recharge needs lamp to be &mut Lamp, but this is &Lamp.",
+  "charge needs lamp to be &mut Lamp, but this is &Lamp. A & can only be used to look. Lend it with &mut.",
+]
+`;
+
+exports[`puzzle 5.2 remix > explains each mistake in plain words 1`] = `
+[
+  "lamp was made without mut, so it cannot be lent out for changes on line 14. Write let mut lamp on line 9.",
+  "recharge needs lamp to be &mut Lamp, but this is &Lamp.",
+  "charge needs lamp to be &mut Lamp, but this is &Lamp. A & can only be used to look. Lend it with &mut.",
+]
+`;
+
+exports[`puzzle 5.3 > explains each mistake in plain words 1`] = `
+[
+  "first is still looking at map, and is used again on line 4. So map cannot be lent out for changes on line 3.",
+  "first is still changing map, and is used again on line 4. So map cannot be lent out for changes a second time on line 3.",
+  "first is still looking at map, and is used again on line 5. So map cannot be given away on line 4.",
+]
+`;
+
+exports[`puzzle 5.3 remix > explains each mistake in plain words 1`] = `
+[
+  "editor is still changing map, and is used again on line 4. So map cannot be lent out to be looked at on line 3.",
+  "editor is still changing map, and is used again on line 4. So map cannot be lent out for changes a second time on line 3.",
+  "first is still looking at map, and is used again on line 8. So map cannot be given away on line 7.",
+]
+`;
+
+exports[`puzzle 5.4 > explains each mistake in plain words 1`] = `
+[
+  "reader is still looking at lamp, and is used again on line 5. So lamp cannot be lent out for changes on line 3.",
+  "charger is still changing lamp, and is used again on line 4. So lamp cannot be lent out for changes a second time on line 3.",
+  "reader is still looking at lamp, and is used again on line 4. So lamp cannot be given away on line 3.",
+]
+`;
+
+exports[`puzzle 5.4 remix > explains each mistake in plain words 1`] = `
+[
+  "charger is still changing lamp, and is used again on line 5. So lamp cannot be lent out to be looked at on line 3.",
+  "charger is still changing lamp, and is used again on line 4. So lamp cannot be lent out for changes a second time on line 3.",
+  "charger is still changing lamp, and is used again on line 4. So lamp cannot be given away on line 3.",
+]
+`;
+
+exports[`puzzle 5.5 > explains each mistake in plain words 1`] = `
+[
+  "tie needs part to be &[u32], but this is an array [u32; 6]. Lend it with &, like this: &rope.",
+  "short would hold a part of a list, and Rust cannot tell how big that is. Lend the part instead, with a & before it.",
+  "short is still looking at rope, and is used again on line 5. So rope cannot be lent out for changes on line 3.",
+]
+`;
+
+exports[`puzzle 5.5 remix > explains each mistake in plain words 1`] = `
+[
+  "tie needs part to be &[u32], but this is an array [u32; 6]. Lend it with &, like this: &rope.",
+  "middle would hold a part of a list, and Rust cannot tell how big that is. Lend the part instead, with a & before it.",
+  "short is still looking at rope, and is used again on line 5. So rope cannot be lent out for changes on line 3.",
+]
+`;
+
+exports[`puzzle 5.6 > explains each mistake in plain words 1`] = `
+[
+  "safe_part gives back a reference, but no reference goes into its brackets. So Rust cannot tell what the result borrows from. Give back the value itself, without &.",
+  "rope is made inside this function, so it is gone when the function ends. The function cannot give back a reference to it on line 3. Give back the value itself.",
+  "rope is gone when its curly brackets end, but safe still borrows it. safe is used again on line 9. Make rope outside those brackets.",
+]
+`;
+
+exports[`puzzle 5.6 remix > explains each mistake in plain words 1`] = `
+[
+  "safe_part gives back a reference, but no reference goes into its brackets. So Rust cannot tell what the result borrows from. Give back the value itself, without &.",
+  "rope is made inside this function, so it is gone when the function ends. The function cannot give back a reference to it on line 3. Give back the value itself.",
+  "rope is gone when its curly brackets end, but safe still borrows it. safe is used again on line 9. Make rope outside those brackets.",
+]
+`;
+
+exports[`puzzle 6.1 > explains each mistake in plain words 1`] = `
+[
+  "a Ship needs a value for every field. This one has none for doors_closed.",
+  "a Ship has no field called engines. Its fields are fuel and doors_closed.",
+  "a Ship has no field called fule. Did you mean fuel?",
+]
+`;
+
+exports[`puzzle 6.1 remix > explains each mistake in plain words 1`] = `
+[
+  "a Ship needs a value for every field. This one has none for engines.",
+  "a Ship has no field called crew. Its fields are fuel, doors_closed and engines.",
+  "a Ship has no field called fule. Did you mean fuel?",
+]
+`;
+
+exports[`puzzle 6.2 > explains each mistake in plain words 1`] = `
+[
+  "ship was made without mut, so it cannot be lent out for changes on line 16. Write let mut ship on line 15.",
+  "a Ship has no method called refule. Did you mean refuel?",
+  "ship moved into launch on line 18, so it cannot be used on line 19.",
+]
+`;
+
+exports[`puzzle 6.2 remix > explains each mistake in plain words 1`] = `
+[
+  "ship was made without mut, so it cannot be lent out for changes on line 16. Write let mut ship on line 15.",
+  "a Ship has no method called brun. Did you mean burn?",
+  "ship moved into launch on line 18, so it cannot be used on line 19.",
+]
+`;
+
+exports[`puzzle 6.3 > explains each mistake in plain words 1`] = `
+[
+  "the for loop took list on line 3, so it cannot be used on line 6. Write &list in the for, to only lend it.",
+  "list was made without mut, so it cannot be lent out for changes on line 2. Write let mut list on line 1.",
+  "push needs its value to be a String, but this is a whole number.",
+  "a Vec keeps its items, so an index can only look at one on line 2. Lend the item with & before it.",
+]
+`;
+
+exports[`puzzle 6.3 remix > explains each mistake in plain words 1`] = `
+[
+  "the for loop took list on line 3, so it cannot be used on line 6. Write &list in the for, to only lend it.",
+  "list was made without mut, so it cannot be lent out for changes on line 2. Write let mut list on line 1.",
+  "push needs its value to be a String, but this is a whole number.",
+  "a Vec keeps its items, so an index can only look at one on line 2. Lend the item with & before it.",
+]
+`;
+
+exports[`puzzle 6.4 > explains each mistake in plain words 1`] = `
+[
+  "the value after match can also be None, and this match says nothing about that. Add an arm for None.",
+  "fit needs part to be a Part, but this is an Option, Option<Part>. coil may be None. Take the value out with match, or with if let Some(...).",
+  "fit needs 1 value in its brackets: part. You gave it none.",
+]
+`;
+
+exports[`puzzle 6.4 remix > explains each mistake in plain words 1`] = `
+[
+  "the value after match can also be None, and this match says nothing about that. Add an arm for None.",
+  "fit needs part to be a Part, but this is an Option, Option<Part>. valve may be None. Take the value out with match, or with if let Some(...).",
+  "fit needs 1 value in its brackets: part. You gave it none.",
+]
+`;
+
+exports[`puzzle 6.5 > explains each mistake in plain words 1`] = `
+[
+  "longer gives back a reference, but 2 references go into its brackets. So Rust cannot tell which one the result borrows from. Name a lifetime, such as 'a, and write it on each & that the result may borrow from: fn longer<'a>(...).",
+  "ridge is gone when its curly brackets end, but best still borrows it. best is used again on line 14. Make ridge outside those brackets.",
+  "best is still looking at ridge, and is used again on line 12. So ridge cannot be given away on line 11.",
+]
+`;
+
+exports[`puzzle 6.5 remix > explains each mistake in plain words 1`] = `
+[
+  "shorter gives back a reference, but 2 references go into its brackets. So Rust cannot tell which one the result borrows from. Name a lifetime, such as 'a, and write it on each & that the result may borrow from: fn shorter<'a>(...).",
+  "ridge is gone when its curly brackets end, but best still borrows it. best is used again on line 14. Make ridge outside those brackets.",
+  "best is still looking at ridge, and is used again on line 12. So ridge cannot be given away on line 11.",
+]
+`;
+
+exports[`puzzle 6.6 > explains each mistake in plain words 1`] = `
+[
+  "the value after match can also be None, and this match says nothing about that. Add an arm for None.",
+  "the condition of a while must be true or false, but this is a u32.",
+  "the for loop took crew on line 2, so it cannot be used on line 5. Write &crew in the for, to only lend it.",
+]
+`;
+
+exports[`puzzle 6.6 remix > explains each mistake in plain words 1`] = `
+[
+  "the value after match can also be None, and this match says nothing about that. Add an arm for None.",
+  "the condition of a while must be true or false, but this is a u32.",
+  "the for loop took crew on line 2, so it cannot be used on line 5. Write &crew in the for, to only lend it.",
+]
+`;

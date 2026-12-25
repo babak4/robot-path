@@ -72,8 +72,6 @@ function content(props: Props) {
           Win a cell back
         </button>
       )}
-      <h3>One way to write it</h3>
-      <pre>{solution}</pre>
       {seeLevel ? (
         <button type="button" class="button" onClick={seeLevel.open}>
           See how level {seeLevel.level} went
@@ -85,6 +83,9 @@ function content(props: Props) {
       ) : (
         <p>That is the last step built so far.</p>
       )}
+      {/* After the button, so that a long program does not push the way on out of view. */}
+      <h3>One way to write it</h3>
+      <pre>{solution}</pre>
     </div>
   );
 }

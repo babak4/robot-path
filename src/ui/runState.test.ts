@@ -50,6 +50,7 @@ describe("Run", () => {
       crates: [],
       holdings: [],
       scanning: false,
+      launched: false,
       line: null,
       diagnostics: [],
       unsupported: null,

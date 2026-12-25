@@ -125,7 +125,11 @@ describe("loading as the game starts", () => {
   it.each(unreadable)("leaves text that is %s as it is, and copies it", (_, text) => {
     const store = memoryStore();
     store.items.set(STORAGE_KEY, text);
-    expect(loadAtStart(store)).toEqual({ progress: emptyProgress(), kept: true });
+    expect(loadAtStart(store)).toEqual({
+      progress: emptyProgress(),
+      kept: true,
+      unreadable: text,
+    });
     expect(store.items.get(STORAGE_KEY)).toBe(text);
     expect(store.items.get(UNREADABLE_KEY)).toBe(text);
     save(store, played);
@@ -141,7 +145,11 @@ describe("loading as the game starts", () => {
         throw new Error("full");
       },
     };
-    expect(loadAtStart(full)).toEqual({ progress: emptyProgress(), kept: false });
+    expect(loadAtStart(full)).toEqual({
+      progress: emptyProgress(),
+      kept: false,
+      unreadable: text,
+    });
     expect(store.items.get(STORAGE_KEY)).toBe(text);
   });
 

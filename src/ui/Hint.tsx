@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useDismiss } from "./useDismiss";
 
 type Props = { offered: boolean; onBuy: () => void };
 
@@ -7,16 +8,17 @@ export function HintButton({ offered, onBuy }: Props) {
   const [asking, setAsking] = useState(false);
   const confirm = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (asking) confirm.current?.focus();
   }, [asking]);
+  const holder = useDismiss<HTMLDivElement>(asking, () => setAsking(false));
   if (!offered) return null;
   const close = () => {
     setAsking(false);
     opener.current?.focus();
   };
   return (
-    <>
+    <div class="popover" ref={holder}>
       <button
         type="button"
         class="button"
@@ -28,7 +30,7 @@ export function HintButton({ offered, onBuy }: Props) {
       </button>
       {asking && (
         <div
-          class="card hint-ask"
+          class="card above-controls"
           role="dialog"
           aria-label="Use the hint?"
           onKeyDown={(event) => {
@@ -57,6 +59,6 @@ export function HintButton({ offered, onBuy }: Props) {
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

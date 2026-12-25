@@ -14,12 +14,10 @@ A browser game that teaches Rust to a Python programmer. The player writes Rust 
 
 ## How to work
 
-- M0 to M7 are built. M4 to M8 follow `docs/superpowers/plans/2026-12-24-m4-to-m8.md`, with the content of each step in `2026-12-24-m4-to-m8-step-sheets.md` beside it.
-- Work on one milestone at a time, in order. Tick its boxes in the plan as you finish them.
-- Do not start the next milestone until the current "Done when" list is met.
-- M4 to M8 are built unattended. Do not stop to ask. Decide, write it in `docs/decisions/`, and carry on. The plan says how.
-- M4 to M8 go on one branch and in one pull request, with one commit for each milestone. The plan says how to keep unfinished work safe.
-- Do not change the PRD's wording, the scoring rules or the list of steps. The plan says when the Rust subset may be narrowed.
+- M0 to M8 are built, so the game is finished. The plans in `docs/superpowers/plans` say how it was built, and `docs/decisions/` why.
+- What only the owner can check is in `docs/OWNER_CHECKS.md`.
+- Record a choice that the PRD and the plans do not settle in `docs/decisions/`.
+- Do not change the PRD's wording, the scoring rules or the list of steps.
 
 ## Rules that are easy to break
 
@@ -47,8 +45,9 @@ Keep these names.
 - `npm run verify:rust`: compare every sample with `rustc`
 - `npx vitest run src/world -t "walk"`: one folder or file, filtered by test name
 - `npm run build && npx playwright test -g "semicolon"`: some browser tests. They open `dist/index.html`, so build first or you test old code
+- `npm run check:links`: open every documentation link. It needs the network
 - `npm run format`: fix formatting, which `npm run check` rejects
-- First time only: `npx playwright install chromium`. `verify:rust` needs rustup
+- First time only: `npx playwright install`, for Chromium, Firefox and WebKit. `verify:rust` needs rustup
 
 ## How it fits together
 
@@ -57,6 +56,9 @@ Keep these names.
 - `src/terminal` is the practice terminal of levels 0 and 7, and imports from no other folder. Its replies are pasted from the real tools, and `verify:rust` does not check them.
 - A step is data in `src/steps`. Adding it to `steps` puts it in the game, the unit tests and `verify:rust`.
 - `verify:rust` compares three things: the expected result, real `rustc` and our interpreter. `npm test` leaves out `rustc`.
+- `src/lang/playground.ts` makes the program that "See the real thing" copies. `verify:rust` builds and runs it for every solution.
+- Sizes of text in `style.css` are multiplied by `--text`, the player's setting. Write new ones the same way.
+- `src/render/cover.ts` has the rough size of each drawing, to make scenery see-through when it hides something. Change it with the drawing.
 - When the pinned Rust version changes, remake `RUST_NAMES` in `src/lang/check.ts`. Otherwise a new built-in name could get an invented error.
 
 ## Writing in the game

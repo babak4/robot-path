@@ -16,5 +16,5 @@ export function useProgress() {
     setKept(save(browserStore(), next));
     setProgress(next);
   };
-  return { progress, setProgress: update, kept };
+  return { progress, setProgress: update, kept, unreadable: start.unreadable ?? null };
 }

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { CELLS_PER_STEP, levelOf, STEPS_PER_LEVEL, type Settlement } from "../progress";
 import type { Step } from "../steps";
 import { levelInfo, PLAYGROUND_URL } from "../steps/levels";
@@ -23,6 +23,11 @@ export function LevelScreen(props: Props) {
   const { level, settled, status, nextStart, winBack, onStart, onReplay } = props;
   const info = levelInfo(level);
   const [answerShown, setAnswerShown] = useState(false);
+  // The button that shows the answer goes, so the focus moves on to it.
+  const answer = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (answerShown) answer.current?.focus();
+  }, [answerShown]);
   if (!info) return null;
   const exercise = info.exercise;
 
@@ -30,7 +35,7 @@ export function LevelScreen(props: Props) {
     <div class="screen level-screen">
       <header class="header">
         <div class="subject">
-          <h1>
+          <h1 tabIndex={-1}>
             Level {level}: {info.title}
           </h1>
           <a href={info.docsUrl} target="_blank" rel="noreferrer">
@@ -72,7 +77,9 @@ export function LevelScreen(props: Props) {
             </p>
             {answerShown ? (
               <>
-                <h3>One answer</h3>
+                <h3 tabIndex={-1} ref={answer}>
+                  One answer
+                </h3>
                 <pre>{exercise.answer}</pre>
                 <h3>It prints</h3>
                 <pre>{exercise.prints}</pre>

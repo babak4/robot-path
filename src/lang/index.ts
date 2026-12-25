@@ -1,5 +1,6 @@
 export { RUST_NAMES_VERSION } from "./check";
 export { command, commandTypes, rustSignature, rustType, wrapForRustc } from "./commands";
+export { resultsOf, wrapForPlayground } from "./playground";
 export { run } from "./run";
 export { defaultValue, sameValue } from "./values";
 export { TICK_LIMIT } from "./types";

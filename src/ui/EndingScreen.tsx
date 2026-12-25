@@ -18,7 +18,7 @@ export function EndingScreen({ status }: Props) {
     <div class="screen level-screen">
       <header class="header">
         <div class="subject">
-          <h1>Signal home</h1>
+          <h1 tabIndex={-1}>Signal home</h1>
           <a
             href="https://doc.rust-lang.org/book/ch14-00-more-about-cargo.html"
             target="_blank"

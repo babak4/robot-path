@@ -74,6 +74,16 @@ describe.each(puzzles)("puzzle $name", ({ puzzle }) => {
     const [first] = result.diagnostics;
     expect({ code: first?.code, line: first?.span.line }).toEqual({ code, line });
   });
+
+  // The words for the player. Each was read beside its program when the snapshot was made, so
+  // read a changed one before it is accepted.
+  it("explains each mistake in plain words", () => {
+    const words = puzzle.mistakes.map(({ source }) => {
+      const result = run(source, puzzle.commands, { cloneable: puzzle.cloneable ?? [] });
+      return result.kind === "error" ? result.diagnostics[0]?.plain : result.kind;
+    });
+    expect(words).toMatchSnapshot();
+  });
 });
 
 describe("steps", () => {

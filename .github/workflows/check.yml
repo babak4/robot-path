@@ -18,7 +18,13 @@ jobs:
       - run: npm run check
       - name: Report page size
         run: echo "dist/index.html is $(wc -c < dist/index.html) bytes" >> "$GITHUB_STEP_SUMMARY"
-      - run: npx playwright install --with-deps chromium
+      # The finished game: one page, to download and open.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robot-path
+          path: dist/index.html
+          if-no-files-found: error
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:e2e
 
   verify-rust:

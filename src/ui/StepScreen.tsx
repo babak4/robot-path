@@ -1,14 +1,18 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { MapView } from "../render/MapView";
-import { commandTypes } from "../lang";
+import { commandTypes, resultsOf, run as judgeSource, wrapForPlayground } from "../lang";
 import { levelOf } from "../progress";
 import type { CodeStep, Step } from "../steps";
+import { startWorld } from "../world";
 import { CodeInput } from "./CodeInput";
 import { emptyPart } from "./emptyGap";
 import { Messages } from "./Messages";
 import { HintButton } from "./Hint";
+import { HintCard } from "./HintCard";
 import { Holdings } from "./Holdings";
+import { RealThing } from "./RealThing";
+import { playSound, soundFor, wakeSound } from "./sounds";
 import { Tick } from "./Tick";
 import { usePlayback } from "./usePlayback";
 
@@ -24,6 +28,7 @@ type Props = {
   summary: string | null; // the level's result, once it is settled
   remix: boolean; // playing the changed puzzle, to win a cell back
   onRemix: (() => void) | null; // offered while that would win a cell back
+  finishesLevel: boolean; // for the sound of success
   onSeeLevel?: (() => void) | null; // after the level's last step, once it is settled
 };
 
@@ -34,10 +39,14 @@ const showsHoldings = (id: string, { commands }: CodeStep["puzzle"]) =>
 // Give this a key of the step's id, so that a new step starts fresh.
 export function StepScreen(props: Props) {
   const { step, next, onNext, status, hintBought, hintOffered, onHint, onSolved, summary } = props;
-  const { remix, onRemix, onSeeLevel } = props;
+  const { remix, onRemix, onSeeLevel, finishesLevel } = props;
   const puzzle = (remix && step.remix) || step.puzzle;
-  const { showing, attempt, sliding, run, nextLine, reset } = usePlayback(puzzle, step.needs);
+  const { showing, attempt, shown, sliding, run, nextLine, reset } = usePlayback(
+    puzzle,
+    step.needs,
+  );
   const source = useRef(puzzle.starter);
+  const [hintAtStart] = useState(hintBought);
   // A gap or slot left empty stops Run and Next line, and the focus goes to it.
   const [empty, setEmpty] = useState<string | null>(null);
   const ready = () => {
@@ -51,10 +60,27 @@ export function StepScreen(props: Props) {
     return false;
   };
   const runSource = () => {
+    wakeSound();
     if (ready()) run(source.current);
   };
   const runNextLine = () => {
+    wakeSound();
     if (ready()) nextLine(source.current);
+  };
+  // One sound for each thing that comes on screen, before a success changes the progress.
+  useEffect(() => {
+    const sound = soundFor({ attempt, shown }, puzzle.map.robot, finishesLevel);
+    if (sound) playSound(sound);
+  }, [attempt, shown]);
+  // The program for the real compiler, with what the world gives when it runs from the start.
+  const realThing = () => {
+    if (!ready()) return null;
+    const { commands, cloneable, map } = puzzle;
+    const result = judgeSource(source.current, commands, {
+      host: startWorld(map).host,
+      ...(cloneable ? { cloneable } : {}),
+    });
+    return wrapForPlayground(source.current, commands, resultsOf(result), cloneable);
   };
   const reached = showing.outcome?.reached === true;
   const solved = useRef(onSolved);
@@ -67,7 +93,7 @@ export function StepScreen(props: Props) {
     <div class="screen">
       <header class="header">
         <div class="subject">
-          <h1>{step.subject}</h1>
+          <h1 tabIndex={-1}>{step.subject}</h1>
           <a href={step.docsUrl} target="_blank" rel="noreferrer">
             Read the Rust docs (free)
           </a>
@@ -85,6 +111,7 @@ export function StepScreen(props: Props) {
               crates={showing.crates}
               holdings={showing.holdings}
               scanning={showing.scanning}
+              launched={showing.launched}
             />
             {showsHoldings(step.id, puzzle) && (
               <Holdings holdings={showing.holdings} map={puzzle.map} />
@@ -121,13 +148,7 @@ export function StepScreen(props: Props) {
                 </p>
               </div>
             )}
-            {hintBought && !remix && (
-              <div class="card hint" role="note" aria-label="Hint">
-                <p>
-                  <strong>Hint</strong> {step.hint}
-                </p>
-              </div>
-            )}
+            {hintBought && !remix && <HintCard text={step.hint} fresh={!hintAtStart} />}
             <CodeInput
               step={step}
               puzzle={puzzle}
@@ -170,6 +191,7 @@ export function StepScreen(props: Props) {
               Next line
             </button>
             <HintButton offered={hintOffered && !remix} onBuy={onHint} />
+            <RealThing program={realThing} />
           </div>
         </section>
       </main>

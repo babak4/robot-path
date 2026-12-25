@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { emptyProgress, solve } from "../../src/progress";
-import { steps, type TerminalStep } from "../../src/steps";
+import { codeSteps, steps, type CodeStep, type TerminalStep } from "../../src/steps";
 
 export const game = pathToFileURL(resolve("dist/index.html")).href;
 
@@ -19,7 +19,12 @@ export async function startWith(page: Page, solved: string[]) {
   );
   const save = JSON.stringify(progress);
   await page.evaluate((text) => localStorage.setItem("robot-path-progress", text), save);
-  await page.reload();
+  // With several browsers at work, Chromium now and then gives a page an empty storage before
+  // the game has started. The save is still there after another reload. See M8.md.
+  await expect(async () => {
+    await page.reload();
+    expect(await page.evaluate(() => localStorage.getItem("robot-path-progress"))).toBe(save);
+  }).toPass({ timeout: 10_000 });
 }
 
 // What a player could write in the gaps of Cargo.toml in 7.1.
@@ -52,6 +57,12 @@ export async function playTerminal(page: Page, step: TerminalStep) {
 export const terminalStep = (id: string): TerminalStep => {
   const step = steps.find((candidate) => candidate.id === id);
   if (step?.mode !== "terminal") throw new Error(`${id} is not a terminal step`);
+  return step;
+};
+
+export const codeStep = (id: string): CodeStep => {
+  const step = codeSteps.find((candidate) => candidate.id === id);
+  if (!step) throw new Error(`${id} is not a step with a program`);
   return step;
 };
 
