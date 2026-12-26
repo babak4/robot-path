@@ -1,5 +1,13 @@
 // What the screen is showing of a run. No timers and no page, so it can be tested alone.
-import { IDEA_WORDS, ideasIn, run, type Diagnostic, type Idea, type RunResult } from "../lang";
+import {
+  IDEA_WORDS,
+  ideasIn,
+  run,
+  type Diagnostic,
+  type Holding,
+  type Idea,
+  type RunResult,
+} from "../lang";
 import { lineGroups, type LineGroup } from "../render/playback";
 import type { Puzzle } from "../steps";
 import {
@@ -36,8 +44,10 @@ export type PlaybackAction =
 
 export type Showing = {
   robot: Robot;
-  crate: CratePlace;
+  crates: CratePlace[];
+  holdings: Holding[]; // who owns what, and who has borrowed it
   scanning: boolean; // only while the scan's own frame is on screen
+  launched: boolean; // the ship has lifted off
   line: number | null; // the line being played
   diagnostics: Diagnostic[];
   unsupported: Omit<Extract<RunResult, { kind: "unsupported" }>, "kind"> | null;
@@ -52,10 +62,13 @@ export const idle: PlaybackState = { attempt: null, shown: 0, target: 0, from: 0
 export function attempt(source: string, puzzle: Puzzle, needs: Idea[] = []): Attempt {
   // A fresh world for every run, so a sensor gives its first value again.
   const world = startWorld(puzzle.map);
-  const result = run(source, puzzle.commands, { host: world.host });
+  const result = run(source, puzzle.commands, {
+    host: world.host,
+    ...(puzzle.cloneable ? { cloneable: puzzle.cloneable } : {}),
+  });
   if (result.kind !== "trace") return { kind: "rejected", result };
   const { frames } = world;
-  const judged = judge(puzzle.map, puzzle.goal, frames, result.stopped);
+  const judged = judge(puzzle.map, puzzle.goal, frames, result.stopped, result.why);
   const used = ideasIn(source);
   const missing = needs.find((idea) => !used.has(idea));
   const there = puzzle.goal.kind === "reachBeacon" ? "Ferro got there." : "Ferro did every task.";
@@ -100,8 +113,10 @@ export function playbackReducer(state: PlaybackState, action: PlaybackAction): P
 export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): Showing {
   const nothing: Showing = {
     robot: map.robot,
-    crate: map.crate ? "ground" : null,
+    crates: (map.crates ?? []).map(() => "ground"),
+    holdings: [],
     scanning: false,
+    launched: false,
     line: null,
     diagnostics: [],
     unsupported: null,
@@ -121,8 +136,13 @@ export function showing({ attempt, shown, from }: PlaybackState, map: MapSpec): 
   return {
     ...nothing,
     robot: frame?.robot ?? map.robot,
-    crate: frame ? frame.crate : nothing.crate,
+    crates: frame?.crates ?? nothing.crates,
+    // A thing that was not there, such as a crate from a failed pick_up, has the id 0.
+    holdings: frame?.holdings.filter(({ item }) => item.id > 0) ?? [],
     scanning: frame?.action === "scanning",
+    launched: attempt.frames
+      .slice(0, shown)
+      .some(({ command, problem }) => command === "launch" && problem === null),
     line,
     outcome: shown === attempt.frames.length ? attempt.outcome : null,
     said: frame?.said ?? null,

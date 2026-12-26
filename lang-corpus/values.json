@@ -2028,5 +2028,259 @@
         "line": 1
       }
     ]
+  },
+  {
+    "name": "errors inside values: an error inside Some says nothing more of the value",
+    "source": "let x = Some(nothing); let y: bool = x;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: an error in one part of a tuple says nothing more of the variable",
+    "source": "let t = (1, nothing); let y: bool = t.0; walk(t);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: an error inside an array says nothing more of the variable",
+    "source": "let a = [nothing]; let y: bool = a;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: a method on a Some with an error in it is not looked for",
+    "source": "Some(nothing).foo(); let y: u32 = Some(nothing).is_some();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: a method on a tuple with an error in it is not looked for",
+    "source": "(nothing, 1).foo();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: a Some with an error in it goes anywhere",
+    "source": "walk(Some(nothing)); walk((nothing, 1)); if Some(nothing) { walk([nothing]); }",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: a sum with a Some that holds an error is the kind of its other side",
+    "source": "let y = 1 + Some(nothing);\nlet z: bool = y;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: two parts of an if, one with an error in a Some",
+    "source": "let x = if true { 5 } else { Some(nothing) };\nlet y: bool = x;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: names taken apart from a tuple with an error in it",
+    "source": "let x = (nothing, 1); let (a, b) = x; let y: bool = b;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: a Vec that an error was pushed to says no more",
+    "source": "let mut v = Vec::new(); v.push(nothing); v.push(1);\nlet y: bool = v; let z: bool = v[0];",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: a Vec that had numbers before an error keeps its kind",
+    "source": "let mut v = Vec::new(); v.push(1); v.push(nothing);\nlet y: bool = v[0];",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: a written type stays, though the Some had an error in it",
+    "source": "let x: Option<u32> = Some(nothing);\nlet y: bool = x;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: a written type stays, though the tuple had an error in it",
+    "source": "let x: (u32, u32) = (nothing, 1);\nlet y: bool = x;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: a written type does not stay for a value that is only an error",
+    "source": "let x: Option<u32> = nothing;\nlet y: bool = x;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: a variable keeps its kind when it is given a Some with an error",
+    "source": "let mut n = 0; n = Some(nothing);\nlet z: bool = n;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: if let on a Some with an error in it",
+    "source": "let x = Some(Some(nothing)); if let Some(a) = x { let y: bool = a; }",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: names taken from a tuple written here keep their kinds",
+    "source": "let (a, b) = (nothing, 1);\nlet y: bool = a;\nlet z: bool = b;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "errors inside values: names with a written type keep it",
+    "source": "let (a, b): (u32, u32) = nothing;\nlet y: bool = a;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "comparisons: a lent item inside an Option cannot be compared",
+    "source": "let mut v = Vec::new(); v.push(take_map());\nset_doors(v.first() == v.first());",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "comparisons: nor can two Options of an item that are ordered",
+    "source": "let x = Some(take_map());\nlet y = Some(take_map());\nif x < y { walk(1); }",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "comparisons: nor a list that holds Options of items",
+    "source": "let mut v = Vec::new(); v.push(Some(pick_up()));\nset_doors(v == v);",
+    "expect": [
+      {
+        "code": "E0369",
+        "line": 2
+      }
+    ]
   }
 ]

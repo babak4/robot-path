@@ -8,20 +8,23 @@ The hardest part is the ownership checker, so it is proved early, on step 4.3, b
 
 ## Where things stand
 
-As of 24 December 2026, on the branch for M4 to M8:
+As of 25 December 2026, every milestone is done:
 
 | Milestone | State | Details |
 | --- | --- | --- |
 | M0. Project setup | Done | |
 | M1. One playable step | Done | [Plan](superpowers/plans/2026-12-22-m1-playable-step.md) |
 | M2. Ownership checker | Done | [Plan](superpowers/plans/2026-12-23-m2-ownership-checker.md) |
-| M3. Scoring, hints and saving | Done, apart from two boxes that need a full level | They are finished in M5 |
+| M3. Scoring, hints and saving | Done | Its last two boxes were finished in M5 |
 | M4. Input for levels 1 and 2 | Done | [Decisions](decisions/M4.md) |
-| M5 to M8 | Not started | [Plan](superpowers/plans/2026-12-24-m4-to-m8.md) and [step sheets](superpowers/plans/2026-12-24-m4-to-m8-step-sheets.md) |
+| M5. Levels 1 to 3 | Done | [Decisions](decisions/M5.md) |
+| M6. Levels 4 to 6 | Done | [Decisions](decisions/M6.md) |
+| M7. Levels 0 and 7 | Done | [Decisions](decisions/M7.md) |
+| M8. Finish and release | Done | [Decisions](decisions/M8.md) |
 
-Steps 1.1 (blocks), 2.1 (gaps) and 4.3 (typed) are in the game, out of 41. 1.1 and 2.1 have remixes. A draft of 5.4 is checked but not in the game.
+All 41 steps are in the game, and the 36 scored ones have remixes. What only the owner can check is in [OWNER_CHECKS.md](OWNER_CHECKS.md).
 
-**M4 to M8 are built in one run with nobody to ask.** The plan for them answers every open question, and says what to do when something is unclear. Where it differs from this file on how to work, it wins. Choices made along the way are in [decisions](decisions/README.md).
+**M4 to M8 were built with nobody to ask.** [The plan for them](superpowers/plans/2026-12-24-m4-to-m8.md), with its [step sheets](superpowers/plans/2026-12-24-m4-to-m8-step-sheets.md), answers every open question, and says what to do when something is unclear. Where it differs from this file on how to work, it wins. Choices made along the way are in [decisions](decisions/README.md).
 
 ## 1. Technical decisions
 
@@ -65,6 +68,7 @@ src/
   render/     angled tiles, sprites, trace playback
   ui/         header, editor, blocks, gaps, terminal, messages
   progress/   scoring, saving, save codes
+  terminal/   the practice terminal of levels 0 and 7
   steps/      one file per step, plus story text
 tools/
   verify-rust/  checks every sample against rustc
@@ -272,36 +276,36 @@ The owner is asked to play levels 1 to 3, in `docs/OWNER_CHECKS.md`. The work do
 
 ### M6. Levels 4 to 6 (L)
 
-- [ ] Remaining language features for levels 4 to 6
-- [ ] Steps 4.1 to 6.6, with the same parts as M5
-- [ ] Drones, claw, tether and ship controls
-- [ ] Visible ownership: show who holds each item, and draw a tether for each borrow
-- [ ] Story text and crew logs, including why the ship was brought down
-- [ ] Step 6.6 from an empty editor, accepting any valid program that reaches the goal
+- [x] Remaining language features for levels 4 to 6
+- [x] Steps 4.1 to 6.6, with the same parts as M5
+- [x] Drones, claw, tether and ship controls
+- [x] Visible ownership: show who holds each item, and draw a tether for each borrow
+- [x] Story text and crew logs, including why the ship was brought down
+- [x] Step 6.6 from an empty editor, accepting any valid program that reaches the goal
 - [x] A Playground exercise at the end of each level
 
 **Done when:** all 18 steps and their remixes pass both checks, and three different correct answers to 6.6 are accepted.
 
 ### M7. Levels 0 and 7 (M)
 
-- [ ] Practice terminal with history and clear replies to unknown commands
-- [ ] Level 0: tools, code to running program, the difference from Python, daily `cargo` commands
-- [ ] Steps 7.1 to 7.4: `Cargo.toml`, debug and release builds, builds per operating system, ways to share
-- [ ] Checklists for doing both on a real computer, covering macOS, Windows and Linux
-- [ ] Confirm every command and claim against the current Cargo and rustup documentation
+- [x] Practice terminal with history and clear replies to unknown commands
+- [x] Level 0: tools, code to running program, the difference from Python, daily `cargo` commands
+- [x] Steps 7.1 to 7.4: `Cargo.toml`, debug and release builds, builds per operating system, ways to share
+- [x] Checklists for doing both on a real computer, covering macOS, Windows and Linux
+- [x] Confirm every command and claim against the current Cargo and rustup documentation
 
 **Done when:** each step can be completed, and the Linux checklist has been followed on the machine that builds the game. The owner follows the macOS and Windows ones from `docs/OWNER_CHECKS.md`.
 
 ### M8. Finish and release (M)
 
-- [ ] Scenery turns see-through when it hides the robot, path or goal
-- [ ] Sound effects, off by default
-- [ ] Larger text, reduced motion, screen reader labels, and no signal by colour alone
-- [ ] Documentation links point to the exact section, and a script checks they open
-- [ ] "See the real thing" on every Rust step
-- [ ] Full keyboard run through all 41 steps
-- [ ] Tested in Chrome, Safari and Firefox at 1280 × 720 and larger
-- [ ] Keep the finished file as a private GitHub Actions artifact. The owner chooses later where it is hosted
+- [x] Scenery turns see-through when it hides the robot, path or goal
+- [x] Sound effects, off by default
+- [x] Larger text, reduced motion, screen reader labels, and no signal by colour alone
+- [x] Documentation links point to the exact section, and a script checks they open
+- [x] "See the real thing" on every Rust step
+- [x] Full keyboard run through all 41 steps
+- [x] Tested in Chrome, Safari and Firefox at 1280 × 720 and larger (Chromium, Firefox and WebKit; real Safari is check 8 in [OWNER_CHECKS.md](OWNER_CHECKS.md), and 1920 × 1080 is tested in Chromium)
+- [x] Keep the finished file as a private GitHub Actions artifact. The owner chooses later where it is hosted
 
 **Done when:** every box in the PRD's "Delivery and checks" section is ticked, with a test or a note as evidence.
 

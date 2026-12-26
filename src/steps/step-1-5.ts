@@ -2,7 +2,7 @@ import { moves } from "../blocks";
 import { command } from "../lang";
 import { mapFromText, type MapSpec } from "../world";
 import { ifBlock, ifElseBlock } from "./level-1-blocks";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -31,7 +31,7 @@ const site = (rows: string[], beacon: { x: number; y: number }): MapSpec => ({
   says,
 });
 
-export const step15: Step = {
+export const step15: CodeStep = {
   id: "1.5",
   subject: "if and else",
   docsUrl: "https://doc.rust-lang.org/book/ch03-05-control-flow.html#if-expressions",

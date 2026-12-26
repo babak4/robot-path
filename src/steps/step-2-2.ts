@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -24,7 +24,7 @@ const mistakesFor = (turn: string, tiles: number) => [
 
 const says = { tracks_ahead: "Ferro looks for tracks ahead: {result}." };
 
-export const step22: Step = {
+export const step22: CodeStep = {
   id: "2.2",
   subject: "while loops",
   docsUrl:

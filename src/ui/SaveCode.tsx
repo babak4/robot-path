@@ -1,5 +1,7 @@
 import { useState } from "preact/hooks";
+import { copyText } from "./copyText";
 import { fromSaveCode, toSaveCode, type Progress } from "../progress";
+import { useDismiss } from "./useDismiss";
 
 type Props = { progress: Progress; kept: boolean; onRestore: (progress: Progress) => void };
 
@@ -9,8 +11,9 @@ export function SaveCode({ progress, kept, onRestore }: Props) {
   const [pasted, setPasted] = useState("");
   const [note, setNote] = useState("");
   const code = toSaveCode(progress);
+  const holder = useDismiss<HTMLDivElement>(open, () => setOpen(false));
   return (
-    <div class="save">
+    <div class="save" ref={holder}>
       <button
         type="button"
         class="button button-small"
@@ -32,9 +35,8 @@ export function SaveCode({ progress, kept, onRestore }: Props) {
             type="button"
             class="button button-small"
             onClick={() => {
-              navigator.clipboard?.writeText(code).then(
-                () => setNote("Copied."),
-                () => setNote("Select the code and copy it yourself."),
+              void copyText(code).then((copied) =>
+                setNote(copied ? "Copied." : "Select the code and copy it yourself."),
               );
             }}
           >

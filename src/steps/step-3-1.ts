@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [command("fn send(message: &str)")];
 
@@ -48,7 +48,7 @@ const goal = ({ start, end }: Sign): Goal => ({
 const puzzleSign: Sign = { start: "FERRO", end: "-7" };
 const remixSign: Sign = { start: "WREN", end: "-CREW" };
 
-export const step31: Step = {
+export const step31: CodeStep = {
   id: "3.1",
   subject: "String and &str",
   docsUrl: "https://doc.rust-lang.org/book/ch08-02-strings.html#creating-a-new-string",

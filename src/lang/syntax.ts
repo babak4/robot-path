@@ -72,6 +72,9 @@ export type Unfinished = {
   sameLine: boolean;
   isLet: boolean;
   openIf: boolean; // it ends with an if that could still be given an else
+  field: boolean; // it ends with the name of a field, after a "."
+  // It ends with the type after an "as". returned: that is part of what a return gives.
+  cast: { returned: boolean } | null;
   call: string | null; // the function, when the instruction is a call
 };
 
@@ -95,15 +98,34 @@ function checkJudged(unfinished: Unfinished): void {
     }
   }
   if (next && !stops(unfinished)) throw new Unsupported(next.span, describe(next));
+  // A type and then ! is a macro to rustc, even on the next line.
+  if (unfinished.cast && next?.text === "!") throw new Unsupported(next.span, describe(next));
   const afterKeyword = isKeyword(previous.text) && !["true", "false"].includes(previous.text);
   if (sameLine && afterKeyword) throw new Unsupported(previous.span, describe(previous));
 }
 
+const quoted = (signs: (string | false)[]) =>
+  signs.flatMap((sign) => (sign ? [`\`${sign}\``] : []));
+
+// After a type rustc could read on into it: a macro, what the type takes in brackets, a
+// path or <. It only speaks of operators when the "as" is inside what a return gives.
+function afterType(isLet: boolean, returned: boolean): string {
+  const list = quoted(["!", "(", ".", "::", ";", "<", "?", isLet ? "else" : "}"]);
+  if (returned) return `${list.join(", ")}, or an operator`;
+  return `${list.slice(0, -1).join(", ")}, or ${list.at(-1)}`;
+}
+
 // The things rustc says it could have read instead, on the same line.
-function expected({ previous, isLet, openIf }: Unfinished): string {
+function expected({ previous, isLet, openIf, cast, field }: Unfinished): string {
+  if (cast) return afterType(isLet, cast.returned);
+  // After a field rustc could read the "(" of a call.
+  if (field) {
+    const list = quoted(["(", ".", "::", ";", "?", isLet || openIf ? "else" : "}"]);
+    return `${list.join(", ")}, or an operator`;
+  }
   // After a bare name rustc could also read a macro, a path or a struct.
   const bare = isName(previous);
-  const list = [
+  const list = quoted([
     bare && "!",
     ".",
     bare && "::",
@@ -112,8 +134,8 @@ function expected({ previous, isLet, openIf }: Unfinished): string {
     (isLet || openIf) && "else",
     bare && "{",
     !isLet && "}",
-  ];
-  return list.flatMap((sign) => (sign ? [`\`${sign}\``] : [])).join(", ");
+  ]);
+  return `${list.join(", ")}, or an operator`;
 }
 
 function advice(unfinished: Unfinished, commands: CommandSignature[]): string {
@@ -136,7 +158,7 @@ export function missingSemicolon(unfinished: Unfinished, commands: CommandSignat
   const { previous, next, sameLine } = unfinished;
   const plain = advice(unfinished, commands);
   if (sameLine && next) {
-    const message = `expected one of ${expected(unfinished)}, or an operator, found ${found(next)}`;
+    const message = `expected one of ${expected(unfinished)}, found ${found(next)}`;
     return { code: null, message, plain, span: next.span, related: [] };
   }
   const { end, line } = previous.span;

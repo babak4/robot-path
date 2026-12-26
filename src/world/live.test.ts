@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { run, type CommandSignature } from "../lang";
+import { command, run, type CommandSignature } from "../lang";
 import { step43 } from "../steps/step-4-3";
 import { judge, mapFromText, simulate, startWorld, type Goal, type MapSpec } from "./index";
 
@@ -58,6 +58,18 @@ describe("the world answers while the program runs", () => {
     expect(result.events.filter((e) => e.command === "rock_ahead").map((e) => e.result)).toEqual([
       true,
       false,
+    ]);
+  });
+
+  it("keeps a clone apart from the item that the world gave", () => {
+    const given = [command("fn take_map() -> Map"), command("fn keep(item: Map)", "the pack")];
+    const world = startWorld({ ...tracks, inputs: { take_map: [{ type: "Map", id: 1 }] } });
+    const source = "let map = take_map();\nlet copy = map.clone();\nkeep(copy);\nkeep(map);";
+    run(source, given, { host: world.host, cloneable: ["Map"] });
+    const kept = world.frames.filter((frame) => frame.command === "keep");
+    expect(kept.map((frame) => frame.args)).toEqual([
+      [{ type: "Map", id: 2 }],
+      [{ type: "Map", id: 1 }],
     ]);
   });
 

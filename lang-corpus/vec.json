@@ -1,0 +1,689 @@
+[
+  {
+    "name": "accepted: step 6.3's program",
+    "source": "let mut list = crew_list();\nlist.push(String::from(\"Ferro\"));\nfor name in &list {\n  board(name);\n}\ncount_crew(list.len());",
+    "expect": []
+  },
+  {
+    "name": "accepted: a new Vec that is filled",
+    "source": "let mut fuel = Vec::new();\nfuel.push(3);\nfuel.push(4);\nwalk(fuel[0]);\nwalk(fuel[1]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec with its type written",
+    "source": "let mut fuel: Vec<u32> = Vec::new();\nfuel.push(3);\nwalk(fuel[0]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: an empty Vec with its type written",
+    "source": "let list: Vec<String> = Vec::new();\ncount_crew(list.len());",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec of numbers, by value",
+    "source": "let mut tiles = Vec::new();\ntiles.push(1);\ntiles.push(2);\nfor t in tiles {\n  walk(t);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec of numbers, by reference",
+    "source": "let mut tiles = Vec::new();\ntiles.push(1);\ntiles.push(2);\nfor t in &tiles {\n  walk(*t);\n}\ncount_crew(tiles.len());",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec changed through &mut",
+    "source": "let mut tiles = Vec::new();\ntiles.push(1);\ntiles.push(2);\nfor t in &mut tiles {\n  *t += 1;\n}\nwalk(tiles[1]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec read by index in a loop",
+    "source": "let crew = crew_list();\nfor i in 0..crew.len() {\n  board(&crew[i]);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec of names, by value",
+    "source": "let crew = crew_list();\nfor name in crew {\n  board(&name);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: is_empty in an if",
+    "source": "let crew = crew_list();\nif crew.is_empty() {\n  use_spare();\n}\ncount_crew(crew.len());",
+    "expect": []
+  },
+  {
+    "name": "accepted: pop and match",
+    "source": "let mut tiles = Vec::new();\ntiles.push(4);\nmatch tiles.pop() {\n  Some(n) => walk(n),\n  None => use_spare(),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: pop until nothing is left",
+    "source": "let mut tiles = Vec::new();\ntiles.push(4);\ntiles.push(1);\nwhile !tiles.is_empty() {\n  tiles.pop();\n}\ncount_crew(tiles.len());",
+    "expect": []
+  },
+  {
+    "name": "accepted: get and if let",
+    "source": "let crew = crew_list();\nif let Some(name) = crew.get(0) {\n  board(name);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: first and match",
+    "source": "let crew = crew_list();\nmatch crew.first() {\n  Some(name) => board(name),\n  None => use_spare(),\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec given to a function",
+    "source": "fn board_all(crew: Vec<String>) {\n  for name in &crew {\n    board(name);\n  }\n}\nboard_all(crew_list());",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec lent to a function",
+    "source": "fn board_all(crew: &Vec<String>) -> usize {\n  for name in crew {\n    board(name);\n  }\n  crew.len()\n}\nlet crew = crew_list();\ncount_crew(board_all(&crew));\ncount_crew(crew.len());",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec filled by a function",
+    "source": "fn add(tiles: &mut Vec<u32>) {\n  tiles.push(5);\n}\nlet mut tiles = Vec::new();\nadd(&mut tiles);\nwalk(tiles[0]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a function that gives back a Vec",
+    "source": "fn route() -> Vec<u32> {\n  let mut tiles = Vec::new();\n  tiles.push(2);\n  tiles\n}\nfor t in route() {\n  walk(t);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a crate put in a Vec",
+    "source": "let mut bay = Vec::new();\nbay.push(pick_up());\nscan(&bay[0]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: each crate taken from a Vec and given",
+    "source": "let mut bay = Vec::new();\nbay.push(pick_up());\nbay.push(pick_up());\nfor item in bay {\n  give(item);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a write by index",
+    "source": "let mut tiles = Vec::new();\ntiles.push(2);\ntiles[0] = 5;\nwalk(tiles[0]);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec in a struct",
+    "source": "struct Ship { crew: Vec<String> }\nlet mut ship = Ship { crew: Vec::new() };\nship.crew.push(String::from(\"Ada\"));\nfor name in &ship.crew {\n  board(name);\n}\ncount_crew(ship.crew.len());",
+    "expect": []
+  },
+  {
+    "name": "accepted: a Vec lent where a slice is wanted",
+    "source": "fn total(parts: &[u32]) -> u32 {\n  let mut sum = 0;\n  for part in parts {\n    sum += *part;\n  }\n  sum\n}\nlet mut tiles = Vec::new();\ntiles.push(2);\ntiles.push(3);\nwalk(total(&tiles));",
+    "expect": []
+  },
+  {
+    "name": "E0382: the crew used after a for loop took it",
+    "source": "let mut list = crew_list();\nlist.push(String::from(\"Ferro\"));\nfor name in list {\n  board(&name);\n}\ncount_crew(list.len());",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 6
+      }
+    ]
+  },
+  {
+    "name": "E0382: a String used after a push took it",
+    "source": "let mut list = crew_list();\nlet name = String::from(\"Ferro\");\nlist.push(name);\nboard(&name);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: a crate used after a push took it",
+    "source": "let mut bay = Vec::new();\nlet c = pick_up();\nbay.push(c);\nscan(&c);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0382: a Vec used after a function took it",
+    "source": "fn board_all(crew: Vec<String>) {\n  for name in &crew {\n    board(name);\n  }\n}\nlet crew = crew_list();\nboard_all(crew);\nboard(&crew[0]);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 8
+      }
+    ]
+  },
+  {
+    "name": "E0382: a Vec used after a move to a new name",
+    "source": "let mut a: Vec<u32> = Vec::new();\nlet b = a;\na.push(1);\ncount_crew(b.len());",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0382: the crew indexed after a for loop took it",
+    "source": "let crew = crew_list();\nfor name in crew {\n  board(&name);\n}\nboard(&crew[0]);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 5
+      }
+    ]
+  },
+  {
+    "name": "E0596: a push without mut",
+    "source": "let list = crew_list();\nlist.push(String::from(\"Ferro\"));\ncount_crew(list.len());",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: a push to a new Vec without mut",
+    "source": "let tiles = Vec::new();\ntiles.push(1);\nwalk(tiles[0]);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: a pop without mut",
+    "source": "let list = crew_list();\nlist.pop();",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: a push through &",
+    "source": "fn add(tiles: &Vec<u32>) {\n  tiles.push(5);\n}\nlet tiles = Vec::new();\nadd(&tiles);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: a loop over &mut without mut",
+    "source": "let tiles: Vec<u32> = Vec::new();\nfor t in &mut tiles {\n  *t += 1;\n}",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0596: a write by index without mut",
+    "source": "let tiles: Vec<u32> = Vec::new();\ntiles[0] = 1;",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a number pushed to a Vec of text",
+    "source": "let mut list = crew_list();\nlist.push(7);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: text in quotes pushed to a Vec of String",
+    "source": "let mut list = crew_list();\nlist.push(\"Ferro\");",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: two kinds of value in one Vec",
+    "source": "let mut list = Vec::new();\nlist.push(1);\nlist.push(true);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: a length given as a u32",
+    "source": "let crew = crew_list();\nwalk(crew.len());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a reference given where a number is wanted",
+    "source": "let mut tiles: Vec<u32> = Vec::new();\ntiles.push(1);\nfor t in &tiles {\n  walk(t);\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0308: a whole Vec given as text",
+    "source": "let crew = crew_list();\nboard(&crew);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: a name given to board without &",
+    "source": "for name in crew_list() {\n  board(name);\n}",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: an Option from pop given as a number",
+    "source": "let mut tiles = Vec::new();\ntiles.push(1);\nwalk(tiles.pop());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0308: an Option from get given as text",
+    "source": "let crew = crew_list();\nboard(crew.get(0));",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0308: an array where a Vec is wanted",
+    "source": "let tiles: Vec<u32> = [1, 2];",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0277: an index of the wrong number type",
+    "source": "let crew = crew_list();\nlet i: u32 = 0;\nboard(&crew[i]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0277: a negative index, as in Python",
+    "source": "let crew = crew_list();\nlet i = -1;\nboard(&crew[i]);",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0507: a name moved out by index",
+    "source": "let list = crew_list();\nlet first = list[0];\nboard(&first);",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0507: a name moved out by an index in a loop",
+    "source": "let crew = crew_list();\nfor i in 0..crew.len() {\n  let name = crew[i];\n  board(&name);\n}",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a crate given by index",
+    "source": "let mut bay = Vec::new();\nbay.push(pick_up());\ngive(bay[0]);",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a name moved out by a variable index",
+    "source": "let crew = crew_list();\nlet i = 1;\nlet name = crew[i];\nboard(&name);",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a name moved out of a lent Vec",
+    "source": "fn first(crew: &Vec<String>) -> String {\n  crew[0]\n}\nlet crew = crew_list();\nboard(&first(&crew));",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0507: a name moved through the loop's reference",
+    "source": "let crew = crew_list();\nfor name in &crew {\n  let own = *name;\n  board(&own);\n}",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a name moved from one Vec into another",
+    "source": "let crew = crew_list();\nlet mut aboard = Vec::new();\naboard.push(crew[0]);\ncount_crew(aboard.len());",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a name moved out of a Vec in a struct",
+    "source": "struct Ship { crew: Vec<String> }\nlet ship = Ship { crew: crew_list() };\nlet first = ship.crew[0];\nboard(&first);",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a loop that would take a struct's Vec through a reference",
+    "source": "struct Ship { crew: Vec<String> }\nfn call(ship: &Ship) {\n  for name in ship.crew {\n    board(&name);\n  }\n}\nlet ship = Ship { crew: crew_list() };\ncall(&ship);",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0507: a crate given from a lent Vec",
+    "source": "fn hand_over(bay: &Vec<Crate>) {\n  give(bay[0]);\n}\nlet mut bay = Vec::new();\nbay.push(pick_up());\nhand_over(&bay);",
+    "expect": [
+      {
+        "code": "E0507",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0502: a push while the first name is lent",
+    "source": "let mut crew = crew_list();\nlet first = &crew[0];\ncrew.push(String::from(\"Ferro\"));\nboard(first);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0502: a push inside a loop over the list",
+    "source": "let mut crew = crew_list();\nfor name in &crew {\n  board(name);\n  crew.push(String::from(\"Ferro\"));\n}",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0499: a push inside a loop over &mut",
+    "source": "let mut tiles: Vec<u32> = Vec::new();\nfor t in &mut tiles {\n  *t += 1;\n  tiles.push(1);\n}",
+    "expect": [
+      {
+        "code": "E0499",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "E0505: a Vec moved while a name is lent",
+    "source": "let crew = crew_list();\nlet first = &crew[0];\nlet other = crew;\nboard(first);\ncount_crew(other.len());",
+    "expect": [
+      {
+        "code": "E0505",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0599: add, as in a Python set",
+    "source": "let mut list = crew_list();\nlist.add(String::from(\"Ferro\"));",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0599: a misspelled push",
+    "source": "let mut list = crew_list();\nlist.psuh(String::from(\"Ferro\"));",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0599: length in place of len",
+    "source": "let list = crew_list();\ncount_crew(list.length());",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0599: size in place of len",
+    "source": "let list: Vec<u32> = Vec::new();\ncount_crew(list.size());",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0425: len as a function, as in Python",
+    "source": "let list = crew_list();\ncount_crew(len(list));",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0061: a push with nothing in its brackets",
+    "source": "let mut list = crew_list();\nlist.push();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0277: a loop over a Vec's length",
+    "source": "let crew = crew_list();\nfor i in crew.len() {\n  board(&crew[i]);\n}",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0282: a Vec whose type nothing settles",
+    "source": "let list = Vec::new();",
+    "expect": [
+      {
+        "code": "E0282",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0282: an empty Vec only measured",
+    "source": "let list = Vec::new();\ncount_crew(list.len());",
+    "expect": [
+      {
+        "code": "E0282",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0616: len without its brackets",
+    "source": "let crew = crew_list();\ncount_crew(crew.len);",
+    "expect": [
+      {
+        "code": "E0616",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "nothing is asked of a list beside a name that is not there",
+    "source": "let list = Vec::new(); get;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "nor beside a type that is not there",
+    "source": "let v = Vec::new();\nlet x: Nope = 1;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "nor after a line with no ; that is not a let",
+    "source": "walk(1)\nlet v = Vec::new();",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "a let with no ; is still asked about",
+    "source": "let v = Vec::new()\nwalk(1);",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0282",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "a name that is not there in another body does not stop the question",
+    "source": "fn f() { nope; }\nlet v = Vec::new();",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0282",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "get with no index says nothing of what it holds",
+    "source": "struct Ship { log: Vec<u32> }\nimpl Ship {\n  fn last(&self) -> Option<&()> {\n    self.log.get()\n  }\n}",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "an index that is not there silences what get gives",
+    "source": "let mut v = Vec::new(); v.push(1);\nlet x = v.get(nothing);\nwalk(x);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "push counts its values beside a name that is not there",
+    "source": "let mut v = Vec::new();\nv.push(x, 0);",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 2
+      },
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  }
+]

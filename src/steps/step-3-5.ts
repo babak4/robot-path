@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type MapSpec, type Position, type Robot } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -41,7 +41,7 @@ const tower = (rows: string[], robot: Robot, beacon: Position, beeps: number[]):
   says: { next_beep: "Ferro hears {result} beeps." },
 });
 
-export const step35: Step = {
+export const step35: CodeStep = {
   id: "3.5",
   subject: "match on numbers",
   docsUrl: "https://doc.rust-lang.org/book/ch06-02-match.html",

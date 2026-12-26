@@ -14,6 +14,7 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "test:e2e": "npm run build && playwright test",
     "verify:rust": "node tools/verify-rust/verify.mjs",
+    "check:links": "node tools/check-links/check.mjs",
     "fuzz:rust": "node tools/fuzz-rust/fuzz.mjs"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
     "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",
@@ -42,5 +44,8 @@
     "vite": "^8.4.5",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "node-html-parser": "^9.0.20"
   }
 }

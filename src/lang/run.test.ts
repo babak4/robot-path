@@ -91,9 +91,16 @@ describe("running a program", () => {
       kind: "trace",
       stopped: "finished",
       events: [
-        { tick: 1, command: "walk", args: [2], result: null, span: span(0, 7, 1) },
-        { tick: 2, command: "turn_left", args: [], result: null, span: span(9, 20, 2) },
-        { tick: 3, command: "walk", args: [6], result: null, span: span(22, 29, 3) },
+        { tick: 1, command: "walk", args: [2], result: null, holdings: [], span: span(0, 7, 1) },
+        {
+          tick: 2,
+          command: "turn_left",
+          args: [],
+          result: null,
+          holdings: [],
+          span: span(9, 20, 2),
+        },
+        { tick: 3, command: "walk", args: [6], result: null, holdings: [], span: span(22, 29, 3) },
       ],
     });
   });
@@ -115,8 +122,8 @@ describe("running a program", () => {
 
   it("ticks once for a line that runs without a command", () => {
     expect(trace("let distance = 2;\nwalk(distance);").events).toEqual([
-      { tick: 1, command: null, args: [], result: null, span: span(0, 16, 1) },
-      { tick: 2, command: "walk", args: [2], result: null, span: span(18, 32, 2) },
+      { tick: 1, command: null, args: [], result: null, holdings: [], span: span(0, 16, 1) },
+      { tick: 2, command: "walk", args: [2], result: null, holdings: [], span: span(18, 32, 2) },
     ]);
   });
 
@@ -370,15 +377,12 @@ describe("a number that is too big", () => {
 
 describe("code the interpreter cannot judge", () => {
   it.each([
-    "drop(3);",
     "main();",
-    "walk(-1);",
     "walk(1.5);",
     'walk("a\\q");',
     'walk("a);',
     "walk(3); } fn f() {",
     'println!("hi");',
-    "Some(3);",
     "walk(0x3);",
     "walk;",
   ])("%s", (source) => {
@@ -410,7 +414,6 @@ describe("code the interpreter cannot judge", () => {
     ["a letter outside ASCII", "wálk(1);"],
     ["a call of a call", "walk(1)(2);"],
     ["a cast on the next line", "walk(1)\nas u32;"],
-    ["a minus on the next line", "walk(1)\n-1;"],
     ["else on the next line", "walk(1)\nelse {}"],
     ["a string after a missing semicolon", 'walk(1)\nlet x = "a;'],
     ["an open brace after a missing semicolon", "walk(1)\nif true {"],
@@ -421,13 +424,13 @@ describe("code the interpreter cannot judge", () => {
   });
 
   it("says what it does not know, and where", () => {
-    expect(run("walk(1);\nwalk(-1);", commands)).toEqual({
+    expect(run("walk(1);\nlet f = 1.5;", commands)).toMatchObject({
       kind: "unsupported",
-      span: span(14, 15, 2),
-      what: "a negative number",
+      span: { line: 2 },
+      what: "a decimal number",
     });
     expect(run('walk("a);', commands)).toMatchObject({ what: "text in quotes with no end" });
-    expect(run("struct A;", commands)).toMatchObject({ what: "the keyword struct" });
+    expect(run("struct A;", commands)).toMatchObject({ what: "a struct with no named fields" });
   });
 
   it("adds advice only when there is some", () => {
@@ -437,7 +440,7 @@ describe("code the interpreter cannot judge", () => {
       what: "the character #",
       advice: "In Rust, a comment starts with //.",
     });
-    expect(run("struct A;", commands)).not.toHaveProperty("advice");
+    expect(run("trait A {}", commands)).not.toHaveProperty("advice");
   });
 });
 
@@ -545,7 +548,6 @@ describe("what M2 does not cover yet", () => {
     "let a = 1;\nfn f() -> u32 { a }",
     "{ fn f() {} }",
     "fn main() {}",
-    "let a = -1;\nwalk(1);\nlet b: u32 = a + -1;",
     // rustc says something here that we have not copied.
     "let c = 1\n* 2 }",
     "{ let c = 1\n* 2 }",
@@ -698,6 +700,10 @@ describe("arithmetic_overflow", () => {
     if (result.kind === "error")
       expect(result.diagnostics[0]?.plain).toMatch(/too big or too small/);
   });
+  it("says nothing of it in a body with a value of the wrong kind, as rustc", () => {
+    const found = diagnostics("let r: u8 = 250 + 10;\nlet p: bool = 1;");
+    expect(found.map(({ code, span }) => [code, span.line])).toEqual([["E0308", 2]]);
+  });
   it("comes before a number written too big", () => {
     const result = run("let a: u8 = 300;\nlet b: u8 = 250 + 10;", commands);
     const codes = result.kind === "error" ? result.diagnostics.map(({ code }) => code) : [];
@@ -713,7 +719,6 @@ describe("a sum that Rust would stop at", () => {
     "walk(1);\nreturn;\nlet r: u8 = 250 + 10;",
     "while true {}\nlet r: u8 = 250 + 10;",
     "for i in 0..3 {\n  let r: u8 = 250 + 10;\n}",
-    "let r: u8 = 250 + 10;\nlet p: bool = 1;",
     "let r: u8 = 300 + 10;",
     "fn f(a: u32) -> u32 {\n  a\n}\nwalk(f(return) + (4294967295 + 1));",
     "let a = 2147483647;\nlet b = a + 1;",

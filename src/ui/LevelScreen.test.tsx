@@ -7,10 +7,10 @@ import { LevelScreen } from "./LevelScreen";
 const perfect: Settlement = { passed: true, earned: 12, perfect: true, spent: 0, bonusAfter: 1 };
 const blocked: Settlement = { passed: false, earned: 8, perfect: false, spent: 0, bonusAfter: 0 };
 
-const html = (settled: Settlement, nextStart: string | null = "2.1") =>
+const html = (settled: Settlement, nextStart: string | null = "2.1", level = 1) =>
   render(
     <LevelScreen
-      level={1}
+      level={level}
       settled={settled}
       status={null}
       nextStart={nextStart}
@@ -34,6 +34,17 @@ describe("LevelScreen", () => {
     expect(text).not.toContain("fn main()");
     expect(text).toContain("Start level 2</button>");
     expect(text).toContain("Read the Rust docs (free)");
+  });
+
+  it.each([
+    [1, "The hatch is repaired."],
+    [2, "The fuel tank is repaired."],
+    [3, "The radio is repaired."],
+    [4, "The cargo bay is repaired."],
+    [5, "The lights are repaired."],
+    [6, "The engines are repaired."],
+  ])("says what level %i repaired", (level, sentence) => {
+    expect(html(perfect, null, level)).toContain(sentence);
   });
 
   it("names the level it starts, which may not be the next one", () => {

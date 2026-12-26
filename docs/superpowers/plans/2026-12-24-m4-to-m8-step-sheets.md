@@ -1289,7 +1289,7 @@ Ada
 
 ## Terminal steps (levels 0 and 7)
 
-These have not been run yet. Task 7.2 runs every command for real and pastes in what it prints. Where the real tool disagrees with this list, the real tool wins.
+Task 7.2 ran these on 24 December 2026, with cargo 1.100.1. Where the real tool disagreed with this list, the list was corrected. `docs/decisions/M7.md` says what was not run.
 
 ### 0 Boot Ferro (docs: `ch01-03-hello-cargo.html#building-and-running-a-cargo-project`)
 
@@ -1309,22 +1309,23 @@ Between tasks, one or two sentences each cover the PRD's four points in "What Le
 1. `cargo new signal-home`, then `cd signal-home`
 2. Fill four gaps in `Cargo.toml`: `name`, `version = "0.1.0"`, `description` and `license`. Any name that crates.io allows, any version in three parts, any text of 10 letters or more, and `MIT` or `Apache-2.0` are accepted.
 3. `cargo add rand`: add a dependency, and see its line appear in `Cargo.toml`.
-4. `cargo check`
+4. `cargo check`: it passes, with a warning that nothing uses `rand` yet.
 
 ### 7.2 Debug and release builds (docs: `ch14-01-release-profiles.html`)
 
 1. `cargo build`, then `./target/debug/signal-home`: too slow to broadcast.
 2. `cargo build --release` (or `-r`), then `./target/release/signal-home`: fast enough.
 
-### 7.3 Builds for each system (docs: `https://doc.rust-lang.org/rustup/cross-compilation.html`)
+### 7.3 Builds for each system (docs: `https://rust-lang.github.io/rustup/cross-compilation.html`)
 
 Three robots, one for each system. For each, `rustup target add` and then `cargo build --release --target` with `x86_64-pc-windows-msvc`, `aarch64-apple-darwin` or `x86_64-unknown-linux-gnu`. Say plainly that a real build for another system also needs that system's linker, so most projects build on each system, often with GitHub Actions.
 
 ### 7.4 Ways to share (docs: `ch14-04-installing-binaries.html`)
 
-1. `cargo package`: see what would be sent.
-2. `cargo publish --dry-run`: try it without sending. Say that a real `cargo publish` needs an account and cannot be undone.
-3. A robot with Rust: `cargo install signal-home`
-4. A robot without Rust: choose the ready-made download for its system, with `download signal-home-linux`. This is the one command that is made up, so its reply says that on a real computer you would click a link.
+1. `git add .`, then `git commit -qm "Ready to send"`: `cargo package` refuses files that git has not saved.
+2. `cargo package`: see what would be sent.
+3. `cargo publish --dry-run`: try it without sending. Say that a real `cargo publish` needs an account and cannot be undone.
+4. A robot with Rust: `cargo install signal-home`
+5. A robot without Rust: choose the ready-made download for its system, with `download signal-home-linux`. This is the one command that is made up, so its reply says that on a real computer you would click a link.
 
 Ending: the robots answer, one by one. The last line is "Signal received. Going home."

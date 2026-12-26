@@ -1,7 +1,7 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
 import { callBlock, letBlock, typedLet } from "./level-1-blocks";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn set_range(tiles: u8)"),
@@ -58,7 +58,7 @@ const goal = (range: number, offset: number): Goal => ({
   ],
 });
 
-export const step14: Step = {
+export const step14: CodeStep = {
   id: "1.4",
   subject: "Integer types and bool",
   docsUrl: "https://doc.rust-lang.org/book/ch03-02-data-types.html#integer-types",

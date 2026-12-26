@@ -301,9 +301,22 @@ export function Crystal() {
 }
 
 // The crashed ship, 2 tiles by 2. Drawn from the top corner of its first tile.
-export function Ship() {
+// Once launched, it stands on its flames, this far up.
+export const LIFT = 95;
+
+export function Ship({ launched = false }: { launched?: boolean }) {
   return (
-    <>
+    <g
+      class={launched ? "ship launched" : "ship"}
+      style={launched ? { transform: `translateY(-${LIFT}px)` } : undefined}
+    >
+      {launched && (
+        <>
+          <polygon points="-40,42 0,62 -20,112" fill={YELLOW.left} />
+          <polygon points="8,62 46,42 28,112" fill={YELLOW.left} />
+          <polygon points="-22,52 26,52 4,132" fill={RED} />
+        </>
+      )}
       <Block
         faces={["-62,37 6,71 6,55 -62,21", "20,64 6,71 6,55 20,48", "-48,14 20,48 6,55 -62,21"]}
         paint={RED_PAINT}
@@ -334,7 +347,7 @@ export function Ship() {
         faces={["-14,63 6,73 6,49 -14,39", "22,65 6,73 6,49 22,41", "2,31 22,41 6,49 -14,39"]}
         paint={RED_PAINT}
       />
-    </>
+    </g>
   );
 }
 
@@ -532,12 +545,23 @@ export function Crate() {
   );
 }
 
+// The middle of a crate's left edge, from its foot. A line can end here and cross no crate.
+export const CRATE_SIDE = { x: -20, y: -22.4 };
+
+// Where the foot of a crate is, from the middle of the tile: on the ground, or under the drone.
+export const GROUND_CRATE = { x: 0, y: 6 };
+export const DRONE_CRATE = { x: 0, y: -3.6 };
+
+// Where the foot of a carried crate is, from the middle of Ferro's tile. Each one more is
+// held above the last.
+export const carriedAt = (level: number) => ({ x: -30, y: -14 - level * 24, scale: 0.62 });
+
 // A crate on the ground. Drawn from the middle of the tile it stands on.
 export function GroundCrate() {
   return (
     <>
       <ellipse rx="24" ry="12" fill={SHADOW} fill-opacity="0.35" />
-      <g transform="translate(0 6)">
+      <g transform={`translate(${GROUND_CRATE.x} ${GROUND_CRATE.y})`}>
         <Crate />
       </g>
     </>
@@ -545,9 +569,10 @@ export function GroundCrate() {
 }
 
 // Ferro's claw holds the crate at its side. Drawn from the middle of Ferro's tile.
-export function CarriedCrate() {
+export function CarriedCrate({ id, level }: { id: number; level: number }) {
+  const { x, y, scale } = carriedAt(level);
   return (
-    <g data-part="carried-crate" transform="translate(-30 -14) scale(0.62)">
+    <g data-part="carried-crate" data-crate={id} transform={`translate(${x} ${y}) scale(${scale})`}>
       <Crate />
     </g>
   );
@@ -567,7 +592,7 @@ export function Drone({ holding }: { holding: boolean }) {
     <>
       <ellipse rx="24" ry="12" fill={DRONE_SHADOW} />
       {holding && (
-        <g data-part="held-crate" transform="translate(0 -3.6)">
+        <g data-part="held-crate" transform={`translate(${DRONE_CRATE.x} ${DRONE_CRATE.y})`}>
           <Crate />
         </g>
       )}

@@ -2,7 +2,7 @@ import { moves } from "../blocks";
 import { command } from "../lang";
 import { mapFromText } from "../world";
 import { letBlock } from "./level-1-blocks";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -21,7 +21,7 @@ const mistakesFor = (distance: number, turn: string) => [
   { source: program("let distance = true;", turn, "distance"), code: "E0308", line: 2 },
 ];
 
-export const step12: Step = {
+export const step12: CodeStep = {
   id: "1.2",
   subject: "Variables with let",
   docsUrl: "https://doc.rust-lang.org/book/ch03-01-variables-and-mutability.html",

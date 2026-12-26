@@ -12,6 +12,12 @@ export function rustType(type: RustType): string {
       return `(${type.items.map(rustType).join(", ")})`;
     case "array":
       return `[${rustType(type.of)}; ${type.length}]`;
+    case "slice":
+      return `[${rustType(type.of)}]`;
+    case "vec":
+      return `Vec<${rustType(type.of)}>`;
+    case "option":
+      return `Option<${rustType(type.of)}>`;
     case "result":
       return `Result<${rustType(type.ok)}, ParseIntError>`;
     default:
@@ -45,7 +51,7 @@ export function commandTypes(commands: CommandSignature[]): string[] {
   const add = (type: RustType) => {
     if (type.kind === "named") names.add(type.name);
     else if (type.kind === "ref") add(type.to);
-    else if (type.kind === "array") add(type.of);
+    else if ("of" in type) add(type.of);
     else if (type.kind === "tuple") type.items.forEach(add);
   };
   for (const { params, result } of commands) {
@@ -70,8 +76,13 @@ function defaultInRust(type: RustType): string | null {
     case "bool":
       return "false";
     case "str":
+    case "slice":
     case "result":
       return null;
+    case "vec":
+      return "Vec::new()";
+    case "option":
+      return "None";
     case "String":
       return "String::new()";
     case "named":
@@ -96,13 +107,18 @@ function standIn(command: CommandSignature): string {
 }
 
 // The player's program as a whole Rust file, so that rustc can judge it.
-// A rustc line minus lineOffset is a line of the player's program.
+// A rustc line minus lineOffset is a line of the player's program. cloneable names the
+// command types that have .clone().
 export function wrapForRustc(
   source: string,
   commands: CommandSignature[],
+  cloneable: string[] = [],
 ): { program: string; lineOffset: number } {
   const types = commandTypes(commands)
-    .map((name) => `#[allow(dead_code)]\nstruct ${name};\n`)
+    .map((name) => {
+      const derive = cloneable.includes(name) ? "#[derive(Clone)]\n" : "";
+      return `#[allow(dead_code)]\n${derive}struct ${name};\n`;
+    })
     .join("");
   const before = `${types}${commands.map(standIn).join("")}fn main() {\n`;
   return { program: `${before}${source}\n}\n`, lineOffset: before.split("\n").length - 1 };
@@ -148,6 +164,12 @@ function typeFrom(text: string): RustType {
   if (array) {
     const [, of = "", length = ""] = array;
     return { kind: "array", of: typeFrom(of), length: Number(length) };
+  }
+  const slice = /^\[([^;]+)\]$/.exec(written);
+  if (slice) return { kind: "slice", of: typeFrom(slice[1] ?? "") };
+  const holder = /^(Vec|Option)<(.+)>$/.exec(written);
+  if (holder) {
+    return { kind: holder[1] === "Vec" ? "vec" : "option", of: typeFrom(holder[2] ?? "") };
   }
   if (/^[A-Z]\w*$/.test(written)) return { kind: "named", name: written };
   throw unknown();

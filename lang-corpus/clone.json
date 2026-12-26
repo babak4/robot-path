@@ -1,0 +1,182 @@
+[
+  {
+    "name": "accepted: two maps",
+    "source": "let map = take_map();\nlet copy = map.clone();\npack(map);\nread(&copy);",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone and give the clone away",
+    "source": "let map = take_map();\npack(map.clone());\npack(map);",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone through a reference",
+    "source": "let map = take_map();\nlet view = &map;\npack(view.clone());\nread(view);",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone in a function",
+    "source": "fn copy_of(map: &Map) -> Map { map.clone() }\nlet map = take_map();\npack(copy_of(&map));\nread(&map);",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone through a reference for changes",
+    "source": "fn copy_of(map: &mut Map) -> Map { map.clone() }\nlet mut map = take_map();\npack(copy_of(&mut map));",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone a number",
+    "source": "let n = 3;\nlet m = n.clone();\nwalk(m + n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone text",
+    "source": "let words = receive();\nlet more = words.clone();\nsend(&words);\nsend(&more);",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone a rope",
+    "source": "let rope = take_rope();\nlet mut other = rope.clone();\nother[0] = 4;\ntie(&rope);\ntie(&other);",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone in a loop",
+    "source": "let map = take_map();\nfor _ in 0..2 {\n  pack(map.clone());\n}\npack(map);",
+    "expect": []
+  },
+  {
+    "name": "accepted: change a clone",
+    "source": "let map = take_map();\nlet mut copy = map.clone();\ndraw_route(&mut copy);\nread(&map);",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone of a clone",
+    "source": "pack(take_map().clone().clone());",
+    "expect": []
+  },
+  {
+    "name": "accepted: clone a reference to a crate",
+    "source": "let crate_a = pick_up();\nlet label = &crate_a;\nlet other = label.clone();\nscan(other);",
+    "expect": []
+  },
+  {
+    "name": "rejected: clone a crate",
+    "source": "let crate_a = pick_up();\nlet crate_b = crate_a.clone();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "rejected: clone a crate as an argument",
+    "source": "let crate_a = pick_up();\ngive(crate_a.clone());\ngive(crate_a);",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "rejected: clone after the move",
+    "source": "let map = take_map();\npack(map);\nlet copy = map.clone();",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: clone a crate in a function",
+    "source": "fn copy_of(item: &Crate) -> Crate { item.clone() }",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: clone while it is lent for changes",
+    "source": "let mut map = take_map();\nlet route = &mut map;\nlet copy = map.clone();\ndraw_route(route);",
+    "expect": [
+      {
+        "code": "E0502",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: clone with a value in its brackets",
+    "source": "let map = take_map();\nlet copy = map.clone(2);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "rejected: clone is not lent",
+    "source": "let map = take_map();\nread(map.clone());",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "rejected: lend a clone for changes with no mut",
+    "source": "let map = take_map();\nlet copy = map.clone();\ndraw_route(&mut copy);",
+    "expect": [
+      {
+        "code": "E0596",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: a method that a map does not have",
+    "source": "let map = take_map();\nmap.copy();",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "rejected: a method that a crate does not have",
+    "source": "let crate_a = pick_up();\ncrate_a.lift(3);",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "rejected: clone gives a map, not a number",
+    "source": "let map = take_map();\nlet n: u32 = map.clone();",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "rejected: the clone moved too",
+    "source": "let map = take_map();\nlet copy = map.clone();\npack(copy);\npack(copy);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  }
+]

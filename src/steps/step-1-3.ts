@@ -2,7 +2,7 @@ import { moves } from "../blocks";
 import { command } from "../lang";
 import { mapFromText, type Goal } from "../world";
 import { callBlock, letBlock, takeAway } from "./level-1-blocks";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -48,7 +48,7 @@ const says = { show_battery: "Ferro's battery shows {0}." };
 const puzzleTrip: Trip = { start: 10, first: 3, second: 4 };
 const remixTrip: Trip = { start: 12, first: 5, second: 2 };
 
-export const step13: Step = {
+export const step13: CodeStep = {
   id: "1.3",
   subject: "Changing a variable with mut",
   docsUrl: "https://doc.rust-lang.org/book/ch03-01-variables-and-mutability.html",

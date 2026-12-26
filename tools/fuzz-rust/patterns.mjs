@@ -50,6 +50,8 @@ function match(g, depth, type) {
 // asked for, as it changes every program the others write.
 export const patterns = {
   askedFor: true,
+  // Other features write a match of their own only when this one is asked for.
+  matches: true,
   values(g, type, depth) {
     if (depth > 2 || !["u32", "i32", "bool", "()"].includes(type) || !g.chance(0.2)) return [];
     return [() => match(g, depth, type)];

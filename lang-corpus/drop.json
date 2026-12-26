@@ -1,0 +1,182 @@
+[
+  {
+    "name": "accepted: drop ends a crate",
+    "source": "let crate_a = pick_up();\ndrop(crate_a);\nturn_left();",
+    "expect": []
+  },
+  {
+    "name": "accepted: drop a number, which is only a copy",
+    "source": "let n = 3;\ndrop(n);\nwalk(n);",
+    "expect": []
+  },
+  {
+    "name": "accepted: drop a reference leaves the crate",
+    "source": "let crate_a = pick_up();\ndrop(&crate_a);\nscan(&crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: drop a crate that no variable holds",
+    "source": "drop(pick_up());",
+    "expect": []
+  },
+  {
+    "name": "accepted: drop and then a new value",
+    "source": "let mut crate_a = pick_up();\ndrop(crate_a);\ncrate_a = pick_up();\nscan(&crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: drop on both ways of an if",
+    "source": "let far = true;\nlet crate_a = pick_up();\nif far { drop(crate_a); } else { give(crate_a); }",
+    "expect": []
+  },
+  {
+    "name": "accepted: two crates in curly brackets",
+    "source": "{\n  let crate_a = pick_up();\n  let crate_b = pick_up();\n  scan(&crate_a);\n}\nturn_left();",
+    "expect": []
+  },
+  {
+    "name": "accepted: a crate made on each turn of a loop",
+    "source": "for i in 0..3 {\n  let crate_a = pick_up();\n  if i == 1 { continue; }\n  scan(&crate_a);\n}",
+    "expect": []
+  },
+  {
+    "name": "accepted: a parameter ends with its function",
+    "source": "fn look(item: Crate) { scan(&item); }\nlook(pick_up());\nturn_left();",
+    "expect": []
+  },
+  {
+    "name": "accepted: drop after the last use of a reference",
+    "source": "let crate_a = pick_up();\nlet label = &crate_a;\nscan(label);\ndrop(crate_a);",
+    "expect": []
+  },
+  {
+    "name": "accepted: a function of the player's called drop",
+    "source": "fn drop(n: u32) { walk(n); }\ndrop(2);",
+    "expect": []
+  },
+  {
+    "name": "accepted: drop text",
+    "source": "let words = receive();\nsend(&words);\ndrop(words);",
+    "expect": []
+  },
+  {
+    "name": "rejected: use after drop",
+    "source": "let crate_a = pick_up();\ndrop(crate_a);\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: drop twice",
+    "source": "let crate_a = pick_up();\ndrop(crate_a);\ndrop(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: drop after give",
+    "source": "let crate_a = pick_up();\ngive(crate_a);\ndrop(crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: drop in a loop",
+    "source": "let crate_a = pick_up();\nfor _ in 0..2 {\n  drop(crate_a);\n}",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: drop while it is lent",
+    "source": "let crate_a = pick_up();\nlet label = &crate_a;\ndrop(crate_a);\nscan(label);",
+    "expect": [
+      {
+        "code": "E0505",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: drop while it is lent for changes",
+    "source": "let mut crate_a = pick_up();\nlet fixer = &mut crate_a;\ndrop(crate_a);\nrepair(fixer);",
+    "expect": [
+      {
+        "code": "E0505",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: drop a reference for changes and use it",
+    "source": "let mut n = 1;\nlet r = &mut n;\ndrop(r);\n*r = 2;",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "rejected: drop nothing",
+    "source": "drop();",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: drop two at once",
+    "source": "let crate_a = pick_up();\nlet crate_b = pick_up();\ndrop(crate_a, crate_b);",
+    "expect": [
+      {
+        "code": "E0061",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "rejected: drop gives nothing back",
+    "source": "let n: u32 = drop(1);",
+    "expect": [
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "rejected: drop on one way of an if",
+    "source": "let far = true;\nlet crate_a = pick_up();\nif far { drop(crate_a); }\nscan(&crate_a);",
+    "expect": [
+      {
+        "code": "E0382",
+        "line": 4
+      }
+    ]
+  },
+  {
+    "name": "rejected: a reference to a crate that ends too soon",
+    "source": "let label;\n{\n  let crate_a = pick_up();\n  label = &crate_a;\n}\nscan(label);",
+    "expect": [
+      {
+        "code": "E0597",
+        "line": 4
+      }
+    ]
+  }
+]

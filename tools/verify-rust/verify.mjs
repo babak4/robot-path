@@ -3,9 +3,11 @@
 // Each sample is built as src/lang wraps it. For each program in lang-corpus/, the
 // ordered list of error codes and lines must be the same three ways: what rustc
 // says, what the program expects and what our interpreter says. Our messages must
-// also be rustc's own words. In src/steps, including the drafts, each solution must compile with no errors
+// also be rustc's own words. In src/steps, each solution must compile with no errors
 // or warnings, and the first error of each mistake must agree the same ways. Each
 // Playground exercise's answer must build with no warnings, run, and print what it says.
+// So must the program that "See the real thing" copies for each solution, which prints the
+// robot commands in the order that our interpreter ran them.
 import { execFile } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,9 +15,11 @@ import { join } from "node:path";
 import { compile, diagnostics, errorsOf, findRustc, inParallel, load } from "./rustc.mjs";
 
 const lang = await load("src/lang/index.ts");
-const { steps, drafts } = await load("src/steps/index.ts");
-const { commands } = await load("lang-corpus/commands.ts");
+// The steps of levels 0 and 7 have commands for a terminal, and no Rust to compile.
+const { codeSteps } = await load("src/steps/index.ts");
+const { commands, cloneable } = await load("lang-corpus/commands.ts");
 const { exercises } = await load("src/steps/exercises.ts");
+const { startWorld } = await load("src/world/index.ts");
 
 const rustc = findRustc();
 if (rustc.problem) {
@@ -34,18 +38,18 @@ if (rustc.pinned !== lang.RUST_NAMES_VERSION) {
 }
 
 // Builds the player's program with stand-ins for the commands.
-async function compileSample(dir, source, commands) {
-  const { program, lineOffset } = lang.wrapForRustc(source, commands);
+async function compileSample(dir, source, { commands, cloneable }) {
+  const { program, lineOffset } = lang.wrapForRustc(source, commands, cloneable);
   return { result: await compile(rustc, dir, program), lineOffset };
 }
 
-async function rustcErrors(dir, source, commands) {
-  const { result, lineOffset } = await compileSample(dir, source, commands);
+async function rustcErrors(dir, source, puzzle) {
+  const { result, lineOffset } = await compileSample(dir, source, puzzle);
   return errorsOf(result, lineOffset);
 }
 
-function ourErrors(source, commands) {
-  const result = lang.run(source, commands);
+function ourErrors(source, { commands, cloneable }) {
+  const result = lang.run(source, commands, { cloneable });
   if (result.kind === "unsupported") return `unsupported: ${result.what}`;
   if (result.kind === "trace") return [];
   return result.diagnostics.map((d) => ({ code: d.code, line: d.span.line, message: d.message }));
@@ -65,8 +69,9 @@ function corpus() {
 // Returns one report for each program where the lists differ.
 async function compareCorpus(dir, programs) {
   const reports = await inParallel(programs, async ({ name, source, expect }) => {
-    const rustc = await rustcErrors(dir, source, commands);
-    return compareLists(name, { expect, rustc, run: ourErrors(source, commands) });
+    const puzzle = { commands, cloneable };
+    const rustc = await rustcErrors(dir, source, puzzle);
+    return compareLists(name, { expect, rustc, run: ourErrors(source, puzzle) });
   });
   return reports.flat();
 }
@@ -82,7 +87,7 @@ function wrongMessages({ rustc, run }) {
 // Returns a report if rustc or our interpreter differs from what is expected.
 function compareLists(name, lists) {
   const expected = show(lists.expect);
-  if (show(lists.rustc) !== expected || show(lists.run) !== expected) {
+  if (Object.values(lists).some((list) => show(list) !== expected)) {
     const report = Object.entries(lists).map(([key, list]) => `  ${key}: ${show(list)}`);
     return [[name, ...report].join("\n")];
   }
@@ -91,38 +96,68 @@ function compareLists(name, lists) {
 }
 
 function puzzles() {
-  return [...steps, ...drafts].flatMap(({ id, puzzle, remix }) => [
+  return codeSteps.flatMap(({ id, puzzle, remix }) => [
     { name: `step ${id}`, puzzle },
     ...(remix ? [{ name: `step ${id} remix`, puzzle: remix }] : []),
   ]);
 }
 
 // A solution must give rustc nothing to say, not even a warning.
-async function compareSolution(dir, name, { solution, commands }) {
-  const { result } = await compileSample(dir, solution, commands);
+async function compareSolution(dir, name, puzzle) {
+  const { solution, commands, cloneable } = puzzle;
+  const { result } = await compileSample(dir, solution, puzzle);
   const complaints = diagnostics(result.stderr)
     .filter((d) => d.level === "error" || d.level === "warning")
     .map((d) => `  rustc ${d.level}: ${d.message}`);
   if (result.status !== 0 && complaints.length === 0) complaints.push(result.stderr);
-  const ran = lang.run(solution, commands).kind;
+  const ran = lang.run(solution, commands, { cloneable }).kind;
   if (ran !== "trace") complaints.push(`  run: ${ran}`);
   return complaints.length === 0 ? [] : [[`${name} solution`, ...complaints].join("\n")];
 }
 
+// The program for the Rust Playground must build with no warnings, run to its end, and use the
+// same commands in the same order as our own run.
+async function comparePlayground(dir, name, { solution, commands, cloneable, map }) {
+  const ours = lang.run(solution, commands, { cloneable, host: startWorld(map).host });
+  if (ours.kind !== "trace") return [`${name} playground\n  run: ${ours.kind}`];
+  const program = lang.wrapForPlayground(solution, commands, lang.resultsOf(ours), cloneable);
+  const result = await compile(rustc, dir, program);
+  const complaints = diagnostics(result.stderr)
+    .filter((d) => d.level === "error" || d.level === "warning")
+    .map((d) => `  rustc ${d.level}: ${d.message}`);
+  if (result.status !== 0 && complaints.length === 0) complaints.push(result.stderr);
+  if (result.status === 0) {
+    const ran = await runProgram(result.binary);
+    if (ran.error) complaints.push(`  it did not run to the end: ${ran.error.message}`);
+    const printed = ran.stdout.split("\n").flatMap((line) => /^\w+(?=\()/.exec(line) ?? []);
+    const names = new Set(commands.map((command) => command.name));
+    const played = ours.events.flatMap(({ command }) => (names.has(command) ? [command] : []));
+    if (printed.join() !== played.join()) {
+      complaints.push(`  prints: ${printed.join(" ")}`, `  our run: ${played.join(" ")}`);
+    }
+  }
+  return complaints.length === 0 ? [] : [[`${name} playground`, ...complaints].join("\n")];
+}
+
 // Only the first error of a mistake is shown to the player, so only it is compared.
-async function compareMistake(dir, name, { source, code, line }, commands) {
+// The Playground program must give the same first error, on the same line of the player's.
+async function compareMistake(dir, name, { source, code, line }, puzzle) {
+  const program = lang.wrapForPlayground(source, puzzle.commands, {}, puzzle.cloneable);
+  const above = program.slice(0, program.lastIndexOf("fn main() {\n")).split("\n").length;
   const first = (errors) => (typeof errors === "string" ? errors : errors.slice(0, 1));
   return compareLists(`${name} mistake ${JSON.stringify(source)}`, {
     expect: [{ code, line }],
-    rustc: first(await rustcErrors(dir, source, commands)),
-    run: first(ourErrors(source, commands)),
+    rustc: first(await rustcErrors(dir, source, puzzle)),
+    playground: first(errorsOf(await compile(rustc, dir, program), above)),
+    run: first(ourErrors(source, puzzle)),
   });
 }
 
 async function compareSteps(dir, samples) {
   const checks = samples.flatMap(({ name, puzzle }) => [
     () => compareSolution(dir, name, puzzle),
-    ...puzzle.mistakes.map((mistake) => () => compareMistake(dir, name, mistake, puzzle.commands)),
+    () => comparePlayground(dir, name, puzzle),
+    ...puzzle.mistakes.map((mistake) => () => compareMistake(dir, name, mistake, puzzle)),
   ]);
   return (await inParallel(checks, (check) => check())).flat();
 }
@@ -186,7 +221,7 @@ const samples = puzzles();
 const programs = corpus();
 const mistakes = samples.flatMap(({ puzzle }) => puzzle.mistakes);
 const counts = [
-  `Step solutions: ${samples.length}. Step mistakes: ${mistakes.length}.`,
+  `Step solutions: ${samples.length}, each also run as a Playground program. Step mistakes: ${mistakes.length}.`,
   `Corpus programs: ${programs.length}. Playground exercises: ${exercises.length}.`,
 ].join("\n");
 const dir = mkdtempSync(join(tmpdir(), "verify-rust-"));

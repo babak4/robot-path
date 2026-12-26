@@ -8,5 +8,196 @@
     "name": "accepted: return with a sum as the test of an if",
     "source": "fn f(a: u32) -> u32 { if return a * 2 {} 0 }\nwalk(f(1));",
     "expect": []
+  },
+  {
+    "name": "syntax: a number straight after the type of an as",
+    "source": "0 as u32 0",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: a number straight after the type of an as, in a let",
+    "source": "let x = 0 as u32 0",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: a number straight after an as that a return gives",
+    "source": "return 0 as u32 0",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "syntax: a number straight after an as that a let takes from a return",
+    "source": "let x = return 1 as u32 0",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0600: the variable made from -0 keeps its type",
+    "source": "let a:u32=-0\nwhile a{}",
+    "expect": [
+      {
+        "code": null,
+        "line": 1
+      },
+      {
+        "code": "E0600",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0600: a - before a u32 that a function gives back",
+    "source": "fn f(x:u32){-x}",
+    "expect": [
+      {
+        "code": "E0600",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0600: a - before a u32, and then a comparison with a bool",
+    "source": "walk(-1u32 == true);",
+    "expect": [
+      {
+        "code": "E0600",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "accepted: a return that gives a command, on the next line",
+    "source": "if if true{return\nwalk(1)}else{0<=0}{}",
+    "expect": []
+  },
+  {
+    "name": "E0277: a - before what turned out a u32, said before a later call",
+    "source": "let a: u32 = (-0) * 2;\nwalk(1);\nwhile a {}",
+    "expect": [
+      {
+        "code": "E0277",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0614: nothing more is said of a number that as was given",
+    "source": "*0 as u32",
+    "expect": [
+      {
+        "code": "E0614",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0369: a sum whose right side is not there is the kind of its left side",
+    "source": "true % nothing % 1;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0369",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0308: the remainder of () and a name that is not there",
+    "source": "let x: bool = () % nothing;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0308",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0277: a str kept from a sum with a name that is not there",
+    "source": "let x = \"a\" + nothing;",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 1
+      },
+      {
+        "code": "E0277",
+        "line": 1
+      }
+    ]
+  },
+  {
+    "name": "E0425: a variable with no value given to a parameter whose type is not there",
+    "source": "let ship;\nengine(ship);\nfn engine(s: Ship) {}",
+    "expect": [
+      {
+        "code": "E0425",
+        "line": 3
+      }
+    ]
+  },
+  {
+    "name": "E0689: len on a number whose kind is not settled",
+    "source": "let a = 1;\na.len();",
+    "expect": [
+      {
+        "code": "E0689",
+        "line": 2
+      }
+    ]
+  },
+  {
+    "name": "E0599: append on a number whose kind is not settled",
+    "source": "let a = 1;\na.append(2);",
+    "expect": [
+      {
+        "code": "E0599",
+        "line": 2
+      }
+    ]
   }
 ]

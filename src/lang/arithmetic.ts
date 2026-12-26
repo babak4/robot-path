@@ -2,7 +2,7 @@
 // running program stop at the same ones, and we say unsupported for both.
 import type { BinaryOperator } from "./ast";
 import { Unsupported } from "./lexer";
-import type { RustType, Span } from "./types";
+import type { RustType, Span, Value } from "./types";
 
 export type NumberType = "u8" | "u32" | "usize" | "i32";
 
@@ -90,24 +90,58 @@ export function invert(value: number, type: NumberType, span: Span): number {
   return RANGE[type].max - value;
 }
 
+// Rust orders text by its bytes, which is the order of its code points. JavaScript orders it
+// by UTF-16 code units, which is not the same past the first 65,536.
+function textOrder(left: string, right: string): number {
+  const first = Array.from(left, (letter) => letter.codePointAt(0) ?? 0);
+  const second = Array.from(right, (letter) => letter.codePointAt(0) ?? 0);
+  return listOrder(first, second, (a, b) => a - b);
+}
+
+// Item by item, and then the shorter first.
+function listOrder<T>(left: T[], right: T[], order: (a: T, b: T) => number): number {
+  for (let at = 0; at < left.length && at < right.length; at++) {
+    const found = order(left[at] as T, right[at] as T);
+    if (found !== 0) return found;
+  }
+  return left.length - right.length;
+}
+
+// Below 0 if left comes first in Rust, 0 if the two are equal, and above 0 otherwise. Both
+// are of one type, which the checks have seen can be compared: no command type can.
+function order(left: Value | null, right: Value | null): number {
+  if (left === null || right === null) return 0;
+  if (typeof left === "string") return textOrder(left, right as string);
+  if (typeof left !== "object") return Number(left) - Number(right);
+  if ("list" in left) return listOrder(left.list, (right as typeof left).list, order);
+  if (!("option" in left)) throw new Error("Two items were compared.");
+  const other = (right as typeof left).option;
+  // None comes before every Some.
+  if (left.option === null || other === null) {
+    return Number(left.option !== null) - Number(other !== null);
+  }
+  return order(left.option, other);
+}
+
 export function compare(
   operator: BinaryOperator,
-  left: number | boolean,
-  right: number | boolean,
+  left: Value | null,
+  right: Value | null,
 ): boolean {
+  const found = order(left, right);
   switch (operator) {
     case "==":
-      return left === right;
+      return found === 0;
     case "!=":
-      return left !== right;
+      return found !== 0;
     case "<":
-      return left < right;
+      return found < 0;
     case "<=":
-      return left <= right;
+      return found <= 0;
     case ">":
-      return left > right;
+      return found > 0;
     default:
-      return left >= right;
+      return found >= 0;
   }
 }
 

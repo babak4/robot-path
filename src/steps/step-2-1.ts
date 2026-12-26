@@ -1,5 +1,5 @@
 import { mapFromText } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   { name: "walk", params: [{ name: "tiles", type: { kind: "u32" } }], result: { kind: "unit" } },
@@ -20,7 +20,7 @@ const mistakesFor = (range: string, first: string, second: string) => [
   { source: program("1..true", "distance", first, second), code: "E0308", line: 1 },
 ];
 
-export const step21: Step = {
+export const step21: CodeStep = {
   id: "2.1",
   subject: "for loops and ranges",
   docsUrl:

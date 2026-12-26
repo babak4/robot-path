@@ -9,8 +9,10 @@ import type { Showing } from "./runState";
 
 const nothing: Showing = {
   robot: step.puzzle.map.robot,
-  crate: null,
+  crates: [],
+  holdings: [],
   scanning: false,
+  launched: false,
   line: null,
   diagnostics: [],
   unsupported: null,
@@ -120,10 +122,6 @@ describe("Messages", () => {
     "Check that every opening bracket has a closing one.",
   ] as const;
   const comment = ["a comment with no end", "Close the comment with */."] as const;
-  const dot = [
-    "a dot after a name",
-    "Here, you call a function by its name alone, without a dot.",
-  ] as const;
   const main = [
     "the keyword fn",
     "You do not need main here. Write the instructions on their own.",
@@ -136,12 +134,10 @@ describe("Messages", () => {
     ["walk(3;", ...brackets],
     ["walk(3));", ...brackets],
     ["walk(1); /* go to the corner", ...comment],
-    ["ferro.walk(2);", ...dot],
-    ["walk(1)\nferro.turn_left();", ...dot],
     ["fn main() {\n    walk(2);\n}", ...main],
     ["walk;", ...noBrackets],
     ["walk as;", ...noBrackets],
-    ["struct Rock;", "the keyword struct", cannotTell],
+    ["trait Rock {}", "the keyword trait", cannotTell],
   ])("says exactly this about %j", (source, what, then) => {
     const result = run(source, step.puzzle.commands);
     if (result.kind !== "unsupported") throw new Error(`expected unsupported, got ${result.kind}`);

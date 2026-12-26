@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { emptyProgress, fromData, load, solve, useHint, type Progress } from "../progress";
+import { emptyProgress, fromData, isOpen, load, solve, useHint, type Progress } from "../progress";
 import { steps } from "../steps";
 import {
+  ENDING,
   endsLevel,
   levelPlace,
   nextLevelStart,
@@ -104,10 +105,12 @@ const BEFORE_M4 = JSON.stringify({
 describe("a save from before M4", () => {
   const allIds = steps.map((step) => step.id);
 
-  it("loads as it was", () => {
+  it("loads as it was, with step 0 counted as solved", () => {
     const store = { getItem: () => BEFORE_M4, setItem: () => {} };
     const progress = load(store);
-    expect(progress).toEqual(JSON.parse(BEFORE_M4));
+    const old = JSON.parse(BEFORE_M4);
+    const step0 = { solved: true, hintUsed: false, wonBack: false };
+    expect(progress).toEqual({ ...old, steps: { "0": step0, ...old.steps } });
     expect(fromData(JSON.parse(BEFORE_M4)).ok).toBe(true);
   });
 
@@ -116,7 +119,27 @@ describe("a save from before M4", () => {
     expect(whereToStart(progress, allIds)).toBe("1.2");
   });
 
-  it("starts at 1.1 with no save", () => {
-    expect(whereToStart(emptyProgress(), allIds)).toBe(allIds[0]);
+  it("ends at the ending, once every step is solved", () => {
+    const all = allIds.reduce((now, id) => solve(now, id, allIds), emptyProgress());
+    expect(whereToStart(all, allIds)).toBe(ENDING);
+    expect(whereToStart(all, [...allIds, "8.1"])).toBe("8.1");
+    expect(placeLevel(ENDING)).toBeNull();
+  });
+
+  it("opens level 7 only once level 6 has passed", () => {
+    const upTo6 = allIds.filter((id) => !id.startsWith("7"));
+    const play6 = (hinted: string[]) =>
+      upTo6.reduce(
+        (now, id) => solve(hinted.includes(id) ? useHint(now, id) : now, id, allIds),
+        emptyProgress(),
+      );
+    expect(whereToStart(play6([]), allIds)).toBe("7.1");
+    const blocked = play6(upTo6);
+    expect(blocked.levels[6]?.passed).toBe(false);
+    expect(isOpen(blocked, "7.1", allIds)).toBe(false);
+  });
+
+  it("starts at step 0 with no save", () => {
+    expect(whereToStart(emptyProgress(), allIds)).toBe("0");
   });
 });

@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -41,7 +41,7 @@ const goal = (holes: number): Goal => ({
   ],
 });
 
-export const step23: Step = {
+export const step23: CodeStep = {
   id: "2.3",
   subject: "loop and break",
   docsUrl: "https://doc.rust-lang.org/book/ch03-05-control-flow.html#repeating-code-with-loop",

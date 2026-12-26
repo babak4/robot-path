@@ -94,9 +94,13 @@ const colours = HighlightStyle.define([
 ]);
 
 const theme = EditorView.theme({
-  "&": { fontSize: "17px" },
+  "&": { fontSize: "calc(17px * var(--text))" },
   "&.cm-focused": { outline: "3px solid var(--link)", borderRadius: "12px" },
-  ".cm-scroller": { fontFamily: "var(--code-font)", lineHeight: "30px", maxHeight: "210px" },
+  ".cm-scroller": {
+    fontFamily: "var(--code-font)",
+    lineHeight: "calc(30px * var(--text))",
+    maxHeight: "calc(210px * var(--text))",
+  },
   ".cm-content": { padding: "10px 0", minHeight: "120px" },
   ".cm-line": { padding: "0 12px" },
   ".cm-gutters": { background: "none", border: "none", color: "#5f738f" },

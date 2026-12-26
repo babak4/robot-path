@@ -15,9 +15,9 @@ test("the built page opens from disk and makes no network requests", async ({ pa
 
   await page.goto(pathToFileURL(page_).href);
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calling functions");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Compiling and running");
   await expect(page.getByRole("link", { name: "Read the Rust docs (free)" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Your Rust code, as blocks" })).toBeVisible();
+  await expect(page.getByRole("log", { name: "Terminal output" })).toBeVisible();
   expect(requests).toEqual([]);
 });
 

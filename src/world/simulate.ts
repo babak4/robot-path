@@ -1,4 +1,6 @@
-import type { Host, TraceArg, TraceEvent } from "../lang";
+import type { Host, Item, TraceArg, TraceEvent } from "../lang";
+import { oneOfSeveral } from "./holdings";
+import { startLaunch } from "./launch";
 import type { Blocker, CratePlace, Facing, Frame, MapSpec, Position, Robot, Tile } from "./types";
 
 // Clockwise, so turning right moves one place on.
@@ -26,8 +28,10 @@ function beside(robot: Position, place: Position | undefined): boolean {
 
 const CROSSABLE = new Set<Tile>(["grass", "path", "sand", "tracks", "dug"]);
 
-function blockerAt(map: MapSpec, crate: CratePlace, at: Position): Blocker | null {
-  if (crate === "ground" && same(map.crate, at)) return "crate";
+function blockerAt(map: MapSpec, crates: CratePlace[], at: Position): Blocker | null {
+  if (crates.some((place, index) => place === "ground" && same(map.crates?.[index], at))) {
+    return "crate";
+  }
   if (same(map.drone, at)) return "drone";
   const tile = map.tiles[at.y]?.[at.x];
   if (tile === undefined) return "edge";
@@ -39,35 +43,42 @@ function turned(robot: Robot, quarterTurns: number): Robot {
   return { ...robot, facing: FACINGS[index] ?? robot.facing };
 }
 
-// Commands whose work the map does not show yet. Each gives one frame, with Ferro still.
-const IN_PLACE = new Set(["take_lamp", "read", "charge", "pack"]);
-
 const NO_CRATE = "there was no crate beside Ferro";
 
-// What the crate commands do. Each gives where the crate is afterwards, or a problem.
+const moved = (crates: CratePlace[], index: number, to: CratePlace) =>
+  crates.map((place, at) => (at === index ? to : place));
+
+// What the crate commands do. Each gives where the crates are afterwards, or a problem.
+// result is the crate that pick_up gives. A crate that was not there has the id 0.
 function handle(
   command: string,
+  item: TraceArg | undefined,
   map: MapSpec,
   robot: Robot,
-  crate: CratePlace,
-): { crate: CratePlace; action?: "scanning"; problem?: string } | null {
+  crates: CratePlace[],
+): { crates: CratePlace[]; action?: "scanning"; problem?: string; result?: Item } | null {
+  const carrying = crates.includes("robot");
+  // The crate that the command was given, by its id.
+  const index = typeof item === "object" && "id" in item ? item.id - 1 : -1;
   if (command === "pick_up") {
-    if (crate === "ground" && beside(robot, map.crate)) return { crate: "robot" };
-    return {
-      crate,
-      problem: crate === "robot" ? "Ferro was already carrying the crate" : NO_CRATE,
-    };
-  }
-  if (command === "scan") {
-    if (crate === "robot" || (crate === "ground" && beside(robot, map.crate))) {
-      return { crate, action: "scanning" };
+    const near = crates.findIndex(
+      (place, at) => place === "ground" && beside(robot, map.crates?.[at]),
+    );
+    if (near >= 0) {
+      return { crates: moved(crates, near, "robot"), result: { type: "Crate", id: near + 1 } };
     }
-    return { crate, problem: NO_CRATE };
+    const problem = carrying ? "Ferro was already carrying the crate" : NO_CRATE;
+    return { crates, problem, result: { type: "Crate", id: 0 } };
   }
-  if (command === "give_to_drone") {
-    if (!beside(robot, map.drone)) return { crate, problem: "there was no drone beside Ferro" };
-    if (crate !== "robot") return { crate, problem: "Ferro was not carrying the crate" };
-    return { crate: "drone" };
+  if (command === "scan" && map.crates) {
+    if (crates[index] === "robot") return { crates, action: "scanning" };
+    return { crates, problem: NO_CRATE };
+  }
+  if (command === "give_to_drone" && map.drone) {
+    if (!beside(robot, map.drone)) return { crates, problem: "there was no drone beside Ferro" };
+    if (!map.crates) return null; // something that is not on the map, such as a map
+    if (crates[index] !== "robot") return { crates, problem: "Ferro was not carrying the crate" };
+    return { crates: moved(crates, index, "drone") };
   }
   return null;
 }
@@ -82,6 +93,26 @@ const SENSORS: Record<string, (tile: Tile | undefined) => boolean> = {
   tracks_ahead: (tile) => tile === "tracks",
 };
 
+const isItem = (value: TraceArg | null | undefined): value is Item =>
+  typeof value === "object" && value !== null && "id" in value;
+
+// An item in a sentence: "crate 2" on a map with several crates, and "the lamp" for the
+// only one.
+function itemWords(map: MapSpec, item: Item): string {
+  const kind = item.type.toLowerCase();
+  return oneOfSeveral(map, item) ? `${kind} ${item.id}` : `the ${kind}`;
+}
+
+const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+// Why a command had nothing to give for what it was given. A command that is not here
+// gives an Option, so it gives None.
+const NOT_THERE: Record<string, (key: string, taken: boolean) => string> = {
+  take_crate: (key, taken) =>
+    taken ? `bay ${key} was already empty` : `there was no crate in bay ${key}`,
+  read_log: (key) => `there was no log called "${key}"`,
+};
+
 // A command's said line from the map's words for it, or from fallback.
 function sayFor(
   map: MapSpec,
@@ -93,12 +124,12 @@ function sayFor(
   const words = map.says?.[command];
   if (words === undefined) return fallback;
   // A tuple or array shows its values with commas between, such as "4, 3".
-  const show = (value: TraceArg | null | undefined): string =>
-    typeof value === "object" && value !== null
-      ? "list" in value
-        ? value.list.map(show).join(", ")
-        : "the item"
-      : String(value ?? "nothing");
+  const show = (value: TraceArg | null | undefined): string => {
+    if (typeof value !== "object" || value === null) return String(value ?? "nothing");
+    if ("list" in value) return value.list.map(show).join(", ");
+    if ("option" in value) return value.option === null ? "it is not there" : "it is there";
+    return itemWords(map, value);
+  };
   return words.replace(/\{(\d+|result)\}/g, (_, key: string) =>
     show(key === "result" ? result : args[Number(key)]),
   );
@@ -107,10 +138,14 @@ function sayFor(
 export function startWorld(map: MapSpec): World {
   const frames: Frame[] = [];
   let robot = map.robot;
-  let crate: CratePlace = map.crate ? "ground" : null;
+  let crates: CratePlace[] = (map.crates ?? []).map(() => "ground");
   const given: Record<string, number> = {}; // how many of each command's inputs are used
+  const answered = new Set<string>(); // the answers with an item, which are given once
+  const held = new Map<number, Item>(); // the crates taken from a bay and not dropped yet
+  const coilInStores = map.answers?.find_part?.coil !== undefined;
+  const launch = map.launch && startLaunch(map.launch, coilInStores);
 
-  const host: Host = ({ command, args, span, tick }) => {
+  const host: Host = ({ command, args, span, tick, holdings, atEnd }) => {
     const addFrame = (
       blockedBy: Blocker | null = null,
       action: "scanning" | null = null,
@@ -123,11 +158,13 @@ export function startWorld(map: MapSpec): World {
         tick,
         command,
         blockedBy,
-        crate,
+        crates,
+        holdings,
         action,
         problem,
         said,
         args,
+        ...(atEnd ? { atEnd } : {}),
       });
 
     const place = command === null ? undefined : map.near?.[command];
@@ -135,7 +172,12 @@ export function startWorld(map: MapSpec): World {
       addFrame(null, null, `Ferro was too far away to use ${command}`);
       return null;
     }
-    if (command === null || IN_PLACE.has(command)) {
+    // An item with the id 0 was not there, and the line that took it has a problem already.
+    if (command !== null && args.some((arg) => isItem(arg) && arg.id === 0)) {
+      addFrame(null, null, null, command === "drop" ? null : `There was nothing for ${command}.`);
+      return command === "repair" ? (args[0] ?? null) : null;
+    }
+    if (command === null) {
       addFrame();
     } else if (command === "walk") {
       const tiles = args[0];
@@ -145,7 +187,7 @@ export function startWorld(map: MapSpec): World {
       if (tiles === 0) addFrame();
       for (let walked = 0; walked < tiles; walked++) {
         const next = ahead(robot);
-        const blocker = blockerAt(map, crate, next);
+        const blocker = blockerAt(map, crates, next);
         if (blocker) {
           addFrame(blocker);
           break;
@@ -159,12 +201,54 @@ export function startWorld(map: MapSpec): World {
       const said = sayFor(map, command, args, seen, `Ferro looks ahead: ${seen ? "yes" : "no"}.`);
       addFrame(null, null, null, said);
       return seen;
+    } else if (command === "drop") {
+      const [item] = args;
+      if (isItem(item)) held.delete(item.id);
+      addFrame(
+        null,
+        null,
+        null,
+        isItem(item) ? `${capital(itemWords(map, item))} is dropped.` : null,
+      );
+    } else if (command === "close_bay") {
+      const [left] = held.values();
+      const problem = left ? `${itemWords(map, left)} was still in the bay` : null;
+      addFrame(null, null, problem, problem ? null : sayFor(map, command, args, null, null));
+    } else if (launch?.knows(command)) {
+      const { problem, value } = launch.play(command, args);
+      const said = sayFor(map, command, args, value, `Ferro uses ${command}.`);
+      addFrame(null, null, problem, problem ? null : said);
+      return value;
+    } else if (map.answers?.[command]) {
+      // An item can be taken only once.
+      const key = String(args[0]);
+      if (command === "find_part") launch?.lookedFor(key);
+      const place = `${command} ${key}`;
+      const taken = answered.has(place);
+      const answer = taken ? undefined : map.answers[command][key];
+      if (answer === undefined) {
+        const why = NOT_THERE[command];
+        if (why) {
+          addFrame(null, null, why(key, taken));
+          return command === "take_crate" ? { type: "Crate", id: 0 } : null;
+        }
+      }
+      const value = answer ?? { option: null };
+      const item = typeof value === "object" && "option" in value ? value.option : value;
+      if (isItem(item)) answered.add(place);
+      if (command === "take_crate" && isItem(item)) held.set(item.id, item);
+      addFrame(null, null, null, sayFor(map, command, args, value, `Ferro uses ${command}.`));
+      return value;
     } else if (map.inputs?.[command]) {
       // What the command gives, in order, with the last one repeating.
       const inputs = map.inputs[command];
       const used = given[command] ?? 0;
       given[command] = used + 1;
       const value = inputs[Math.min(used, inputs.length - 1)] ?? null;
+      if (isItem(value) && used >= inputs.length) {
+        addFrame(null, null, `there was nothing left for ${command} to take`);
+        return { ...value, id: 0 };
+      }
       const said = sayFor(
         map,
         command,
@@ -175,11 +259,11 @@ export function startWorld(map: MapSpec): World {
       addFrame(null, null, null, said);
       return value;
     } else {
-      const handled = handle(command, map, robot, crate);
+      const handled = handle(command, args[0], map, robot, crates);
       if (handled) {
-        crate = handled.crate;
+        crates = handled.crates;
         addFrame(null, handled.action ?? null, handled.problem ?? null);
-        return null;
+        return handled.result ?? null;
       }
       const quarterTurns = QUARTER_TURNS[command];
       if (quarterTurns !== undefined) {
@@ -189,6 +273,8 @@ export function startWorld(map: MapSpec): World {
         // Any other command a step declares, such as tune or show_battery. The map has
         // nothing to draw for it, so its said line shows it was used.
         addFrame(null, null, null, sayFor(map, command, args, null, `Ferro uses ${command}.`));
+        // repair gives back what it was given.
+        if (command === "repair") return args[0] ?? null;
       }
     }
     return null;

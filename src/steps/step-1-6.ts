@@ -2,7 +2,7 @@ import { moves } from "../blocks";
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec, type Position, type Robot } from "../world";
 import { callBlock, ifBlock, letBlock, takeAway } from "./level-1-blocks";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn walk(tiles: u32)"),
@@ -56,7 +56,7 @@ const goal = ({ start, first, second }: Trip): Goal => {
 const puzzleTrip: Trip = { start: 9, first: 4, second: 3 };
 const remixTrip: Trip = { start: 12, first: 2, second: 5 };
 
-export const step16: Step = {
+export const step16: CodeStep = {
   id: "1.6",
   subject: "Putting level 1 together",
   docsUrl: "https://doc.rust-lang.org/book/ch03-00-common-programming-concepts.html#keywords",

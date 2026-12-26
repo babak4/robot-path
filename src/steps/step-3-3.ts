@@ -1,6 +1,6 @@
 import { command } from "../lang";
 import { mapFromText, type Goal, type MapSpec } from "../world";
-import type { Puzzle, Step } from "./types";
+import type { CodeStep, Puzzle } from "./types";
 
 const commands: Puzzle["commands"] = [
   command("fn locate() -> (i32, i32)"),
@@ -41,7 +41,7 @@ const goal = (position: [number, number]): Goal => ({
   ],
 });
 
-export const step33: Step = {
+export const step33: CodeStep = {
   id: "3.3",
   subject: "Tuples",
   docsUrl: "https://doc.rust-lang.org/book/ch03-02-data-types.html#the-tuple-type",

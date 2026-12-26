@@ -47,8 +47,10 @@ describe("Run", () => {
   it("starts with the robot at its start and nothing to say", () => {
     expect(showing(idle, puzzle.map)).toEqual({
       robot: puzzle.map.robot,
-      crate: null,
+      crates: [],
+      holdings: [],
       scanning: false,
+      launched: false,
       line: null,
       diagnostics: [],
       unsupported: null,
@@ -93,7 +95,7 @@ describe("Run", () => {
 
   it("shows unsupported code at once", () => {
     const state = run(idle, "struct A;");
-    expect(showing(state, puzzle.map).unsupported?.what).toBe("the keyword struct");
+    expect(showing(state, puzzle.map).unsupported?.what).toBe("a struct with no named fields");
   });
 
   it("gives the outcome of an empty program at once", () => {
@@ -189,12 +191,12 @@ describe("a step with a crate", () => {
     const played = attempt(crates.solution, crates);
     if (played.kind !== "program") throw new Error("expected a program");
     let state = playbackReducer(idle, { type: "run", attempt: played });
-    expect(showing(state, crates.map).crate).toBe("ground");
+    expect(showing(state, crates.map).crates).toEqual(["ground"]);
     const seen: string[] = [];
     for (let next = tick(state); next !== state; next = tick(state)) {
       state = next;
       const now = showing(state, crates.map);
-      seen.push(`${now.crate}${now.scanning ? " scanning" : ""}`);
+      seen.push(`${now.crates.join()}${now.scanning ? " scanning" : ""}`);
     }
     expect(seen[0]).toBe("robot");
     expect(seen[1]).toBe("robot scanning");

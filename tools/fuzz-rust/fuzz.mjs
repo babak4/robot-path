@@ -18,7 +18,7 @@ import { FEATURES, generate, seeded, tokens } from "./generate.mjs";
 import { startInterpreter } from "./interpreter.mjs";
 
 const lang = await load("src/lang/index.ts");
-const { commands } = await load("lang-corpus/commands.ts");
+const { commands, cloneable } = await load("lang-corpus/commands.ts");
 
 // How many programs are compared, and put into one binary, at a time.
 const BATCH = 500;
@@ -49,12 +49,17 @@ const show = (errors) =>
 const printed = (events) =>
   events
     .filter(({ command }) => command !== null)
-    // Text and lists are not printed, so that each command stays on one line.
-    .map(({ command, args }) => [
-      command,
-      ...args.filter((arg) => typeof arg === "number" || typeof arg === "boolean"),
-    ])
+    .map(({ command, args }) => [command, ...args.map(shown)])
     .map((words) => words.join(" "));
+
+// Text is not printed, so that each command stays on one line.
+function shown(arg) {
+  if (typeof arg === "string") return "text";
+  if (typeof arg !== "object") return String(arg);
+  if ("option" in arg) return arg.option === null ? "None" : `Some(${shown(arg.option)})`;
+  if ("list" in arg) return `[${arg.list.map(shown).join(", ")}]`;
+  return `${arg.type} ${arg.id}`;
+}
 
 const HANGS = "the interpreter does not return";
 
@@ -66,7 +71,7 @@ async function judge(rustc, dir, source) {
   if (crash) return { source, kind: "the interpreter crashes", ours: [crash], theirs: [] };
   if (result.kind === "unsupported") return { source, unsupported: result.what };
 
-  const { program, lineOffset } = lang.wrapForRustc(source, commands);
+  const { program, lineOffset } = lang.wrapForRustc(source, commands, cloneable);
   let theirs;
   try {
     theirs = show(errorsOf(await compile(rustc, dir, program, "obj"), lineOffset));
@@ -87,15 +92,70 @@ async function judge(rustc, dir, source) {
   return { source, expected: printed(result.events), finished };
 }
 
+// What prints a value as shown does.
+const SHOW = `trait Show { fn show(&self) -> String; }
+impl Show for u8 { fn show(&self) -> String { self.to_string() } }
+impl Show for u32 { fn show(&self) -> String { self.to_string() } }
+impl Show for usize { fn show(&self) -> String { self.to_string() } }
+impl Show for i32 { fn show(&self) -> String { self.to_string() } }
+impl Show for bool { fn show(&self) -> String { self.to_string() } }
+impl Show for str { fn show(&self) -> String { "text".to_string() } }
+impl Show for String { fn show(&self) -> String { "text".to_string() } }
+impl Show for (i32, i32) { fn show(&self) -> String { format!("[{}, {}]", self.0, self.1) } }
+impl<T: Show + ?Sized> Show for &T { fn show(&self) -> String { (**self).show() } }
+impl<T: Show + ?Sized> Show for &mut T { fn show(&self) -> String { (**self).show() } }
+impl<T: Show> Show for [T] {
+    fn show(&self) -> String {
+        format!("[{}]", self.iter().map(|item| item.show()).collect::<Vec<_>>().join(", "))
+    }
+}
+impl<T: Show> Show for Vec<T> { fn show(&self) -> String { self[..].show() } }
+impl<T: Show> Show for Option<T> {
+    fn show(&self) -> String {
+        match self { Some(item) => format!("Some({})", item.show()), None => "None".to_string() }
+    }
+}
+static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+fn next_id() -> u32 { MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
+`;
+
+// A command type whose values are numbered, and say when they are dropped.
+const numbered = (type) => `struct ${type}(u32);
+impl ${type} { fn made() -> ${type} { ${type}(next_id()) } }
+impl Show for ${type} { fn show(&self) -> String { format!("${type} {}", self.0) } }
+impl Drop for ${type} { fn drop(&mut self) { println!("drop {}", self.show()); } }
+`;
+
 // The program as a Rust file in which each command says what it was given.
 function printing(source) {
-  let { program } = lang.wrapForRustc(source, commands);
+  let { program } = lang.wrapForRustc(source, commands, cloneable);
+  const types = [...program.matchAll(/^struct (\w+);$/gm)].map(([, type]) => type);
+  for (const type of types.filter(
+    (name) => program.indexOf(`struct ${name};`) < program.indexOf("fn main() {"),
+  )) {
+    program = program.replace(`struct ${type};`, () => numbered(type));
+    program = program.replace(`#[derive(Clone)]\nstruct ${type}(`, () => {
+      return `impl Clone for ${type} { fn clone(&self) -> ${type} { ${type}::made() } }\nstruct ${type}(`;
+    });
+    for (const { name, result } of commands) {
+      if (result.kind !== "named" || result.name !== type) continue;
+      program = program.replace(`fn ${name}() -> ${type} { ${type} }`, () => {
+        return `fn ${name}() -> ${type} { ${type}::made() }`;
+      });
+    }
+  }
+  program = `${SHOW}${program}`;
   for (const command of commands) {
-    const given = command.params
-      .filter(({ type }) => ["u8", "u32", "usize", "i32", "bool"].includes(type.kind))
-      .map(({ name }) => `{${name}}`);
-    const print = `println!("${[command.name, ...given].join(" ")}");`;
-    program = program.replace(`${lang.rustSignature(command)} {`, (start) => `${start} ${print}`);
+    const given = command.params.map(({ name }) => `, ${name}.show()`);
+    const words = [command.name, ...given.map(() => "{}")].join(" ");
+    const print = `println!("${words}"${given.join("")});`;
+    // What a command is given is not dropped: the game has no event for that.
+    const kept = command.params.filter(({ type }) => type.kind !== "ref");
+    const keep = kept.map(({ name }) => ` std::mem::forget(${name});`).join("");
+    program = program.replace(
+      `${lang.rustSignature(command)} {`,
+      (start) => `${start} ${print}${keep}`,
+    );
   }
   return program;
 }
@@ -148,11 +208,14 @@ async function compareRuns(rustc, dir, verdicts) {
   const differences = new Map();
   await inParallel(ran, async (verdict, index) => {
     const { source, expected, finished } = verdict;
-    // A program that finished may print no more. The other kind has more to say.
-    const most = finished ? expected.length + 1 : expected.length;
+    // A program that finished may print no more, but for what is dropped at its end, which
+    // our trace leaves out. The other kind has more to say.
+    const most = finished ? expected.length + 1000 : expected.length;
     const { lines, end } = await execute(built.binary, index, most);
-    const compared = finished ? lines : lines.slice(0, expected.length);
-    const same = compared.join("\n") === expected.join("\n");
+    const compared = lines.slice(0, expected.length);
+    const rest = finished ? lines.slice(expected.length) : [];
+    const quiet = rest.every((line) => line.startsWith("drop "));
+    const same = quiet && compared.join("\n") === expected.join("\n");
     if (same && (!finished || end === "ended with 0")) return;
     differences.set(verdict, {
       source,

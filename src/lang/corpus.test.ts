@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { commands } from "../../lang-corpus/commands";
+import { cloneable, commands } from "../../lang-corpus/commands";
 import { run } from "./index";
 
 // npm run verify:rust checks the same expectations against the real rustc.
@@ -13,7 +13,7 @@ const programs: Program[] = readdirSync("lang-corpus")
 
 describe("lang-corpus/", () => {
   it.each(programs)("$name", ({ source, expect: expected }) => {
-    const result = run(source, commands);
+    const result = run(source, commands, { cloneable });
     expect(result.kind).toBe(expected.length === 0 ? "trace" : "error");
     const errors =
       result.kind === "error"

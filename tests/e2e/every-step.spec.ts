@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fromSource, valuesFrom, type BlockNode, type BlockTemplate } from "../../src/blocks";
 import { emptyProgress, levelOf, solve, useHint, type Progress } from "../../src/progress";
-import { steps, type Puzzle, type Step } from "../../src/steps";
+import { codeSteps, steps, type CodeStep, type Puzzle } from "../../src/steps";
 import { fillGaps, game } from "./helpers";
 
 // Every step in the game, its puzzle and its changed puzzle (the remix), entered through
@@ -48,7 +48,7 @@ async function openWith(page: Page, progress: Progress) {
 }
 
 // The step as it opens: the steps before it solved, so the game starts on it.
-async function openPuzzle(page: Page, step: Step) {
+async function openPuzzle(page: Page, step: CodeStep) {
   const level = levelOf(step.id);
   const earlier = allIds.filter((id) => levelOf(id) === level && id < step.id);
   await openWith(page, play(levelsBefore(level), earlier));
@@ -58,7 +58,7 @@ async function openPuzzle(page: Page, step: Step) {
 
 // The remix, as the player reaches it: the step's level is blocked (four hints, this step's
 // among them), and the level screen offers the step's changed puzzle to win a cell back.
-async function openRemix(page: Page, step: Step) {
+async function openRemix(page: Page, step: CodeStep) {
   const level = levelOf(step.id);
   const own = allIds.filter((id) => levelOf(id) === level);
   const hinted = [step.id, ...own.filter((id) => id !== step.id).slice(0, 3)];
@@ -233,7 +233,7 @@ async function enterTyped(page: Page, source: string) {
     .toEqual(source.split("\n"));
 }
 
-async function enter(page: Page, step: Step, puzzle: Puzzle, source: string) {
+async function enter(page: Page, step: CodeStep, puzzle: Puzzle, source: string) {
   if (step.mode === "blocks") return enterBlocks(page, puzzle, source);
   if (step.mode === "gaps") return enterGaps(page, puzzle, source);
   if (step.mode === "typed") return enterTyped(page, source);
@@ -241,7 +241,7 @@ async function enter(page: Page, step: Step, puzzle: Puzzle, source: string) {
 }
 
 // The line that the editor marks as wrong.
-function errorLine(page: Page, step: Step, puzzle: Puzzle, source: string, line: number) {
+function errorLine(page: Page, step: CodeStep, puzzle: Puzzle, source: string, line: number) {
   if (step.mode === "blocks") {
     const templates = puzzle.blocks ?? [];
     const block = blockOfLine(fromSource(source, templates) ?? [], templates)[line];
@@ -258,11 +258,11 @@ const errorClass = { blocks: /\bblock-error\b/, gaps: /\bgap-error\b/, typed: /\
 // ---- The tests ----
 
 const kinds = [
-  { name: "puzzle", open: openPuzzle, of: (step: Step) => step.puzzle },
-  { name: "remix", open: openRemix, of: (step: Step) => step.remix },
+  { name: "puzzle", open: openPuzzle, of: (step: CodeStep) => step.puzzle },
+  { name: "remix", open: openRemix, of: (step: CodeStep) => step.remix },
 ] as const;
 
-for (const step of steps) {
+for (const step of codeSteps) {
   for (const kind of kinds) {
     const puzzle = kind.of(step);
     if (!puzzle) continue;

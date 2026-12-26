@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { enterBlocks, game } from "./helpers";
+import { enterBlocks, game, startWith, playTerminal, terminalStep } from "./helpers";
 
 const solution11 = "walk(2);\nturn_left();\nwalk(6);";
 
@@ -15,7 +15,7 @@ async function solve11(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto(game);
+  await startWith(page, []);
 });
 
 test("counts cells in the header: 2 for a step solved with no hint", async ({ page }) => {
@@ -62,19 +62,23 @@ test("never loses a save it cannot read", async ({ page }) => {
   const newer = JSON.stringify({ version: 2, steps: {}, levels: {}, bonus: 3 });
   await page.evaluate((text) => localStorage.setItem("robot-path-progress", text), newer);
   await page.reload();
-  await expect(cells(page)).toHaveText("0 of 12 cells");
+  await expect(heading(page)).toHaveText("Compiling and running");
   expect(await stored("robot-path-progress")).toBe(newer);
 
-  await solve11(page);
+  await playTerminal(page, terminalStep("0"));
   // The page saves after the success shows, so wait for it rather than read once.
   await expect.poll(() => stored("robot-path-progress")).not.toBe(newer);
   await expect.poll(() => stored("robot-path-progress-unreadable")).toBe(newer);
 });
 
 test("lists only open steps, and replays a finished one for practice", async ({ page }) => {
-  await expect(goTo(page).locator("option")).toHaveText(["Step 1.1"]);
+  await expect(goTo(page).locator("option")).toHaveText(["Step 0, done", "Step 1.1"]);
   await solve11(page);
-  await expect(goTo(page).locator("option")).toHaveText(["Step 1.1, done", "Step 1.2"]);
+  await expect(goTo(page).locator("option")).toHaveText([
+    "Step 0, done",
+    "Step 1.1, done",
+    "Step 1.2",
+  ]);
   await goTo(page).selectOption("1.2");
   await expect(heading(page)).toHaveText("Variables with let");
   await goTo(page).selectOption("1.1");
@@ -90,7 +94,7 @@ test("copies a save code that restores progress in a fresh browser", async ({ pa
 
   const fresh = await browser.newPage();
   await fresh.goto(game);
-  await expect(heading(fresh)).toHaveText("Calling functions");
+  await expect(heading(fresh)).toHaveText("Compiling and running");
   await fresh.getByRole("button", { name: "Save code" }).click();
   await fresh.getByRole("textbox", { name: "Paste a save code" }).fill(code);
   await fresh.getByRole("button", { name: "Restore" }).click();
@@ -118,6 +122,8 @@ test("still plays when the browser will not store anything", async ({ page }) =>
     });
   });
   await page.goto(game);
+  await playTerminal(page, terminalStep("0"));
+  await page.getByRole("button", { name: "Next step" }).click();
   await solve11(page);
   await page.getByRole("button", { name: "Save code" }).click();
   await expect(page.getByRole("group", { name: "Save code" })).toContainText(

@@ -5,7 +5,7 @@
 // can still be used, or for the whole function when the result can hold it. What is done
 // to a variable while a loan of it lasts may clash with the loan.
 import { borrowErrors } from "./borrow-errors";
-import type { Local, Point } from "./cfg";
+import { overlaps, type Local, type Path, type Point } from "./cfg";
 import { writes, type At, type Flow } from "./flow";
 import { Unsupported } from "./lexer";
 import type { GivenBack, Lending } from "./given-back";
@@ -21,7 +21,7 @@ export type Loan = { point: Borrow; at: At };
 export type Access = {
   kind: "read" | "move" | "write" | "lend" | "change" | "reserve" | "activate" | "forget";
   local: Local;
-  deref: boolean; // it is what the variable refers to that is lent
+  path: Path; // the part of the variable that is meant
   span: Span;
   loan?: Loan; // the one that activate turns on
 };
@@ -62,7 +62,11 @@ export type About = {
 
 // What a point reads of the values that hold references.
 function used(point: Point): Local[] {
-  if (point.kind === "assign") return point.from.filter(({ ref }) => ref);
+  if (point.kind === "assign") {
+    const read = point.from.filter(({ ref }) => ref);
+    // What a reference refers to is given a new value.
+    return point.path.includes("*") ? [...read, point.to] : read;
+  }
   if (point.kind === "storageStart" || point.kind === "storageEnd") return [];
   if (point.kind === "branch") return [];
   return point.from.ref ? [point.from] : [];
@@ -73,7 +77,7 @@ function passedOn(point: Point): [Local, Step][] {
   const { span } = point;
   if (point.kind === "assign") {
     if (!point.to.ref) return [];
-    return used(point).map((from) => [from, { to: point.to, span }]);
+    return point.from.filter(({ ref }) => ref).map((from) => [from, { to: point.to, span }]);
   }
   if (point.kind !== "move" && point.kind !== "copy" && point.kind !== "borrow") return [];
   if (!point.from.ref || !point.to.ref) return [];
@@ -131,7 +135,9 @@ class Borrows {
     // Where two loans clash with one thing, rustc speaks of the one that it numbered first.
     for (const block of this.flow.numberingOrder()) {
       this.flow.points(block).forEach((point, index) => {
-        if (point.kind === "borrow") this.loans.push({ point, at: { block, index } });
+        // To rustc, what is behind a & needs no care: nothing can change it.
+        if (point.kind === "borrow" && !point.behind)
+          this.loans.push({ point, at: { block, index } });
       });
     }
     for (const block of this.flow.blocks) {
@@ -171,27 +177,26 @@ class Borrows {
   private accessesOf(point: Point, reserved: Map<Local, Loan>): Access[] {
     const list: Access[] = [];
     const { span } = point;
-    const note = (kind: Access["kind"], local: Local, at = span, deref = false) => {
+    const note = (kind: Access["kind"], local: Local, path: Path, at = span) => {
       // A value with no name is never lent.
-      if (local.name !== null) list.push({ kind, local, deref, span: at });
+      if (local.name !== null || local.lent) list.push({ kind, local, path, span: at });
     };
-    if (point.kind === "move") note("move", point.from);
-    if (point.kind === "copy") note("read", point.from, point.whole);
+    if (point.kind === "move") note("move", point.from, point.path);
+    if (point.kind === "copy") note("read", point.from, point.path, point.whole);
     if (point.kind === "borrow") {
       let kind: Access["kind"] = point.mutable ? "change" : "lend";
       if (point.twoPhase) kind = "reserve";
-      note(kind, point.from, span, point.deref);
+      note(kind, point.from, point.path);
     }
     if (point.kind === "activate") {
       const loan = reserved.get(point.from);
       if (loan) {
-        const { from: local, deref } = loan.point;
-        list.push({ kind: "activate", local, deref, span, loan });
+        const { from: local, path } = loan.point;
+        list.push({ kind: "activate", local, path, span, loan });
       }
     }
-    if (point.kind === "storageEnd") note("forget", point.local);
-    const written = writes(point);
-    if (written) note("write", written);
+    if (point.kind === "storageEnd") note("forget", point.local, "");
+    if ("to" in point) note("write", point.to, point.kind === "assign" ? point.path : "");
     return list;
   }
 
@@ -241,6 +246,19 @@ class Borrows {
     return writes(point) === local;
   }
 
+  // Whether the loan is of what a reference refers to, and not of the variable itself.
+  private lentOn({ point }: Loan): boolean {
+    return point.path.includes("*");
+  }
+
+  // Whether a new value for a part of the variable ends the loan of that part. rustc
+  // cannot tell which item of an array is meant.
+  private rewrites(point: Point, { point: { from, path } }: Loan): boolean {
+    if (point.kind !== "assign" || point.to !== from || point.path === "") return false;
+    const both = path.includes("[_]") && point.path.includes("[_]");
+    return overlaps(path, point.path) && !both;
+  }
+
   // The points at which a loan that starts in this value still lasts.
   private region(first: Local, span: Span): Region {
     let region = this.regions.get(first);
@@ -262,7 +280,8 @@ class Borrows {
   }
 
   private clashesWith(loan: Loan, access: Access, active: boolean): boolean {
-    const { mutable } = loan.point;
+    const { mutable, path } = loan.point;
+    if (!overlaps(path, access.path)) return false;
     switch (access.kind) {
       case "read":
       case "lend":
@@ -273,7 +292,7 @@ class Borrows {
       case "write":
       case "forget":
         // A new value for a reference leaves what it referred to as it was.
-        return !loan.point.deref;
+        return !path.slice(access.path.length).includes("*");
       case "reserve":
         return mutable;
       case "activate":
@@ -296,6 +315,12 @@ class Borrows {
   private follow(loan: Loan): void {
     const { from, to, twoPhase, span } = loan.point;
     const region = this.region(to, span);
+    // rustc's E0515 and E0716 for a value with no name, which may be meant in more than one way.
+    const tooLong = () => {
+      const what = "a reference to a value that is gone when its instruction ends";
+      throw new Unsupported(span, what, "Put the value in a variable first, and lend that.");
+    };
+    if (from.lent && region === "everywhere" && !this.lentOn(loan)) tooLong();
     const passed = new Set<number>();
     const stack = [{ block: loan.at.block, index: loan.at.index + 1, active: !twoPhase }];
     for (let way = stack.pop(); way; way = stack.pop()) {
@@ -314,7 +339,7 @@ class Borrows {
         }
         this.count(1, span);
         // What the result can hold must still be there when the function is left.
-        if (region === "everywhere" && !loan.point.deref && this.exits.has(id)) {
+        if (region === "everywhere" && !this.lentOn(loan) && this.exits.has(id)) {
           this.escaped.add(loan);
           if (this.returnsAt && id === this.id(this.returnsAt)) this.returned.add(loan);
         }
@@ -322,11 +347,12 @@ class Borrows {
         if (!point) continue;
         for (const access of this.accesses.get(id) ?? []) {
           if (access.local !== from || !this.clashesWith(loan, access, active)) continue;
+          if (from.lent && access.kind === "forget") tooLong();
           // The loans are followed in the order that rustc numbers them.
           if (!this.clashes.has(access)) this.clashes.set(access, loan);
         }
         if (point.kind === "activate" && point.from === to) active = true;
-        ended = this.forgets(point, from);
+        ended = this.forgets(point, from) || this.rewrites(point, loan);
       }
       if (ended || index <= points.length) continue;
       for (const next of this.flow.next(block)) {
@@ -398,8 +424,8 @@ class Borrows {
     };
     for (const [from, steps] of this.flows) for (const { to } of steps) link(from, to);
     for (const loan of this.loans) {
-      const { from, to, deref, span } = loan.point;
-      if (deref) continue;
+      const { from, to, span } = loan.point;
+      if (this.lentOn(loan)) continue;
       link(from, to);
       const all = this.holders(to, span);
       if (!result.ref || !all.has(result)) continue;
@@ -443,14 +469,23 @@ class Borrows {
 
   // Whether there is an error where the loan is made. rustc then says nothing of how long
   // the value lasts.
-  private spoiled({ point, at }: Loan): boolean {
-    if (point.deref) return false;
+  private spoiled(loan: Loan): boolean {
+    const { point, at } = loan;
+    if (this.lentOn(loan)) return false;
     if (point.mutable && this.withoutMut.has(point.span.start)) return true;
     return (this.accesses.get(this.id(at)) ?? []).some((access) => this.clashes.has(access));
   }
 
-  check(found: Found, concerns: Concerns): Borrowed {
+  check(found: Found, concerns: Concerns, apart: Local[]): Borrowed {
     this.gather();
+    const { result } = this.flow.graph;
+    for (const parameter of result.ref ? apart : []) {
+      if (!parameter.ref || !this.holders(parameter, parameter.span).has(result)) continue;
+      // rustc has more than one error for this, some with no code.
+      const what = "a reference given back that its lifetime says is another";
+      const advice = "Write the same lifetime on it as on the & after ->.";
+      throw new Unsupported(parameter.span, what, advice);
+    }
     const lending = () => this.lending();
     if (this.loans.length === 0) return { errors: [], silenced: new Set(), lending };
     this.findAccesses();
@@ -486,7 +521,14 @@ export type Borrowed = { errors: Diagnostic[]; silenced: Set<number>; lending: (
 
 // The errors of one body, in the order that rustc finds them. lends holds where moves.ts
 // found a variable lent for changes though not made with mut.
-export function checkBorrows(flow: Flow, lends: Lends, found: Found, concerns: Concerns): Borrowed {
-  const withoutMut = [...lends.values()].flat().map(({ start }) => start);
-  return new Borrows(flow, new Set(withoutMut)).check(found, concerns);
+// apart: the parameters that the result may not borrow from.
+export function checkBorrows(
+  flow: Flow,
+  lends: Lends,
+  found: Found,
+  concerns: Concerns,
+  apart: Local[] = [],
+): Borrowed {
+  const withoutMut = [...lends.values()].flat().map(({ span }) => span.start);
+  return new Borrows(flow, new Set(withoutMut)).check(found, concerns, apart);
 }
