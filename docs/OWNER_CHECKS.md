@@ -73,6 +73,11 @@ The tests check labels and contrast, but not whether what is read out makes sens
 
 Switch on **Settings**, **Sound effects** and play a step. The tests check when a sound plays, not how it sounds. Say whether any is too loud, or tiresome after ten steps. They are in `src/ui/sounds.ts`.
 
-## 11. Choose where to host the page
+## 11. Put the page on the web
 
-It is not on the web yet. Download the artifact `robot-path` from the latest Check run on GitHub, or run `npm run build`. Any place that serves one HTML file will do. The PRD asks for a private page, so choose one that asks people to sign in, or send the file itself.
+You chose a public page on GitHub Pages. `docs/decisions/hosting.md` says why. The Check workflow publishes it, but only you can switch it on.
+
+1. Make the repository public: **Settings**, **General**, **Danger Zone**, **Change visibility**. This shows its whole history to everyone.
+2. Switch on Pages: **Settings**, **Pages**, and under **Source** choose **GitHub Actions**.
+3. Push or merge to `main`. If the job `deploy` already failed because Pages was off, open that run and choose **Re-run failed jobs**.
+4. Open `https://babak4.github.io/robot-path/`, solve a step and load the page again. Your progress should still be there.
