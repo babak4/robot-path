@@ -42,3 +42,29 @@ jobs:
       - run: npm run verify:rust
       # A fixed seed, so that a failure here can be repeated.
       - run: npm run fuzz:rust -- --seed 1 --count 500
+
+  # Puts the page that was just tested on GitHub Pages. Only for main, and only when everything above passed.
+  deploy:
+    needs: [check, verify-rust]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # One at a time, and never stopped halfway.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: robot-path
+          path: site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5
