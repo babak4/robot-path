@@ -24,8 +24,28 @@ jobs:
           name: robot-path
           path: dist/index.html
           if-no-files-found: error
-      - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run test:e2e
+
+  # Each browser has its own machine, and tests the page that was built above.
+  e2e:
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: robot-path
+          path: dist
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --project=${{ matrix.browser }}
 
   verify-rust:
     runs-on: ubuntu-latest
@@ -45,7 +65,7 @@ jobs:
 
   # Puts the page that was just tested on GitHub Pages. Only for main, and only when everything above passed.
   deploy:
-    needs: [check, verify-rust]
+    needs: [check, e2e, verify-rust]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

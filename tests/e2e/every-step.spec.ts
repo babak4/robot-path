@@ -38,13 +38,13 @@ function levelsBefore(level: number): Progress {
   return play(emptyProgress(), before, hinted);
 }
 
+// The save is put in place before the game starts, so the page is loaded only once.
 async function openWith(page: Page, progress: Progress) {
-  await page.goto(game);
-  await page.evaluate(
+  await page.addInitScript(
     (text) => localStorage.setItem("robot-path-progress", text),
     JSON.stringify(progress),
   );
-  await page.reload();
+  await page.goto(game);
 }
 
 // The step as it opens: the steps before it solved, so the game starts on it.
@@ -269,14 +269,17 @@ for (const step of codeSteps) {
 
     test.describe(`step ${step.id}, ${kind.name}`, () => {
       test("is solved by its solution", async ({ page }) => {
-        // A long program plays one tick each 300 ms.
-        test.setTimeout(90_000);
+        // A long program plays one tick each 300 ms, so the page's own clock is moved on.
+        // The tests of 1.1 and of the editors watch a run at its real speed.
+        await page.clock.install();
         await kind.open(page, step);
         await enter(page, step, puzzle, puzzle.solution);
         await page.getByRole("button", { name: "Run" }).click();
-        await expect(page.getByRole("heading", { name: "Step complete" })).toBeVisible({
-          timeout: 60_000,
-        });
+        const done = page.getByRole("heading", { name: "Step complete" });
+        for (let turn = 0; turn < 20 && !(await done.isVisible()); turn++) {
+          await page.clock.runFor(5_000);
+        }
+        await expect(done).toBeVisible();
         await expect(messages(page)).toContainText(step.successText);
       });
 
